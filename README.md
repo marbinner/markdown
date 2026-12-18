@@ -27,16 +27,36 @@ Use a dedicated hostname for the notebook if you host any untrusted scripts on o
 
 Create a **separate [private repository](https://github.com/new)** for notes. Initialize it with a README so the default branch exists. The editor synchronizes ordinary UTF-8 `.md` files there, including the README. Use a dedicated, non-fork repository with a writable default branch. Keep it private. Files and history are readable by anyone who has access to that repository.
 
-### Temporary access
+### Sign in with GitHub
 
-Choose **Sign in** and enter the repository as `owner/notes`. Use a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for **only that repository**, with **Contents** set to **Read and write**. Choose an expiration. The token stays in memory for this tab until reload. The local notebook and its repository binding persist. Reconnect to the same repository to resume syncing. Never paste a token into source code, a build variable, a note, or a support message.
+On a trusted device, choose **Sign in → Continue with GitHub** and approve access on GitHub. Back in the editor, select a private repository and choose **Sync notes**. The editor remembers your choice in this browser. It only saves the new credentials and starts syncing after you confirm the destination. Closing the picker leaves the notebook unchanged.
 
-### Sign in with GitHub on any device
+The picker lists [repositories available to both you and the GitHub App](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-user-access-token) where you have write access. It skips forks and archived or disabled repositories. If a repository is missing, choose **Manage GitHub access**, update the app’s repository selection on GitHub, then **Refresh list**. A linked notebook can reconnect only to its original repository. To switch, see [Sign out and protect saved credentials](#sign-out-and-protect-saved-credentials).
 
-For automatic renewal, configure the included Cloudflare Worker once. The browser exchanges OAuth codes through the Worker and calls the GitHub API directly for notes. The Worker receives the code and refresh token during exchanges. It does not process note contents.
+If you only see the token form, the site owner needs to [enable GitHub sign-in](#enable-github-sign-in) once.
 
-1. [Register a GitHub App](https://github.com/settings/apps/new) owned by your personal account. Set the homepage and callback URL to the exact Pages URL, including the final slash. Keep user token expiration enabled, disable webhooks, grant **Contents** read and write, and restrict installation to your account. Install the app on just the private notes repository.
-2. Copy the **Client ID** into [worker/wrangler.toml](worker/wrangler.toml) and verify `APP_URL`. Generate a client secret. Store it only in Cloudflare, using the interactive prompt below. The public client ID is distinct from the app ID.
+### Keep me signed in with a personal access token
+
+This works on GitHub Pages without a server or any build settings.
+
+1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for **only the private notes repository**. Grant **Contents** read and write access and set an expiration date. Follow [GitHub’s guidance on limiting token access](https://docs.github.com/en/rest/authentication/keeping-your-api-credentials-secure).
+2. Choose **Sign in** and enter the repository as `owner/notes`. If GitHub App sign-in is enabled, expand **Use a personal access token**.
+3. Paste the token in the password field. On a trusted device, select **Keep me signed in on this device**, then **Connect private repository**. Leave it unchecked to keep the token in memory only until reload.
+
+The editor checks the private repository before saving the token. A remembered session reconnects when you reopen the editor in the same browser profile. When the token expires or is revoked, sign in again with a new token. Local edits stay queued for the same repository. Never paste a token into source code, a build variable, a note, or a support message.
+
+### Sign out and protect saved credentials
+
+**Account → Sign out and keep local notes** forgets the credentials and pauses sync, even offline. The repository name and ID stay linked to the notebook to prevent accidentally uploading drafts elsewhere. To remove the notebook and switch repositories, finish syncing and choose **Sign out and clear local notes** (or **Clear local notes** if already signed out). Signing out here does not revoke access at GitHub. You can [revoke a token](https://github.com/settings/personal-access-tokens) or [review app authorizations](https://github.com/settings/apps/authorizations) there.
+
+For both sign-in methods, the editor encrypts saved credentials with AES-GCM and stores them with a non-exportable Web Crypto key in IndexedDB. Anyone using the browser profile or running scripts on the same origin can still use the credentials. See [OWASP’s guidance on browser storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#client-side-databases). Notes are cached as plain text. Use a dedicated hostname if other sites on your GitHub Pages origin run untrusted code.
+
+## Enable GitHub sign-in
+
+The site owner sets this up once. The editor uses [GitHub App OAuth with PKCE](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app). The included Cloudflare Worker holds the app’s client secret and exchanges authorization codes and refresh tokens. The browser lists repositories and syncs notes directly with GitHub.
+
+1. [Register a private GitHub App for this Pages site](https://github.com/settings/apps/new?name=marbinner-markdown-sync&url=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&callback_urls%5B%5D=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&contents=write&webhook_active=false&public=false&request_oauth_on_install=false). The link [prefills the registration](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-using-url-parameters). Check the homepage and callback against the exact editor URL, including the final slash. Keep user token expiration enabled. Leave webhooks and **Request user authorization during installation** off. Grant **Contents** read and write access and restrict installation to your account. Under **Install App**, choose **Only select repositories** and grant access to the private notebooks you want in the picker.
+2. Check the public **Client ID** and callback in [worker/public.ts](worker/public.ts). Both the Worker and editor use this registration by default. Generate a client secret in GitHub and store it only in Cloudflare using the interactive prompt below or [Workers & Pages → Settings → Variables and Secrets](https://developers.cloudflare.com/workers/configuration/secrets/#via-the-dashboard) with type **Secret** and name `CLIENT_SECRET`. The public client ID is distinct from the app ID.
 3. From this repo, deploy with [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/). Use a Node version supported by the current Wrangler CLI.
 
 ```sh
@@ -46,15 +66,14 @@ npx wrangler deploy
 npx wrangler secret put CLIENT_SECRET
 ```
 
-4. Under [Actions variables](https://github.com/marbinner/markdown/settings/variables/actions) in the public repo, add the following **public** configuration. Run the Pages workflow again and reopen the app after all old tabs have closed.
+4. This checkout uses `https://markdown-auth.marbinner.workers.dev` only at `https://marbinner.github.io/markdown/`. No Actions variables are required for this site. For another deployment, configure the matching callback URL, origin and client ID on the Worker and set the following public [Actions variables](https://github.com/marbinner/markdown/settings/variables/actions). Run the Pages workflow and reopen the app after closing all old tabs.
 
 | Variable | Value |
 | --- | --- |
 | `VITE_AUTH_URL` | Worker origin, e.g. `https://markdown-auth.example.workers.dev`, without `/token` |
-| `VITE_CLIENT_ID` | Same GitHub App client ID as the Worker |
-| `VITE_NOTES_REPO` | `owner/notes` (the repository name will appear in the client bundle) |
+| `VITE_CLIENT_ID` | Optional override when using a different registration. Must match the Worker’s `CLIENT_ID`. |
 
-5. Choose **Sign in → Continue with GitHub**. This uses [GitHub's authorization code flow with PKCE](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) and [refreshable user tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens). The browser keeps the session in IndexedDB. To remove local drafts and credentials, wait for **Synced**, then choose **Account → Sign out and clear local notes**. To revoke authorization, use GitHub's application settings.
+The repository is selected at sign-in. Existing installations can remove the old `VITE_NOTES_REPO` variable and redeploy the Worker. The editor [renews the user token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) before expiry and retries once if GitHub rejects an access token early. If GitHub rejects the refresh token, sign in again.
 
 For local OAuth development use a separate registration, match the callback and Worker `APP_URL` to the local URL, and put public variables in an ignored `.env.local` file. Vite exposes all `VITE_*` values to visitors.
 
@@ -83,4 +102,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Browser tests use simulated API responses for authentication and sync. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. To measure 600-formula editing latency, run `npm run benchmark` with the production preview running on port 4173. The benchmark measures DOM updates, excluding screen paint time.
+Browser tests use simulated API responses for authentication and sync, including a Chromium restart with a saved credential and a pending offline edit. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. To measure 600-formula editing latency, run `npm run benchmark` with the production preview running on port 4173. The benchmark measures DOM updates, excluding screen paint time.

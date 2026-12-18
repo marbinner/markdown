@@ -1,0 +1,188 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+
+const repo = 'someone/notes'
+const token = 'test-personal-credential'
+const metadata = {
+  id: 42,
+  private: true,
+  visibility: 'private',
+  permissions: { push: true },
+  default_branch: 'main',
+}
+
+function mockGitHub() {
+  const requests: string[] = []
+  const writes: string[] = []
+  let status = 200
+  let id = metadata.id
+  return {
+    requests,
+    writes,
+    respondWith(code: number) {
+      status = code
+    },
+    changeIdentity() {
+      id++
+    },
+    async install(context: BrowserContext) {
+      await context.route('https://api.github.com/**', async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        requests.push(path)
+        expect(path).toMatch(/^\/repos\/someone\/notes(\/|$)/)
+        expect(request.headers().authorization).toBe('Bearer ' + token)
+        const headers = { 'Access-Control-Allow-Origin': '*' }
+        if (status !== 200) return route.fulfill({ headers, status })
+        if (request.method() === 'PUT') {
+          writes.push(Buffer.from(request.postDataJSON().content, 'base64').toString())
+          return route.fulfill({ headers, json: { content: { sha: 'saved' } } })
+        }
+        if (path.includes('/git/trees/'))
+          return route.fulfill({ headers, json: { truncated: false, tree: [] } })
+        return route.fulfill({ headers, json: { ...metadata, id } })
+      })
+    },
+  }
+}
+
+async function connect(page: Page) {
+  await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await page.locator('[name=repo]').fill(repo)
+  await page.locator('[name=token]').fill(token)
+  const remember = page.getByRole('checkbox', { name: /Keep me signed in/ })
+  await expect(remember).not.toBeChecked()
+  await remember.check()
+  await page.getByText('Connect private repository').click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#account')).toHaveText('Account')
+}
+
+async function stored(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('folio:/markdown/')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const request = db.transaction('meta').objectStore('meta').get('session')
+    const record = await new Promise((resolve) => {
+      request.onsuccess = () => resolve(request.result)
+    })
+    db.close()
+    return {
+      record,
+      extractable: request.result?.saved?.key?.extractable,
+      webStorage: JSON.stringify([localStorage, sessionStorage]),
+    }
+  })
+}
+
+test('opt-in survives a Chromium restart and syncs an offline draft without signing in again', async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const github = mockGitHub()
+  const open = async () => {
+    const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+      baseURL,
+    })
+    await github.install(context)
+    return context
+  }
+  const first = await open()
+  try {
+    const page = first.pages()[0]
+    await page.goto('./')
+    await expect(page.locator('article h1')).toBeVisible()
+    await connect(page)
+    const storage = await stored(page)
+    expect(storage.extractable).toBe(false)
+    expect(JSON.stringify(storage)).not.toContain(token)
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    await first.setOffline(true)
+    await page.locator('.cm-content').focus()
+    await page.keyboard.type('A offline draft')
+    await page.keyboard.press('Control+s')
+    await expect(page.locator('article h1')).toContainText('offline draft')
+    await page.reload()
+    await expect(page.locator('#account')).toHaveText('Account')
+    await expect(page.locator('#status')).toHaveText('Offline')
+    await expect(page.locator('article h1')).toContainText('offline draft')
+    expect(github.writes).toHaveLength(0)
+  } finally {
+    await first.close()
+  }
+  const second = await open()
+  try {
+    const page = second.pages()[0]
+    await page.goto('./')
+    await expect(page.locator('#status')).toHaveText('Synced')
+    expect(github.writes).toHaveLength(1)
+    expect(github.writes[0]).toContain('offline draft')
+  } finally {
+    await second.close()
+  }
+})
+
+test('sign out offline keeps pending edits and the original repository ID', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub()
+  await github.install(context)
+  await page.goto('./')
+  await connect(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await context.setOffline(true)
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('A local edit')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('article h1')).toContainText('local edit')
+  await page.locator('#account').click()
+  await page.getByText('Sign out and keep local notes').click()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  expect((await stored(page)).record).toEqual({ repo, id: 42 })
+  const count = github.requests.length
+  await context.setOffline(false)
+  await page.reload()
+  await expect(page.locator('#status')).toHaveText('Sign in to sync')
+  await expect(page.locator('article h1')).toContainText('local edit')
+  expect(github.requests).toHaveLength(count)
+  github.changeIdentity()
+  await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await expect(page.locator('[name=repo]')).toHaveValue(repo)
+  await page.locator('[name=token]').fill(token)
+  await page.locator('[name=remember]').check()
+  await page.getByText('Connect private repository').click()
+  await expect(page.locator('.error')).toContainText('changing repositories')
+  expect((await stored(page)).record).toEqual({ repo, id: 42 })
+  expect(github.writes).toHaveLength(0)
+})
+
+test('temporary failures keep credentials, a 401 removes them and stops retries', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub()
+  await github.install(context)
+  await page.goto('./')
+  await connect(page)
+  github.respondWith(403)
+  await page.reload()
+  await expect(page.locator('#status')).toHaveText('Sync failed')
+  await expect(page.locator('#account')).toHaveText('Account')
+  github.respondWith(401)
+  await page.reload()
+  await expect(page.locator('#status')).toHaveText('Sign in to sync')
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  expect((await stored(page)).record).toEqual({ repo, id: 42 })
+  const count = github.requests.length
+  await page.reload()
+  await expect(page.locator('#status')).toHaveText('Sign in to sync')
+  expect(github.requests).toHaveLength(count)
+})

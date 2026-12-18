@@ -14,7 +14,7 @@ import {
   type Icon,
   type Item,
 } from './ui'
-import { account, versions } from './account'
+import { account, chooseRepository, versions } from './account'
 import { returned } from './auth'
 import { editor } from './editor'
 import { exportNote, dataUrl } from './export'
@@ -67,6 +67,7 @@ async function start() {
     localTimer = 0,
     statsTimer = 0
   const sync = new Sync(store, { status, changed, message: notify })
+  await sync.init()
   const cm = editor($('#editor'), current(), {
     command,
     mode(mode) {
@@ -569,10 +570,9 @@ async function start() {
   status()
   if (current().cursor)
     view.dispatch({ effects: EditorView.scrollIntoView(current().cursor, { y: 'center' }) })
-  await sync.init()
   try {
-    const session = await returned()
-    if (session) await sync.connect(session, true)
+    const access = await returned()
+    if (access) await chooseRepository(sync, access)
     else void sync.run()
   } catch (e) {
     notify(message(e))

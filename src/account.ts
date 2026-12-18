@@ -1,47 +1,72 @@
 import { configured, login } from './auth'
+import { repositories, type Access } from './github'
 import type { Sync } from './sync'
 import type { Store } from './store'
-import { $, modal, body, dialog, submit, message } from './ui'
+import { $, modal, body, dialog, submit, message, notify } from './ui'
 
 export function account(sync: Sync, store: Store) {
+  const persistence = {
+    saved: 'This browser will reconnect automatically.',
+    temporary: 'Your token will be forgotten on reload.',
+    pending: 'Keep this tab open until the renewed sign-in is saved.',
+  }
   const info = sync.api
-    ? '<p id="details"></p><button class="wide accent" id="sync">Sync now</button>'
+    ? `<p id="details"></p>
+       <p>${persistence[sync.persistence]}</p>
+       <button class="wide accent" id="sync">Sync now</button>
+       <button class="wide outline" id="signout">Sign out and keep local notes</button>`
     : ''
-  const connect = `<p>Back up notes as Markdown in a dedicated private GitHub repository. Connecting will merge this device’s notes with the repository. Use a trusted browser. Notes stay on this device until cleared.</p>
-    ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button>' : ''}
-    <details ${configured ? '' : 'open'}><summary>Connect with a temporary token</summary>
+  const connect = `<p>Sync this device’s notes with a private GitHub repository. Local copies stay in this browser.</p>
+    ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p>Choose a repository after sign-in. This browser will stay signed in, so use a trusted device.</p>' : ''}
+    ${configured ? '<details><summary>Use a personal access token</summary>' : ''}
     <form>
-      <p>Use a <a href="https://github.com/new" target="_blank" rel="noreferrer">private repo</a> initialized with a README. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> for only that repo with read and write access to Contents.</p>
-      <label>Repository<input name="repo" placeholder="owner/notes" required autocomplete="off"></label>
-      <label>Temporary access token<input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
-      <p>Kept in memory for this tab until reload. Never saved with your notes.</p>
+      <p>Initialize a <a href="https://github.com/new" target="_blank" rel="noreferrer">private repository</a> with a README. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> with Contents read and write access for only that repository.</p>
+      <label>Repository<input name="repo" placeholder="owner/notes" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>Personal access token<input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
+      <label class="row">Keep me signed in on this device<input type="checkbox" name="remember" autocomplete="off" aria-describedby="remember-info"></label>
+      <p id="remember-info">Leave unchecked to forget the token on reload. Only save it if you trust everyone using this browser profile.</p>
       <button type="submit" class="accent">Connect private repository</button>
-    </form></details>`
+    </form>${configured ? '</details>' : ''}`
   modal(
     sync.api ? 'Private backup' : 'Sign in to GitHub',
-    info + (!sync.api || sync.problem ? connect : '') +
+    info +
+      (!sync.api || sync.problem ? connect : '') +
       (sync.repo
-        ? '<hr><button id="disconnect" class="danger wide">Sign out and clear local notes…</button>'
+        ? `<hr><button id="disconnect" class="danger wide">${sync.api ? 'Sign out and clear local notes…' : 'Clear local notes…'}</button>`
         : ''),
   )
   if (sync.api) {
-    $('#details').textContent =
-      sync.repo +
-      ' · ' +
-      (sync.problem || $('#status').textContent) +
-      '. Notes are cached on this device.'
+    $('#details').textContent = sync.repo + ' · ' + (sync.problem || $('#status').textContent)
+    $('#signout').onclick = async () => {
+      try {
+        await sync.signOut()
+        dialog.close()
+        notify('Signed out. Your notes are still on this device.')
+      } catch (e) {
+        modal('Could not sign out', '<p></p>')
+        $('dialog p').textContent = message(e)
+      }
+    }
     $('#sync').onclick = () => {
       dialog.close()
       void sync.run(true)
     }
   }
   if (!sync.api || sync.problem) {
-    if (sync.repo) $<HTMLInputElement>('[name=repo]').value = sync.repo
+    if (sync.repo) {
+      const repo = $<HTMLInputElement>('[name=repo]')
+      repo.value = sync.repo
+      repo.readOnly = true
+    }
+    if (!crypto.subtle) {
+      $<HTMLInputElement>('[name=remember]').disabled = true
+      $('#remember-info').textContent = 'This browser can only keep your token until reload.'
+    }
     if (configured) $('#login').onclick = () => void login()
     submit((data) =>
       sync.connect(
         { repo: String(data.get('repo')).trim(), token: String(data.get('token')).trim() },
-        false,
+        data.has('remember'),
       ),
     )
   }
@@ -69,6 +94,86 @@ export function account(sync: Sync, store: Store) {
         location.reload()
       }
     }
+}
+
+// Keep the OAuth result in this dialog until the user confirms a destination.
+export async function chooseRepository(sync: Sync, access: Access) {
+  modal(
+    'Choose a repository',
+    `
+    <p id="repo-info" role="status">Loading private repositories…</p>
+    <form id="repo-picker" hidden>
+      <input id="repo-search" type="search" aria-label="Filter repositories" placeholder="Filter repositories" autocomplete="off" hidden>
+      <div id="repo-list" role="radiogroup" aria-label="Private repositories"></div>
+      <p id="repo-empty" hidden>No matching repositories.</p>
+      <button type="submit" class="accent" disabled>Sync notes</button>
+    </form>
+    <div class="repo-actions">
+      <a href="https://github.com/settings/installations" target="_blank" rel="noreferrer">Manage GitHub access</a>
+      <button id="refresh-repos" disabled>Refresh list</button>
+    </div>`,
+  )
+  const info = $('#repo-info')
+  const refresh = $<HTMLButtonElement>('#refresh-repos')
+  refresh.onclick = () => void chooseRepository(sync, access)
+  try {
+    const choices = (await repositories(access.token)).filter((repo) => sync.accepts(repo))
+    if (!dialog.open || !body.contains(info)) return
+    if (!choices.length) {
+      info.textContent = sync.repo
+        ? 'This notebook is linked to ' +
+          sync.repo +
+          '. Give the GitHub App access to that repository, then refresh the list.'
+        : 'No writable private repositories found. Give the GitHub App access to a private, non-fork repository with a README, then refresh the list.'
+      return
+    }
+    info.textContent = sync.repo
+      ? 'Reconnect this notebook to its original repository to resume sync.'
+      : 'Choose a private repository with a README. Syncing merges its Markdown files with the notes on this device.'
+    const form = $('#repo-picker')
+    const list = $('#repo-list')
+    const search = $<HTMLInputElement>('#repo-search')
+    const connect = $<HTMLButtonElement>('#repo-picker button')
+    form.hidden = false
+    search.hidden = choices.length < 5
+    function filter() {
+      const term = search.value.trim().toLowerCase()
+      list.replaceChildren()
+      connect.disabled = true
+      for (const { repo, id } of choices) {
+        if (!repo.toLowerCase().includes(term)) continue
+        const row = document.createElement('label')
+        const input = document.createElement('input')
+        input.type = 'radio'
+        input.name = 'destination'
+        input.value = String(id)
+        input.onchange = () => {
+          connect.disabled = false
+        }
+        row.append(input, repo)
+        list.append(row)
+      }
+      $('#repo-empty').hidden = !!list.childElementCount
+    }
+    search.oninput = filter
+    filter()
+    if (!search.hidden) search.focus()
+    submit(async (data) => {
+      const selected = choices.find(({ id }) => String(id) === data.get('destination'))
+      if (!selected) throw new Error('Choose a repository to sync.')
+      refresh.disabled = true
+      list.inert = search.disabled = true
+      try {
+        await sync.connect({ ...access, ...selected }, true)
+      } finally {
+        list.inert = search.disabled = refresh.disabled = false
+      }
+    })
+  } catch (e) {
+    info.textContent = message(e)
+  } finally {
+    refresh.disabled = false
+  }
 }
 
 export async function versions(sync: Sync, path: string, restore: (text: string) => void) {

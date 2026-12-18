@@ -9,8 +9,9 @@ import {
   type Note,
   type Remote,
 } from '../src/notebook.ts'
-import { GitHub } from '../src/github.ts'
+import { GitHub, repositories } from '../src/github.ts'
 import worker from '../worker/index.ts'
+import { callbackUrl, clientId } from '../worker/public.ts'
 
 function fixture() {
   const note: Note = { path: 'n.md', text: 'draft', dirty: true, base: 'old', cursor: 1 }
@@ -141,4 +142,81 @@ test('Worker enforces origin, PKCE and fixed callback and exchanges refresh toke
   assert.equal(calls.length, 2)
   assert.equal(calls[0].get('redirect_uri'), env.APP_URL)
   assert.equal(calls[1].get('grant_type'), 'refresh_token')
+})
+
+test('Worker uses the shared registration and waits for its Cloudflare secret', async (t) => {
+  const origin = new URL(callbackUrl).origin
+  const exchange = (secret?: string) =>
+    worker.fetch(
+      new Request('https://auth.example.org/token', {
+        method: 'POST',
+        headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: 'test-code', code_verifier: 'x'.repeat(43) }),
+      }),
+      { CLIENT_SECRET: secret },
+    )
+  const github = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const params = init.body as URLSearchParams
+    assert.equal(params.get('redirect_uri'), callbackUrl)
+    assert.equal(params.get('client_id'), clientId)
+    assert.equal(params.get('client_secret'), 'worker-only')
+    return Response.json({ access_token: 'test' })
+  })
+  assert.equal((await exchange()).status, 503)
+  assert.equal(github.mock.callCount(), 0)
+  const result = await exchange('worker-only')
+  assert.equal(result.status, 200)
+  assert.equal(result.headers.get('Access-Control-Allow-Origin'), origin)
+  assert.equal(github.mock.callCount(), 1)
+})
+
+test('Worker distinguishes invalid refresh credentials from a transient GitHub failure', async (t) => {
+  const env = { APP_URL: 'https://example.org/', CLIENT_ID: 'test-id', CLIENT_SECRET: 'test-secret' }
+  const refresh = () =>
+    worker.fetch(
+      new Request('https://auth.example.org/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://example.org' },
+        body: JSON.stringify({ refresh_token: 'old' }),
+      }),
+      env,
+    )
+  let upstream = Response.json({ error: 'bad_refresh_token' })
+  t.mock.method(globalThis, 'fetch', async () => upstream)
+  assert.equal((await refresh()).status, 401)
+  upstream = Response.json({ error: 'unavailable' }, { status: 503 })
+  assert.equal((await refresh()).status, 502)
+})
+
+test('the repository picker requires write access for the installation and the user', async (t) => {
+  const repo = {
+    full_name: 'user/notes',
+    private: true,
+    visibility: 'private',
+    permissions: { push: true },
+  }
+  const installations = [
+    { id: 1, permissions: { contents: 'read' } },
+    { id: 2, permissions: { contents: 'write' }, suspended_at: '2026-02-01' },
+    { id: 3, permissions: { contents: 'write' } },
+  ]
+  const entries = [
+    { ...repo, id: 7 },
+    { ...repo, id: 7 },
+    { ...repo, id: 8, permissions: { push: false } },
+    { ...repo, id: 9, archived: true },
+    { ...repo, id: 10, fork: true },
+    { ...repo, id: 11, disabled: true },
+    { ...repo, id: 12, visibility: 'internal' },
+    { ...repo, id: 13, full_name: 'user/../other' },
+  ]
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(init.method, 'GET')
+    const path = new URL(url).pathname
+    if (path === '/user/installations')
+      return Response.json({ total_count: installations.length, installations })
+    assert.equal(path, '/user/installations/3/repositories')
+    return Response.json({ total_count: entries.length, repositories: entries })
+  })
+  assert.deepEqual(await repositories('test'), [{ repo: 'user/notes', id: 7 }])
 })

@@ -1,9 +1,12 @@
-import { base64url, credentials, type Session } from './github'
-const gateway = import.meta.env.VITE_AUTH_URL?.replace(/\/$/, '')
-const client = import.meta.env.VITE_CLIENT_ID
-const repo = import.meta.env.VITE_NOTES_REPO
-export const configured = !!(gateway && client && repo)
+import { base64url, credentials, SignInRequired, type Session } from './github'
+import { callbackUrl, clientId } from '../worker/public'
+
 const callback = location.origin + import.meta.env.BASE_URL
+const gateway =
+  import.meta.env.VITE_AUTH_URL?.replace(/\/$/, '') ||
+  (callback === callbackUrl ? 'https://markdown-auth.marbinner.workers.dev' : '')
+const client = import.meta.env.VITE_CLIENT_ID || clientId
+export const configured = !!(gateway && client)
 
 export async function login() {
   const state = base64url(crypto.getRandomValues(new Uint8Array(32)))
@@ -12,6 +15,7 @@ export async function login() {
   sessionStorage.folioAuth = JSON.stringify({ state, verifier })
   const query = new URLSearchParams({
     client_id: client,
+    scope: 'offline_access',
     state,
     redirect_uri: callback,
     code_challenge: base64url(new Uint8Array(challenge)),
@@ -29,10 +33,11 @@ async function exchange(body: object) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20000),
   })
-  if (!res.ok) throw new Error('GitHub authorization failed. Please sign in again.')
+  if (res.status === 401) throw new SignInRequired()
+  if (!res.ok) throw new Error('GitHub authorization failed. Try again later or sign in again.')
   const data = await res.json()
   if (!data.access_token) throw new Error('Missing GitHub credentials.')
-  return credentials(repo, data)
+  return credentials(data)
 }
 export async function returned() {
   const query = new URLSearchParams(location.search)
@@ -45,7 +50,8 @@ export async function returned() {
   return exchange({ code: query.get('code'), code_verifier: auth.verifier })
 }
 export async function renew(session: Session) {
-  if (!configured || repo !== session.repo || !session.refresh)
-    throw new Error('Sign in again to resume backup.')
-  return { ...(await exchange({ refresh_token: session.refresh })), id: session.id }
+  if (!session.refresh) throw new SignInRequired()
+  if (!configured) throw new Error('GitHub sign-in is not configured on this site.')
+  const access = await exchange({ refresh_token: session.refresh })
+  return { ...access, repo: session.repo, id: session.id }
 }

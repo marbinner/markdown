@@ -611,7 +611,7 @@ dialog p {
 dialog form p {
   margin: 0;
 }
-dialog input:not([type='checkbox']),
+dialog input:not([type='checkbox'], [type='radio']),
 textarea {
   width: 100%;
   background: var(--soft);
@@ -665,6 +665,37 @@ dialog summary {
   color: var(--accent);
 }
 dialog details form {
+  margin-top: 14px;
+}
+#repo-list {
+  max-height: min(250px, 36dvh);
+  overflow-y: auto;
+}
+#repo-list label {
+  flex-direction: row;
+  align-items: center;
+  padding: 10px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#repo-list label:hover {
+  background: var(--hover);
+}
+#repo-list label:has(:checked) {
+  background: var(--tint);
+  color: var(--accent);
+}
+#repo-list input {
+  flex: none;
+  accent-color: var(--accent);
+}
+.repo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
   margin-top: 14px;
 }
 #toast {

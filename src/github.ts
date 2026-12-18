@@ -1,16 +1,21 @@
 import { isNote, type Note } from './notebook.ts'
 
-export type Session = {
-  repo: string
-  id?: number
+export type Access = {
   token: string
   refresh?: string
   expires?: number
 }
+export type Repository = { repo: string; id: number }
+export type Session = Access & { repo: string; id?: number }
+
+export class SignInRequired extends Error {
+  constructor() {
+    super('GitHub rejected the credentials. Sign in again to resume sync.')
+  }
+}
 type Credentials = { access_token: string; refresh_token?: string; expires_in?: number }
-export function credentials(repo: string, data: Credentials): Session {
+export function credentials(data: Credentials): Access {
   return {
-    repo,
     token: data.access_token,
     refresh: data.refresh_token,
     expires: data.expires_in ? Date.now() + data.expires_in * 1000 : undefined,
@@ -34,41 +39,105 @@ function encoded(path: string) {
   return path.split('/').map(encodeURIComponent).join('/')
 }
 
+async function request(token: string, path: string, method = 'GET', body?: object) {
+  const res = await fetch('https://api.github.com' + path, {
+    method,
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!res.ok) {
+    if (res.status === 401) throw new SignInRequired()
+    const messages: Record<number, string> = {
+      403: 'Check Contents permissions or wait for GitHub’s rate limit to reset.',
+      404: 'Repository or note unavailable. Check the name and GitHub access.',
+      422: 'GitHub rejected a change. Check the file size and repository permissions.',
+      409: 'The repository changed. Refreshing on the next sync.',
+    }
+    throw new Error(messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.')
+  }
+  return res.json()
+}
+
+type RepoInfo = {
+  id: number
+  full_name: string
+  private: boolean
+  visibility: string
+  fork: boolean
+  archived: boolean
+  disabled: boolean
+  permissions?: { push?: boolean }
+}
+type Installation = {
+  id: number
+  suspended_at: string | null
+  permissions?: { contents?: string }
+}
+
+function eligible(repo: RepoInfo) {
+  return (
+    repo.private === true &&
+    repo.visibility === 'private' &&
+    !repo.fork &&
+    !repo.archived &&
+    !repo.disabled &&
+    repo.permissions?.push === true
+  )
+}
+
+// Follow page numbers on api.github.com only. Never forward a bearer token to a response URL.
+async function* pages<T>(token: string, path: string, key: 'installations' | 'repositories') {
+  let count = 0
+  for (let page = 1; ; page++) {
+    const data = await request(token, path + '?per_page=100&page=' + page)
+    const entries: T[] = data[key]
+    if (!Array.isArray(entries)) throw new Error('Could not load repositories from GitHub.')
+    yield* entries
+    count += entries.length
+    if (!entries.length || count >= data.total_count || !Number.isSafeInteger(data.total_count)) return
+  }
+}
+
+export async function repositories(token: string): Promise<Repository[]> {
+  const choices = new Map<number, Repository>()
+  for await (const app of pages<Installation>(token, '/user/installations', 'installations')) {
+    if (app.suspended_at || app.permissions?.contents !== 'write') continue
+    const path = '/user/installations/' + app.id + '/repositories'
+    for await (const entry of pages<RepoInfo>(token, path, 'repositories')) {
+      if (
+        eligible(entry) &&
+        Number.isSafeInteger(entry.id) &&
+        entry.id > 0 &&
+        validName(entry.full_name)
+      )
+        choices.set(entry.id, { repo: entry.full_name, id: entry.id })
+    }
+  }
+  return [...choices.values()].sort((a, b) => a.repo.localeCompare(b.repo))
+}
+
+function validName(name: string) {
+  return /^[\w-]+\/[\w-][\w.-]*$/.test(name)
+}
+
 export class GitHub {
   session: Session
   private branch = ''
   constructor(session: Session) {
-    if (!/^[\w-]+\/[\w.-]+$/.test(session.repo) || session.repo.split('/')[1].startsWith('.'))
-      throw new Error('Enter the repository as owner/name.')
+    if (!validName(session.repo)) throw new Error('Enter the repository as owner/name.')
     this.session = session
   }
-  private async request(path: string, method = 'GET', body?: object) {
-    const res = await fetch('https://api.github.com/repos/' + this.session.repo + path, {
-      method,
-      cache: 'no-store',
-      redirect: 'error',
-      credentials: 'omit',
-      headers: { Authorization: 'Bearer ' + this.session.token, Accept: 'application/vnd.github+json' },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20000),
-    })
-    if (!res.ok) {
-      const messages: Record<number, string> = {
-        401: 'Sign in again to resume backup.',
-        403: 'Check Contents permissions or wait for GitHub’s rate limit to reset.',
-        404: 'Repository or note unavailable. Check the name and GitHub access.',
-        422: 'GitHub rejected a change. Check the file size and repository permissions.',
-        409: 'The repository changed. Refreshing on the next sync.',
-      }
-      throw new Error(messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.')
-    }
-    return res.json()
+  private request(path: string, method = 'GET', body?: object) {
+    return request(this.session.token, '/repos/' + this.session.repo + path, method, body)
   }
   async check() {
     const res = await this.request('')
-    if (res.private !== true || res.visibility !== 'private' || res.fork || !res.permissions?.push)
-      throw new Error('Use a private, writable notes repository that is not a fork.')
-    if (this.session.id && this.session.id !== res.id)
+    if (!eligible(res)) throw new Error('Use a private, writable notes repository that is not a fork.')
+    if (!Number.isSafeInteger(res.id) || res.id <= 0 || (this.session.id && this.session.id !== res.id))
       throw new Error('Repository identity changed. Backup paused.')
     this.session.id = res.id
     this.branch = res.default_branch

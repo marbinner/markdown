@@ -113,13 +113,11 @@ test('import, settings, layout, rename, delete and block second tab', async ({ p
   const second = await context.newPage()
   await second.goto('./')
   await expect(second.locator('dialog')).toContainText('already open')
-  await page
-    .locator('#upload')
-    .setInputFiles({
-      name: 'proof.md',
-      mimeType: 'text/markdown',
-      buffer: Buffer.from('# Proof\n$\\F$'),
-    })
+  await page.locator('#upload').setInputFiles({
+    name: 'proof.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('# Proof\n$\\F$'),
+  })
   await expect(page.locator('article h1')).toHaveText('Proof')
   await page.locator('#settings').click()
   await page.locator('[name=macros]').fill('\\F = \\mathcal{F}')
@@ -176,6 +174,7 @@ test('private repo guard, GitHub download, conditional backup and session-only t
     })
   })
   await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
   await page.locator('[name=repo]').fill('test/notes')
   await page.locator('[name=token]').fill('fake-token')
   await page.locator('form button[type=submit]').click()
@@ -196,8 +195,9 @@ test('private repo guard, GitHub download, conditional backup and session-only t
   expired = true
   await vim(page, 'A!')
   await vim(page, ':w')
-  await expect(page.locator('#status')).toHaveText('Sync failed')
+  await expect(page.locator('#status')).toHaveText('Sign in to sync')
   await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
   await expect(page.locator('[name=repo]')).toHaveValue('test/notes')
   expired = false
   await page.locator('[name=token]').fill('fake-token')

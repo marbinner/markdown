@@ -1,11 +1,11 @@
 import { openDB, type DBSchema } from 'idb'
 import type { Note } from './notebook'
-import type { Session } from './github'
+import type { StoredSession } from './session'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
   notes: { key: string; value: Note }
-  meta: { key: string; value: Session }
+  meta: { key: string; value: StoredSession }
 }
 
 export async function openStore() {
