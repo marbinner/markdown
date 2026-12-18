@@ -17,6 +17,8 @@ import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror
 import { searchKeymap } from '@codemirror/search'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
+import { settings } from './config'
+import { aliases, exNames, exPrefixes } from './commands'
 import type { Note } from './notebook'
 
 const style = HighlightStyle.define([
@@ -54,13 +56,14 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const vimMode = new Compartment(),
     wrapping = new Compartment(),
     gutter = new Compartment()
-  const hasVim = () => localStorage.vim !== 'off'
-  const wrap = () => (localStorage.wrap === 'off' ? [] : EditorView.lineWrapping)
+  let enabled = settings.vim
+  const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
+    if (!settings.lineNumbers) return []
     return lineNumbers({
       formatNumber: (n, state) => {
         const current = state.doc.lineAt(state.selection.main.head).number
-        return String(localStorage.relative === 'on' && n !== current ? Math.abs(n - current) : n)
+        return String(settings.relativeNumbers && n !== current ? Math.abs(n - current) : n)
       },
       domEventHandlers: {
         mousedown(view, line) {
@@ -71,7 +74,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       },
     })
   }
-  const vimKeys = () => (hasVim() ? vim() : [])
+  const vimKeys = () => (enabled ? vim() : [])
   function state(n: Note) {
     return EditorState.create({
       doc: n.text,
@@ -115,43 +118,29 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   const view = new EditorView({ state: state(note), parent })
   function attach() {
-    actions.mode(hasVim() ? 'normal' : 'text')
+    actions.mode(enabled ? 'normal' : 'text')
     getCM(view)?.on('vim-mode-change', ({ mode }: { mode: string }) => actions.mode(mode))
     report(view.state)
   }
   attach()
-  for (const [name, short] of [
-    ['write', 'w'],
-    ['quit', 'q'],
-    ['wq', 'wq'],
-    ['export', 'export'],
-    ['edit', 'e'],
-    ['notes', 'notes'],
-    ['findnote', 'findnote'],
-    ['grepnotes', 'grepnotes'],
-    ['preview', 'preview'],
-    ['zen', 'zen'],
-    ['new', 'new'],
-    ['versions', 'versions'],
-    ['follow', 'follow'],
-  ]) {
-    Vim.defineEx(name, short, (_cm, params) =>
-      queueMicrotask(() => actions.command(name, params.argString?.trim())),
+  for (const name of exNames) {
+    Vim.defineEx(name, exPrefixes[name] ?? name, (_cm, params) =>
+      queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim())),
     )
   }
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
-  for (const [key, cmd] of Object.entries({
-    ff: 'findnote',
-    fg: 'grepnotes',
-    e: 'notes',
-    p: 'preview',
-    z: 'zen',
-    n: 'new',
-    h: 'versions',
-  })) {
-    Vim.map('<Space>' + key, ':' + cmd + '<CR>', 'normal')
+  let mapped: string[] = []
+  function mapKeys() {
+    for (const key of mapped) Vim.unmap('<Space>' + key, 'normal')
+    mapped = []
+    for (const [cmd, key] of Object.entries(settings.keys)) {
+      if (!key) continue
+      Vim.map('<Space>' + key, ':' + cmd + '<CR>', 'normal')
+      mapped.push(key)
+    }
   }
+  mapKeys()
   Vim.map('gf', ':follow<CR>', 'normal')
   return {
     view,
@@ -162,14 +151,14 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }),
       })
     },
-    toggle() {
-      localStorage.vim = hasVim() ? 'off' : 'on'
-      view.dispatch({ effects: vimMode.reconfigure(vimKeys()) })
-      attach()
-      view.focus()
-    },
     reconfigure() {
-      view.dispatch({ effects: [wrapping.reconfigure(wrap()), gutter.reconfigure(numbers())] })
+      const changed = enabled !== settings.vim
+      enabled = settings.vim
+      const effects = [wrapping.reconfigure(wrap()), gutter.reconfigure(numbers())]
+      if (changed) effects.push(vimMode.reconfigure(vimKeys()))
+      view.dispatch({ effects })
+      if (changed) attach()
+      mapKeys()
     },
   }
 }

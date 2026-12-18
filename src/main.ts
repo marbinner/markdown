@@ -3,7 +3,6 @@ import './style.css'
 import {
   $,
   icon,
-  setIcon,
   modal,
   body,
   dialog,
@@ -23,31 +22,14 @@ import { availableName, noteName, type Note } from './notebook'
 import { preview } from './preview'
 import { openStore } from './store'
 import { Sync } from './sync'
+import { editConfig, saveSettings, settings } from './config'
+import type { Settings } from './settings'
+import { shortcutKeys } from './commands'
+import { picker } from './picker'
+import { appearance, hint, workspace } from './workspace'
 
 const app = $('#app')
-const small = matchMedia('(max-width:650px)')
-if (localStorage.vim === undefined && matchMedia('(pointer:coarse)').matches) localStorage.vim = 'off'
-const root = document.documentElement
-const defaults = String.raw`\R = \mathbb{R}
-\E = \mathbb{E}
-\P = \mathbb{P}`
-let macros = localStorage.macros ?? defaults
-function theme(dark: boolean) {
-  root.dataset.theme = dark ? 'dark' : 'light'
-  setIcon($('#theme'), dark ? 'Sun' : 'Moon')
-}
-theme(
-  localStorage.theme ? localStorage.theme === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches,
-)
-$('#theme').onclick = () => {
-  theme(root.dataset.theme !== 'dark')
-  localStorage.theme = root.dataset.theme
-}
-function sizing() {
-  if (localStorage.size) root.style.setProperty('--size', localStorage.size + 'px')
-  if (localStorage.split) app.style.setProperty('--split', localStorage.split + '%')
-}
-sizing()
+appearance()
 
 async function start() {
   const store = await openStore()
@@ -60,6 +42,7 @@ async function start() {
     return n
   }
   let selected = (list().find((n) => n.path === localStorage.lastNote) ?? list()[0] ?? blank()).path
+  let previous = ''
   const current = () => notes.get(selected)!
   let saving = false,
     unsaved = false,
@@ -91,6 +74,16 @@ async function start() {
   })
   const { view } = cm
   const live = preview($('article'), view, notify)
+  const layout = workspace(view, live.reveal)
+  dialog.addEventListener('close', () => {
+    if (
+      !dialog.open &&
+      !$('#menu').matches(':popover-open') &&
+      !matchMedia('(pointer:coarse)').matches &&
+      (document.activeElement === document.body || document.activeElement?.closest('footer'))
+    )
+      layout.focus()
+  })
   const tree = files(
     list,
     () => selected,
@@ -122,7 +115,7 @@ async function start() {
     }
   }
   function render() {
-    live.update(current().text, macros)
+    live.update(current().text, settings.macros.join('\n'))
     clearTimeout(statsTimer)
     statsTimer = window.setTimeout(() => {
       const words =
@@ -168,7 +161,9 @@ async function start() {
     el.replaceChildren(icon(name), span)
     el.title = sync.problem || label + ' · Backup details'
     $('#account span').textContent = sync.api ? 'Account' : 'Sign in'
-    $('#account').setAttribute('aria-label', sync.api ? 'GitHub account' : 'Sign in with GitHub')
+    $('#account').title = sync.api ? 'GitHub account' : 'Sign in with GitHub'
+    $('#account').setAttribute('aria-label', $('#account').title)
+    $('#account').classList.toggle('connected', !!sync.api)
   }
   function title() {
     $('#filename').textContent = selected
@@ -185,14 +180,25 @@ async function start() {
     status()
     $('#paper').scrollTop = 0
   }
-  function openNote(path: string) {
+  function openNote(path: string, line?: number, column = 0) {
+    if (!notes.has(path) || notes.get(path)?.deleted) return notify('Note no longer available')
     if (path !== selected) {
+      previous = selected
       void flush()
       load(path)
       if (sync.dirty) void sync.run()
     }
-    if (small.matches) layout('editor')
-    else view.focus()
+    if (settings.preview) layout.command('preview')
+    if (settings.sidebar && window.innerWidth <= 1100) tree.show(false)
+    if (line) {
+      const target = view.state.doc.line(Math.min(line, view.state.doc.lines))
+      const anchor = Math.min(target.from + column, target.to)
+      view.dispatch({
+        selection: { anchor },
+        effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+      })
+    }
+    view.focus()
   }
   async function changed(...changes: Note[]) {
     const before = selected
@@ -216,36 +222,36 @@ async function start() {
     sync.edit()
     openNote(path)
   }
-  function create(rename = false) {
+  function rename() {
     const old = current()
     modal(
-      rename ? 'Rename note' : 'New note',
-      `<form><label>File name<input name="name" placeholder="Calculus/Limits.md" required autocomplete="off"></label><p>Use a slash to create folders.</p><button type="submit" class="accent">${rename ? 'Rename' : 'Create note'}</button></form>`,
+      'Rename note',
+      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><button type="submit" class="accent">Rename</button></form>',
     )
     const field = $<HTMLInputElement>('[name=name]')
-    if (rename) {
-      field.value = selected
-      field.select()
-    }
+    field.value = selected
+    field.setSelectionRange(0, selected.length - 3)
     submit((data) => {
       const path = noteName(String(data.get('name')))
+      if (path === selected) return
       if (notes.has(path)) throw new Error('That file already exists or has a pending deletion.')
-      if (rename) {
-        if (current() !== old || sync.busy)
-          throw new Error('Sync in progress or note changed. Try again.')
-        void flush()
-        const copy = { ...old, path, dirty: true, base: undefined, example: false }
-        void store.apply(copy, { ...old, dirty: !!old.base, deleted: true }).catch(failSave)
-        sync.edit()
-        load(path)
-      } else add(path, '')
-      tree.show(false)
-      setTimeout(() => view.focus())
+      if (current() !== old || sync.busy) throw new Error('Sync in progress or note changed. Try again.')
+      void flush()
+      const copy = { ...old, path, dirty: true, base: undefined, example: false }
+      void store.apply(copy, { ...old, dirty: !!old.base, deleted: true }).catch(failSave)
+      sync.edit()
+      load(path)
+      setTimeout(layout.focus)
     })
   }
   function remove() {
     const path = selected
-    modal('Delete note?', '<p></p><button id="delete" class="danger">Delete note</button>')
+    modal(
+      'Delete note?',
+      '<p></p><div class="actions"><button id="cancel-delete" class="outline">Cancel</button><button id="delete" class="danger">Delete note</button></div>',
+    )
+    $('#cancel-delete').onclick = () => dialog.close()
+    $('#cancel-delete').focus()
     $('dialog p').textContent =
       'Remove ' +
       path +
@@ -265,34 +271,6 @@ async function start() {
       dialog.close()
     }
   }
-  function layout(value: string) {
-    if (small.matches && value === 'split') value = 'editor'
-    app.dataset.layout = value
-    if (!small.matches) localStorage.layout = value
-    for (const el of document.querySelectorAll<HTMLButtonElement>('button[data-layout]'))
-      el.setAttribute('aria-pressed', String(el.dataset.layout === value))
-    const full = value === 'preview'
-    view.requestMeasure()
-    if (!full && !small.matches) view.focus()
-  }
-  for (const el of document.querySelectorAll<HTMLButtonElement>('button[data-layout]'))
-    el.onclick = () => layout(el.dataset.layout!)
-  small.onchange = () => layout(small.matches ? 'editor' : localStorage.layout || 'split')
-  const resize = $('#resize')
-  resize.onpointerdown = (e) => {
-    resize.setPointerCapture(e.pointerId)
-    const box = $('.panes').getBoundingClientRect()
-    resize.onpointermove = (e) => {
-      const amount = Math.min(75, Math.max(25, (100 * (e.clientX - box.left)) / box.width))
-      app.style.setProperty('--split', amount + '%')
-      localStorage.split = String(amount)
-    }
-    resize.onlostpointercapture = () => (resize.onpointermove = null)
-  }
-  resize.ondblclick = () => {
-    localStorage.split = '50'
-    sizing()
-  }
   async function copyMarkdown() {
     try {
       await navigator.clipboard.writeText(current().text)
@@ -301,8 +279,11 @@ async function start() {
       notify('Clipboard unavailable. Use the Markdown export instead.')
     }
   }
-  $('#mode').onclick = cm.toggle
-  $('#new').onclick = () => create()
+  $('#mode').onclick = () => command('togglevim')
+  $('#new').onclick = () => command('new')
+  $('#finder').onclick = () => command('findnote')
+  $('#commands').onclick = () => command('shortcuts')
+  $('#settings').onclick = () => command('config')
   $('#import').onclick = () => $('#upload').click()
   const upload = $<HTMLInputElement>('#upload')
   upload.onchange = async () => {
@@ -336,8 +317,8 @@ async function start() {
       notify(message(e))
     }
   }
-  $('#export').onclick = () =>
-    dropdown($('#export'), [
+  function exportsMenu() {
+    dropdown($('#file'), [
       ['Copy', 'Copy Markdown', copyMarkdown],
       null,
       ['FileCode2', 'Standalone HTML', () => output('html'), '.html'],
@@ -346,6 +327,7 @@ async function start() {
       null,
       ['Archive', 'All notes', () => output('zip'), '.zip'],
     ])
+  }
   function timeline() {
     const path = selected
     void versions(sync, path, (text) =>
@@ -354,14 +336,16 @@ async function start() {
   }
   $('#file').onclick = () => {
     const menu: Item[] = [
-      ['FilePlus2', 'New note', () => create(), 'Space n'],
-      ['FolderOpen', 'Open note', () => tree.show(true), 'Space ff'],
-      ['Upload', 'Import Markdown', () => upload.click()],
+      ['FilePlus2', 'New note', () => command('new'), hint('new')],
+      ['FolderOpen', 'Find or create a note', () => command('findnote'), hint('findnote')],
+      ['Search', 'Search note contents', () => command('grepnotes'), hint('grepnotes')],
+      ['Upload', 'Import Markdown', () => upload.click(), hint('import')],
+      ['Download', 'Export', exportsMenu, hint('export')],
       null,
-      ['FilePenLine', 'Rename or move', () => create(true)],
-      ['History', 'Version history', timeline, 'Space h'],
+      ['FilePenLine', 'Rename or move', rename, hint('rename')],
+      ['History', 'Version history', timeline, hint('versions')],
       null,
-      ['Trash2', 'Delete note', remove],
+      ['Trash2', 'Delete note', remove, hint('remove')],
     ]
     if (install) menu.push(null, ['ArrowDownToLine', 'Install editor', () => install?.prompt()])
     dropdown($('#file'), menu)
@@ -391,64 +375,14 @@ async function start() {
       body.append(button)
     }
   }
-  $('#keys').onclick = () =>
-    modal(
-      'Keyboard shortcuts',
-      `
-    <p>Use Space shortcuts in Vim normal mode. Press Esc to leave insert or visual mode.</p>
-    <table>
-      <tr><td>i / a / o</td><td>Insert / append / open line</td></tr>
-      <tr><td>v / V / Ctrl v</td><td>Visual / line / block</td></tr>
-      <tr><td>u / Ctrl r / .</td><td>Undo / redo / repeat</td></tr>
-      <tr><td>/ / ?</td><td>Search forward / backward</td></tr>
-      <tr><td>Space n / e</td><td>New note / toggle files</td></tr>
-      <tr><td>Space ff / fg</td><td>Find file / search all notes</td></tr>
-      <tr><td>Space z / p</td><td>Toggle editor / preview</td></tr>
-      <tr><td>Space h / gf</td><td>History / follow Markdown link</td></tr>
-      <tr><td>:w / Ctrl s</td><td>Save and request backup</td></tr>
-      <tr><td>:q / :wq</td><td>Open files / save and open files</td></tr>
-      <tr><td>:e name.md</td><td>Open or create a note</td></tr>
-      <tr><td>:export html</td><td>Also accepts pdf, md or zip</td></tr>
-    </table>`,
-    )
-  $('#settings').onclick = () => {
-    modal(
-      'Settings',
-      String.raw`<form>
-      <label class="row">Vim bindings<input type="checkbox" name="vim"></label>
-      <label class="row">Relative line numbers<input type="checkbox" name="relative"></label>
-      <label class="row">Wrap long lines<input type="checkbox" name="wrap"></label>
-      <label class="row">Sync scrolling<input type="checkbox" name="scrollSync"></label>
-      <label class="row">Dark mode<input type="checkbox" name="dark"></label>
-      <label>Editor font size<input type="number" min="11" max="28" required name="size"></label>
-      <label>Math macros<textarea rows="5" name="macros" autocapitalize="off" spellcheck="false"></textarea></label>
-      <p>One per line, e.g. \R = \mathbb{R}. Settings are local to this browser.</p>
-      <button type="submit" class="accent">Save settings</button></form>`,
-    )
-    $<HTMLInputElement>('[name=vim]').checked = localStorage.vim !== 'off'
-    $<HTMLInputElement>('[name=relative]').checked = localStorage.relative === 'on'
-    $<HTMLInputElement>('[name=wrap]').checked = localStorage.wrap !== 'off'
-    $<HTMLInputElement>('[name=scrollSync]').checked = live.enabled
-    $<HTMLInputElement>('[name=dark]').checked = root.dataset.theme === 'dark'
-    $<HTMLInputElement>('[name=size]').value = String(
-      parseFloat(getComputedStyle($('#editor')).fontSize),
-    )
-    $<HTMLTextAreaElement>('[name=macros]').value = macros
-    submit((data) => {
-      const value = String(data.get('macros'))
-      if (value.split('\n').some((line) => line.trim() && !/^\s*\\[a-zA-Z]+\s*=\s*.+$/.test(line)))
-        throw new Error('Use one macro per line, e.g. \\R = \\mathbb{R}')
-      localStorage.macros = macros = value
-      if (data.has('vim') !== (localStorage.vim !== 'off')) cm.toggle()
-      localStorage.relative = data.has('relative') ? 'on' : 'off'
-      localStorage.wrap = data.has('wrap') ? 'on' : 'off'
-      if (data.has('scrollSync') !== live.enabled) live.toggle()
-      localStorage.size = String(data.get('size'))
-      if (data.has('dark') !== (root.dataset.theme === 'dark')) $('#theme').click()
-      sizing()
-      cm.reconfigure()
-      render()
-    })
+  function configure(patch: Partial<Settings>) {
+    saveSettings(patch)
+    appearance()
+    cm.reconfigure()
+    tree.show(settings.sidebar, false)
+    layout.update()
+    render()
+    layout.focus()
   }
   async function save() {
     if (current().example) {
@@ -476,43 +410,65 @@ async function start() {
       follow(href)
     }
   }
-  function command(name: string, arg?: string) {
+  function command(name: string, arg?: string): void {
+    if (layout.command(name)) return
     switch (name) {
       case 'write':
-        void save()
-        break
+        return void save()
       case 'wq':
         void save()
-        tree.show(true)
-        break
+        return command('findnote')
       case 'quit':
+        return command('findnote')
       case 'findnote':
-        tree.show(true)
-        break
-      case 'grepnotes':
-        tree.show(true, true)
-        break
-      case 'notes':
-        tree.show()
-        break
       case 'new':
-        create()
-        break
+      case 'grepnotes':
+      case 'shortcuts':
+      case 'commands':
+        return picker(name, { list, selected, run: command, open: openNote })
+      case 'notes':
+        return tree.show()
+      case 'rename':
+        return rename()
+      case 'remove':
+        return remove()
+      case 'copy':
+        return void copyMarkdown()
+      case 'import':
+        return upload.click()
+      case 'previous':
+        if (!previous) return notify('No previous note')
+        return openNote(previous)
+      case 'config':
+        return editConfig(configure)
+      case 'theme':
+        return configure({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' })
+      case 'togglevim':
+        return configure({ vim: !settings.vim })
+      case 'togglewrap':
+        return configure({ wrap: !settings.wrap })
+      case 'togglerelative':
+        return configure({ lineNumbers: true, relativeNumbers: !settings.relativeNumbers })
+      case 'togglescroll':
+        return configure({ scrollSync: !settings.scrollSync })
+      case 'larger':
+      case 'smaller':
+        return configure({
+          fontSize: Math.max(11, Math.min(28, settings.fontSize + (name === 'larger' ? 1 : -1))),
+        })
+      case 'account':
+        return account(sync, store)
+      case 'sync':
+        if (sync.api) return void save()
+        return account(sync, store)
       case 'export':
         if (arg) void output(arg)
-        else $('#export').click()
-        break
-      case 'preview':
-        layout(app.dataset.layout === 'preview' ? 'split' : 'preview')
-        break
-      case 'zen':
-        layout(app.dataset.layout === 'editor' ? 'split' : 'editor')
+        else exportsMenu()
         break
       case 'versions':
-        timeline()
-        break
+        return timeline()
       case 'edit': {
-        if (!arg) return tree.show(true)
+        if (!arg) return command('findnote')
         try {
           const path = noteName(arg)
           if (notes.get(path)?.deleted) return notify('This file has a pending deletion')
@@ -537,15 +493,17 @@ async function start() {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (dialog.open) return
-      if (e.key === 'Escape' && app.dataset.layout === 'preview') layout('split')
-      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+      if (dialog.open || e.isComposing || e.altKey || $('#menu').matches(':popover-open')) return
+      if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase()
+        const action = shortcutKeys.get((e.shiftKey ? 'shift ' : '') + key)
+        if (!action) return
         e.preventDefault()
-        void save()
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
-        e.preventDefault()
-        tree.show(true)
+        e.stopPropagation()
+        command(action)
+      } else if (settings.preview && !(e.target as Element).closest('aside')) {
+        if (e.key === 'Escape') command('preview')
+        if (['j', 'k'].includes(e.key)) $('#paper').scrollBy(0, e.key === 'j' ? 60 : -60)
       }
     },
     true,
@@ -564,7 +522,7 @@ async function start() {
       e.returnValue = true
     }
   })
-  layout(small.matches ? 'editor' : localStorage.layout || 'split')
+  if (!matchMedia('(pointer:coarse)').matches) layout.focus()
   title()
   render()
   status()

@@ -1,31 +1,21 @@
 import { $, icon } from './ui'
+import { fuzzy } from './search'
+import { saveSettings, settings } from './config'
 import type { Note } from './notebook'
 
-function score(path: string, term: string) {
-  let pos = -1,
-    cost = 0
-  for (const letter of term) {
-    const i = path.indexOf(letter, pos + 1)
-    if (i < 0) return Infinity
-    cost += i - pos - 1
-    pos = i
-  }
-  return cost
-}
 export function files(list: () => Note[], current: () => string, select: (path: string) => void) {
   const sidebar = $('aside'),
     root = $('#files'),
     input = $<HTMLInputElement>('#find input')
-  let global = false
   function draw() {
     if (sidebar.hidden) return
     root.replaceChildren()
     const term = input.value.toLowerCase()
     const folders = new Map<string, HTMLElement>()
     const matches = list()
-      .map((note) => ({ note, cost: score(note.path.toLowerCase(), term) }))
-      .filter(({ note, cost }) => (global ? note.text.toLowerCase().includes(term) : isFinite(cost)))
-      .sort((a, b) => a.cost - b.cost || a.note.path.localeCompare(b.note.path))
+      .map((note) => ({ note, score: fuzzy(note.path, term)?.score }))
+      .filter(({ score }) => score !== undefined)
+      .sort((a, b) => b.score! - a.score! || a.note.path.localeCompare(b.note.path))
     for (const { note } of matches) {
       const parts = note.path.split('/')
       const file = parts.pop()!
@@ -61,24 +51,25 @@ export function files(list: () => Note[], current: () => string, select: (path: 
     }
     if (!matches.length) root.textContent = 'No matching notes'
   }
-  function show(on = sidebar.hidden, search = false) {
+  function show(on = !!sidebar.hidden, focus = true) {
+    if (settings.sidebar !== on) saveSettings({ sidebar: on })
     sidebar.hidden = !on
     $('#sidebar').setAttribute('aria-expanded', String(on))
     if (on) {
-      global = search
       input.value = ''
-      input.placeholder = global ? 'Search note contents' : 'Find notes'
       draw()
-      input.focus()
+      if (focus) input.focus()
+    } else if (focus) {
+      $(document.querySelector('#app[data-layout=preview]') ? '#paper' : '.cm-content').focus()
     }
   }
   input.oninput = draw
   sidebar.onkeydown = (e) => {
-    const buttons = [...root.querySelectorAll('button')]
+    const buttons = [...root.querySelectorAll('button')].filter((el) => el.getClientRects().length)
     if (e.key === 'Enter' && document.activeElement === input) buttons[0]?.click()
     if (e.key === 'Escape') {
+      e.preventDefault()
       show(false)
-      $('.cm-content').focus()
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -89,9 +80,7 @@ export function files(list: () => Note[], current: () => string, select: (path: 
     }
   }
   $('#sidebar').onclick = () => show()
-  $('#close').onclick = () => {
-    show(false)
-    $('.cm-content').focus()
-  }
+  $('#close').onclick = () => show(false)
+  show(settings.sidebar, false)
   return { draw, show }
 }

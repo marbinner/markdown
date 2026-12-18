@@ -15,47 +15,7 @@
     <title>Markdown editor</title>
   </head>
   <body>
-    <div id="app" data-layout="split">
-      <header>
-        <div class="group start">
-          <button
-            id="sidebar"
-            class="icon"
-            title="Notes (Space e)"
-            aria-label="Notes"
-            data-icon="PanelLeft"
-          ></button>
-          <button id="file" title="Note actions">
-            <span id="filename"></span><i data-icon="ChevronDown"></i>
-          </button>
-        </div>
-        <div class="switch" aria-label="Layout" role="group">
-          <button data-layout="editor" title="Editor only" aria-label="Editor" data-icon="SquarePen">
-            <span>Editor</span>
-          </button>
-          <button data-layout="split" title="Split panes" aria-label="Split" data-icon="Columns2">
-            <span>Split</span>
-          </button>
-          <button data-layout="preview" title="Preview only" aria-label="Preview" data-icon="BookOpen">
-            <span>Preview</span>
-          </button>
-        </div>
-        <div class="group end">
-          <button
-            id="theme"
-            class="icon"
-            title="Toggle theme"
-            aria-label="Toggle theme"
-            data-icon="Moon"
-          ></button>
-          <button id="export" aria-label="Export" class="outline" data-icon="Download">
-            <span>Export</span><i data-icon="ChevronDown"></i>
-          </button>
-          <button id="account" class="outline" aria-label="Sign in with GitHub" data-icon="UserRound">
-            <span>Sign in</span>
-          </button>
-        </div>
-      </header>
+    <div id="app" data-layout="editor">
       <main>
         <aside hidden>
           <div class="bar">
@@ -84,8 +44,12 @@
           <div
             id="resize"
             role="separator"
+            tabindex="0"
+            aria-label="Resize editor"
+            aria-valuemin="25"
+            aria-valuemax="75"
             aria-orientation="vertical"
-            title="Drag to resize · Double click to center"
+            title="Drag or use arrows to resize · Double click to reset"
           ></div>
           <section id="output" aria-label="Rendered preview">
             <div id="paper" tabindex="0"><article></article></div>
@@ -93,22 +57,51 @@
         </div>
       </main>
       <footer>
-        <div class="group">
+        <div class="group start">
           <button id="mode" title="Toggle Vim bindings">NORMAL</button>
-          <span id="position">Ln 1, Col 1</span>
-          <span class="divider"></span>
-          <span id="words"></span>
+          <button
+            id="sidebar"
+            title="Toggle files (Ctrl B)"
+            aria-label="Toggle file sidebar"
+            data-icon="PanelLeft"
+          ></button>
+          <button id="file" aria-label="Note actions" aria-haspopup="true">
+            <span id="filename"></span><i data-icon="ChevronUp"></i>
+          </button>
+          <button
+            id="finder"
+            title="Find or create a note (Ctrl P)"
+            aria-label="Find or create a note"
+            data-icon="Search"
+          ></button>
         </div>
-        <div class="group">
+        <div class="group end">
+          <span id="words"></span>
+          <span id="position"></span>
           <button id="status" title="Backup details"></button>
           <span class="divider"></span>
           <button
-            id="keys"
-            data-icon="Keyboard"
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts"
+            id="layout"
+            aria-label="Editor layout"
+            title="Editor layout"
+            aria-haspopup="true"
+            data-icon="Columns2"
           ></button>
-          <button id="settings" data-icon="Settings" aria-label="Settings" title="Settings"></button>
+          <button
+            id="commands"
+            aria-label="Commands and shortcuts"
+            title="Commands and shortcuts (Ctrl K)"
+            data-icon="Keyboard"
+          ></button>
+          <button
+            id="settings"
+            data-icon="Settings"
+            aria-label="Edit config.json"
+            title="Settings · config.json (Ctrl ,)"
+          ></button>
+          <button id="account" data-icon="UserRound" title="GitHub account">
+            <span class="sr-only">Sign in</span>
+          </button>
         </div>
       </footer>
     </div>

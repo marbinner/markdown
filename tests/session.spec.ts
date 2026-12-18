@@ -93,7 +93,7 @@ test('opt-in survives a Chromium restart and syncs an offline draft without sign
   try {
     const page = first.pages()[0]
     await page.goto('./')
-    await expect(page.locator('article h1')).toBeVisible()
+    await expect(page.locator('.cm-content')).toBeVisible()
     await connect(page)
     const storage = await stored(page)
     expect(storage.extractable).toBe(false)

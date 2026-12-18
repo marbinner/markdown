@@ -1,6 +1,6 @@
 # Markdown editor
 
-A split-pane Markdown editor with Vim keybindings, live KaTeX math, offline drafts, and optional versioned backups in a private GitHub repository. The public site works without an account. Only a confirmed GitHub write counts as a remote save.
+A keyboard-first Markdown editor with a centered writing view, Vim keybindings, live KaTeX math, offline drafts, and optional versioned backups in a private GitHub repository. The public site works without an account. Only a confirmed GitHub write counts as a remote save.
 
 ![Markdown and a rendered Gaussian integral side by side](docs/editor.png)
 
@@ -29,7 +29,7 @@ Create a **separate [private repository](https://github.com/new)** for notes. In
 
 ### Sign in with GitHub
 
-On a trusted device, choose **Sign in → Continue with GitHub** and approve access on GitHub. Back in the editor, select a private repository and choose **Sync notes**. The editor remembers your choice in this browser. It only saves the new credentials and starts syncing after you confirm the destination. Closing the picker leaves the notebook unchanged.
+On a trusted device, open the account icon at the bottom right (or press **Space g**) and choose **Continue with GitHub** and approve access on GitHub. Back in the editor, select a private repository and choose **Sync notes**. The editor remembers your choice in this browser. It only saves the new credentials and starts syncing after you confirm the destination. Closing the picker leaves the notebook unchanged.
 
 The picker lists [repositories available to both you and the GitHub App](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-user-access-token) where you have write access. It skips forks and archived or disabled repositories. If a repository is missing, choose **Manage GitHub access**, update the app’s repository selection on GitHub, then **Refresh list**. A linked notebook can reconnect only to its original repository. To switch, see [Sign out and protect saved credentials](#sign-out-and-protect-saved-credentials).
 
@@ -40,7 +40,7 @@ If you only see the token form, the site owner needs to [enable GitHub sign-in](
 This works on GitHub Pages without a server or any build settings.
 
 1. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) for **only the private notes repository**. Grant **Contents** read and write access and set an expiration date. Follow [GitHub’s guidance on limiting token access](https://docs.github.com/en/rest/authentication/keeping-your-api-credentials-secure).
-2. Choose **Sign in** and enter the repository as `owner/notes`. If GitHub App sign-in is enabled, expand **Use a personal access token**.
+2. Open the account icon at the bottom right and enter the repository as `owner/notes`. If GitHub App sign-in is enabled, expand **Use a personal access token**.
 3. Paste the token in the password field. On a trusted device, select **Keep me signed in on this device**, then **Connect private repository**. Leave it unchecked to keep the token in memory only until reload.
 
 The editor checks the private repository before saving the token. A remembered session reconnects when you reopen the editor in the same browser profile. When the token expires or is revoked, sign in again with a new token. Local edits stay queued for the same repository. Never paste a token into source code, a build variable, a note, or a support message.
@@ -55,7 +55,7 @@ For both sign-in methods, the editor encrypts saved credentials with AES-GCM and
 
 The site owner sets this up once. The editor uses [GitHub App OAuth with PKCE](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app). The included Cloudflare Worker holds the app’s client secret and exchanges authorization codes and refresh tokens. The browser lists repositories and syncs notes directly with GitHub.
 
-1. [Register a private GitHub App for this Pages site](https://github.com/settings/apps/new?name=marbinner-markdown-sync&url=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&callback_urls%5B%5D=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&contents=write&webhook_active=false&public=false&request_oauth_on_install=false). The link [prefills the registration](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-using-url-parameters). Check the homepage and callback against the exact editor URL, including the final slash. Keep user token expiration enabled. Leave webhooks and **Request user authorization during installation** off. Grant **Contents** read and write access and restrict installation to your account. Under **Install App**, choose **Only select repositories** and grant access to the private notebooks you want in the picker.
+1. [Register a private GitHub App for this Pages site](https://github.com/settings/apps/new?name=marbinner-markdown-sync&url=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&callback_urls%5B%5D=https%3A%2F%2Fmarbinner.github.io%2Fmarkdown%2F&contents=write&webhook_active=false&public=false&request_oauth_on_install=false). The link [prefills the registration](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-using-url-parameters). Confirm the **Callback URL** (also called **Redirect URI**) under user authorization is `https://marbinner.github.io/markdown/`, including the final slash. Enter it manually if the form left it empty. Keep user token expiration enabled. Leave webhooks and **Request user authorization during installation** off. Grant **Contents** read and write access and restrict installation to your account. Under **Install App**, choose **Only select repositories** and grant access to the private notebooks you want in the picker.
 2. Check the public **Client ID** and callback in [worker/public.ts](worker/public.ts). Both the Worker and editor use this registration by default. Generate a client secret in GitHub and store it only in Cloudflare using the interactive prompt below or [Workers & Pages → Settings → Variables and Secrets](https://developers.cloudflare.com/workers/configuration/secrets/#via-the-dashboard) with type **Secret** and name `CLIENT_SECRET`. The public client ID is distinct from the app ID.
 3. From this repo, deploy with [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/). Use a Node version supported by the current Wrangler CLI.
 
@@ -77,11 +77,44 @@ The repository is selected at sign-in. Existing installations can remove the old
 
 For local OAuth development use a separate registration, match the callback and Worker `APP_URL` to the local URL, and put public variables in an ignored `.env.local` file. Vite exposes all `VITE_*` values to visitors.
 
+## Keyboard and file picker
+
+Click the keyboard icon in the bottom bar or press **Ctrl /** to search by action name or shortcut. **Ctrl K** opens just the runnable commands. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence.
+
+| Action | Vim normal mode | Other keys |
+| --- | --- | --- |
+| Search bindings or actions | Space ? | Ctrl / |
+| Run a command | Space a | Ctrl K |
+| Find or create a note | Space ff | Ctrl P |
+| Search across note text | Space fg | Ctrl Shift F |
+| Show or hide the file sidebar | Space e | Ctrl B |
+| New note, previous note | Space n, Space b | |
+| Rename or move, delete with confirmation | Space r, Space d | |
+| Save, sync now | Space w, Space s | Ctrl S to save |
+| Import, export, copy Markdown | Space i, Space x, Space y | |
+| GitHub account, version history | Space g, Space h | |
+| Editor only, full preview | Space z, Space p | Esc to leave preview |
+| Side by side, preview below | Space vs, Space vb | |
+| Swap sides, cycle alignment | Space vf, Space va | |
+| Change theme, edit config | Space t, Space c | Ctrl , for config |
+
+The file picker matches letters in order, including folder names. Move with the arrow keys, **Ctrl J/K**, or **Ctrl N/P**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
+
+![Fuzzy file picker with a preview of the matching note](docs/picker.png)
+
+## Layout and config.json
+
+![Centered editor with the preview docked below](docs/stack.png)
+
+Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus, keyboard commands and the divider in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
+
+- Set `alignment` to `left`, `center` or `right` and `editorWidth` to the maximum width in pixels. The commands `:left`, `:center`, `:right`, `:wider` and `:narrower` adjust the view. Centering from side-by-side mode puts the preview below the editor.
+- Use `layout` values `editor`, `split` or `stack`. Side-by-side automatically stacks on narrow screens. Drag the divider, double-click it for 50/50, or type `:resize` and use the arrows. Esc returns to writing. The two sizes are remembered separately.
+- In `keys`, set the letters after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
+- Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
+
 ## Editing and exporting
 
-- Open the notes panel to import Markdown or search your notebook. Click the filename for rename, move, delete, history, and install options. Use paths like `Research/Integrals.md` to create folders.
-- Vim is on by default with a desktop pointer. On touch-first devices, tap the mode badge to enable it. Press **Esc** to enter normal mode. Click the keyboard icon for shortcuts. Use **Space ff** to find files, **Space fg** to search across notes, **Space n** for a new note, **Space z** for editor focus, and **Space p** for preview. **Esc** leaves full preview.
-- Drag the split divider to resize or double-click to center it. Use Settings for scroll sync, line wrapping, relative numbers, font size, theme, and per-browser KaTeX macros.
 - Write inline math with `$...$` or `\\(...\\)` and display math with `$$...$$` or `\\[...\\]`. Tables, footnotes and fenced code are supported. Raw HTML is escaped. Paste PNG, JPEG, GIF or WebP images to embed them. External and arbitrary relative images show a placeholder to avoid contacting other sites. The bundled Gaussian diagram works offline.
 - Use **Export → Copy Markdown** for the clipboard. Export with `:export html` for a standalone file with embedded fonts, rendered math, and supported images. `:export pdf` opens the print dialog with an A4 stylesheet. Choose **Save as PDF** in the browser. `:export md` saves the original source. `:export zip` downloads all current notes, folders and the bundled example image if referenced. Keep a separate ZIP or Git clone if you need an independent backup.
 

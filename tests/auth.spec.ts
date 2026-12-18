@@ -65,7 +65,7 @@ async function mockOAuth(page: Page) {
 
 async function signIn(page: Page) {
   await page.goto(root)
-  await page.locator('article h1').waitFor()
+  await page.locator('.cm-content').waitFor()
   await page.locator('#account').click()
   await page.locator('#login').click()
   await expect(page.locator('#title')).toHaveText('Choose a repository')
@@ -160,7 +160,7 @@ test('a migrated session recovers from a failed save during token rotation', asy
     await route.fulfill({ headers, json })
   })
   await page.goto(root)
-  await page.locator('article h1').waitFor()
+  await page.locator('.cm-content').waitFor()
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
@@ -256,7 +256,7 @@ test('OAuth cannot replace the repository of an existing notebook', async ({ pag
     })
   })
   await page.goto(root)
-  await page.locator('article h1').waitFor()
+  await page.locator('.cm-content').waitFor()
   await page.locator('#account').click()
   await page.locator('dialog summary').click()
   await page.locator('[name=repo]').fill('author/research')

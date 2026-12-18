@@ -2,7 +2,10 @@ import {
   createElement,
   type IconNode,
   PanelLeft,
-  ChevronDown,
+  ChevronUp,
+  Rows2,
+  ArrowLeftRight,
+  AlignCenter,
   UserRound,
   SquarePen,
   Columns2,
@@ -39,7 +42,10 @@ import {
 } from 'lucide'
 const icons = {
   PanelLeft,
-  ChevronDown,
+  ChevronUp,
+  Rows2,
+  ArrowLeftRight,
+  AlignCenter,
   UserRound,
   SquarePen,
   Columns2,
@@ -131,9 +137,10 @@ export function submit(action: (form: FormData) => unknown) {
 }
 const menu = $('#menu')
 export type Item = [Icon, string, () => unknown, string?] | null
-export function dropdown(button: HTMLElement, items: Item[]) {
+export function dropdown(button: HTMLElement, items: (Item | false)[]) {
   menu.replaceChildren()
   for (const item of items) {
+    if (item === false) continue
     if (!item) {
       menu.append(document.createElement('hr'))
       continue
@@ -159,7 +166,7 @@ export function dropdown(button: HTMLElement, items: Item[]) {
   menu.showPopover()
   const bounds = button.getBoundingClientRect()
   menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
-  menu.style.top = bounds.bottom + 8 + 'px'
+  menu.style.top = Math.max(6, bounds.top - menu.offsetHeight - 6) + 'px'
   menu.querySelector('button')?.focus()
 }
 menu.onkeydown = (e) => {
