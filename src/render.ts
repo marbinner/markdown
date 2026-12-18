@@ -3,7 +3,8 @@ import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import katex from 'katex'
 
-export type Block = { line: number; html: string }
+// Zero-based, half-open source lines. Generated footnotes have no editable range.
+export type Block = { line: number; endLine?: number; html: string }
 export function parseMacros(input: string) {
   const entries = input
     .split('\n')
@@ -70,9 +71,10 @@ export function renderer(input: string) {
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i]
       if (t.level !== 0 || t.nesting === 1) continue
-      const line = tokens[start].map?.[0] ?? blocks.at(-1)?.line ?? 0
+      const range = tokens[start].map
+      const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
       const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
-      blocks.push({ line, html })
+      blocks.push({ line, endLine: range?.[1], html })
       start = i + 1
     }
     return blocks

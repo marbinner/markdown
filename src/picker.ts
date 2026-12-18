@@ -11,6 +11,7 @@ type Row = { label: string; positions: number[]; hit?: Hit; action?: Action; cre
 type Options = {
   list: () => Note[]
   selected: string
+  recent: string[]
   run: (name: string, arg?: string) => void
   open: (path: string, line?: number, column?: number) => void
 }
@@ -112,6 +113,9 @@ export function picker(mode: Mode, opts: Options) {
   const input = $<HTMLInputElement>('#picker input')
   const results = $('#results')
   const count = $('#count')
+  const recent = new Map(opts.recent.map((path, i) => [path, i]))
+  const rank = (path: string) =>
+    path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
   const limit = 200
   let more = false
   let rows: Row[] = []
@@ -190,9 +194,9 @@ export function picker(mode: Mode, opts: Options) {
     let empty = content && !q ? 'Type to search the text of every note.' : 'No matches'
     if (palette) rows = searchActions(q, help)
     else {
-      const notes = opts
-        .list()
-        .sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
+      const notes = opts.list()
+      if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
+      else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
       const hits = content ? grep(notes, q, limit + 1) : findFiles(notes, q)
       more = hits.length > limit
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
@@ -238,9 +242,9 @@ export function picker(mode: Mode, opts: Options) {
       if (row.action && !row.action.execute) item.classList.add('reference-key')
       if (!palette) item.append(icon(row.create ? 'FilePlus2' : 'FileText'))
       item.append(label)
-      if (row.hit?.path === opts.selected && !content) {
+      if (row.hit && !content && (row.hit.path === opts.selected || (!q && recent.has(row.hit.path)))) {
         const badge = document.createElement('small')
-        badge.textContent = 'current'
+        badge.textContent = row.hit.path === opts.selected ? 'current' : 'recent'
         item.append(badge)
       }
       for (const shortcut of row.action?.keys ?? []) {

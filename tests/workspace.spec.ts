@@ -232,3 +232,132 @@ test('long paths keep the bottom controls on screen at phone widths', async ({ p
   await page.getByRole('combobox').fill('rename file')
   await expect(page.getByRole('option', { selected: true })).toContainText('Rename')
 })
+
+test('Space o picks recent files first until a query is entered, including after reload', async ({
+  page,
+}) => {
+  const query = page.getByRole('combobox')
+  const paths = page.locator('#results [role=option] > div')
+  for (const name of ['Ideas', 'Older ideas', 'Draft']) {
+    await leader(page, 'o')
+    await expect(query).toBeFocused()
+    await query.fill(name)
+    await page.keyboard.press('Control+Enter')
+    await expect(page.locator('#filename')).toHaveText(name + '.md')
+  }
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await leader(page, 'o')
+  const expected = ['Older ideas.md', 'Ideas.md', 'Gaussian integral.md', 'Draft.md']
+  await expect(paths).toHaveText(expected)
+  await expect(page.getByRole('option', { selected: true })).toContainText('recent')
+  await query.fill('ideas')
+  await expect(paths.first()).toHaveText('Ideas.md')
+  await query.clear()
+  await expect(paths).toHaveText(expected)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await leader(page, 'ff')
+  await expect(paths).toHaveText(expected)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Older ideas.md')
+  await leader(page, 'r')
+  await page.getByLabel('File name').fill('Updated.md')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Updated.md')
+  await page.keyboard.press('Control+p')
+  await expect(paths).toHaveText(['Draft.md', 'Ideas.md', 'Gaussian integral.md', 'Updated.md'])
+  await page.keyboard.press('Escape')
+  await leader(page, 'b')
+  await expect(page.locator('#filename')).toHaveText('Draft.md')
+})
+
+async function importNote(page: Page, text: string) {
+  await page
+    .locator('#upload')
+    .setInputFiles({ name: 'Live.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await expect(page.locator('#filename')).toHaveText('Live.md')
+  await page.locator('.cm-content').focus()
+}
+
+test('live view follows the cursor and selection, rerenders edits and preserves Markdown', async ({
+  page,
+}) => {
+  const source = '# Title\n\nThis **bold** sentence contains $x+1$.\n\n$$\nx^2\n$$\n\nNext'
+  await importNote(page, source)
+  const active = page.locator('.cm-activeLine')
+  const equation = page.locator('.live-block .katex-display')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
+  await expect(page.locator('article')).toBeHidden()
+  await expect(active).toHaveText('# Title')
+  await expect(page.locator('.live-block strong')).toHaveText('bold')
+  await page.keyboard.type('j')
+  await expect(page.locator('.live-block h1')).toHaveText('Title')
+  await page.keyboard.type('j')
+  await expect(active).toHaveText('This **bold** sentence contains $x+1$.')
+  await page.keyboard.type('V3j')
+  await expect(page.locator('.live-block')).toHaveCount(2)
+  await expect(equation).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('gg')
+  await equation.click()
+  await expect(active).toHaveText('x^2')
+  await page.keyboard.type('A+3')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('2j')
+  await expect(equation.locator('annotation')).toHaveText('x^2+3')
+  await leader(page, 'vl')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'editor')
+  await expect(page.locator('.live-block')).toHaveCount(0)
+  await page.keyboard.type('u')
+  await page.keyboard.type(':live')
+  await page.keyboard.press('Enter')
+  await expect(active).toHaveText('x^2')
+  await page.keyboard.type('gg')
+  await expect(equation.locator('annotation')).toHaveText('x^2')
+  const downloading = page.waitForEvent('download')
+  await page.keyboard.type(':export md')
+  await page.keyboard.press('Enter')
+  const download = await downloading
+  expect(await readFile(await download.path(), 'utf8')).toEqual(source)
+})
+
+test('switching layouts and restoring a long note keep the active source line visible', async ({
+  page,
+}) => {
+  const text = Array.from(
+    { length: 120 },
+    (_, i) => '# Section ' + i + '\n\nBody with **emphasis**\nMore text\n\n$$\nx^2\n$$\n',
+  ).join('\n')
+  await importNote(page, text)
+  const active = page.locator('.cm-activeLine')
+  const heading = page.locator('.live-block h1').first()
+  await expect(heading).toBeVisible()
+  await page.keyboard.type('721gg')
+  await expect(active).toHaveText('# Section 80')
+  await expect(active).toBeInViewport()
+  await leader(page, 'w')
+  await page.reload()
+  await expect(heading).toBeVisible()
+  await expect(active).toHaveText('# Section 80')
+  await expect(active).toBeInViewport()
+  await leader(page, 'vl')
+  await expect(heading).toHaveCount(0)
+  await expect(active).toBeInViewport()
+  await leader(page, 'vl')
+  await expect(heading).toBeVisible()
+  await expect(active).toBeInViewport()
+})
+
+test('arrow keys keep their column across rendered blocks and blank lines', async ({ page }) => {
+  await importNote(page, 'First line\n\nA **strong** sentence\n\n## A new heading')
+  await expect(page.locator('.live-block h2')).toBeVisible()
+  await page.keyboard.type('A')
+  for (const line of [2, 3, 4, 5]) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.locator('#position')).toHaveText('Ln ' + line + ', Col ' + (line % 2 ? 11 : 1))
+  }
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
+  await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
+})

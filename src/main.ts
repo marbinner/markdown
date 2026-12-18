@@ -42,7 +42,6 @@ async function start() {
     return n
   }
   let selected = (list().find((n) => n.path === localStorage.lastNote) ?? list()[0] ?? blank()).path
-  let previous = ''
   const current = () => notes.get(selected)!
   let saving = false,
     unsaved = false,
@@ -170,6 +169,7 @@ async function start() {
     $('#file').title = selected + ' · Note actions'
     document.title = selected
     localStorage.lastNote = selected
+    void store.opened(selected).catch(() => notify('Could not save recent files in this browser.'))
     tree.draw()
   }
   function load(path: string) {
@@ -183,7 +183,6 @@ async function start() {
   function openNote(path: string, line?: number, column = 0) {
     if (!notes.has(path) || notes.get(path)?.deleted) return notify('Note no longer available')
     if (path !== selected) {
-      previous = selected
       void flush()
       load(path)
       if (sync.dirty) void sync.run()
@@ -418,6 +417,7 @@ async function start() {
       case 'wq':
         void save()
         return command('findnote')
+      case 'open':
       case 'quit':
         return command('findnote')
       case 'findnote':
@@ -425,7 +425,7 @@ async function start() {
       case 'grepnotes':
       case 'shortcuts':
       case 'commands':
-        return picker(name, { list, selected, run: command, open: openNote })
+        return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
       case 'notes':
         return tree.show()
       case 'rename':
@@ -436,9 +436,13 @@ async function start() {
         return void copyMarkdown()
       case 'import':
         return upload.click()
-      case 'previous':
+      case 'previous': {
+        const previous = store.recent.find(
+          (p) => p !== selected && notes.has(p) && !notes.get(p)?.deleted,
+        )
         if (!previous) return notify('No previous note')
         return openNote(previous)
+      }
       case 'config':
         return editConfig(configure)
       case 'theme':

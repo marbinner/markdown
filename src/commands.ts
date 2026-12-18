@@ -2,6 +2,7 @@ import type { Command } from './settings'
 
 export const labels: Record<Command, string> = {
   findnote: 'Find or create a note',
+  open: 'Open recent files',
   grepnotes: 'Search note contents',
   notes: 'Toggle file sidebar',
   new: 'New note',
@@ -16,6 +17,7 @@ export const labels: Record<Command, string> = {
   config: 'Edit settings · config.json',
   shortcuts: 'Keyboard shortcuts',
   zen: 'Toggle editor only',
+  live: 'Toggle inline live preview',
   preview: 'Toggle full preview',
   split: 'Toggle side-by-side preview',
   stack: 'Toggle preview below editor',
@@ -36,6 +38,7 @@ export const shortcuts: Partial<Record<Command, string>> = {
   shortcuts: 'Ctrl /',
 }
 export const extras = [
+  ['Show Markdown source', 'source'],
   ['Align editor left', 'left'],
   ['Center editor', 'center'],
   ['Align editor right', 'right'],

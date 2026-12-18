@@ -72,3 +72,20 @@ test('file search ranks basenames and grep keeps individual line matches', () =>
   )
   assert.equal(grep(notes, '').length, 0)
 })
+
+test('existing layouts and custom bindings survive new live and picker defaults', () => {
+  const initial = defaults(false)
+  assert.equal(initial.layout, 'live')
+  assert.equal(initial.keys.open, 'o')
+  assert.equal(initial.keys.live, 'vl')
+  const saved = parseSettings(
+    JSON.stringify({ layout: 'editor', keys: { notes: 'o', new: 'vlm' } }),
+    false,
+  )
+  assert.equal(saved.layout, 'editor')
+  assert.equal(saved.keys.notes, 'o')
+  assert.equal(saved.keys.new, 'vlm')
+  assert.equal(saved.keys.open, '')
+  assert.equal(saved.keys.live, '')
+  assert.equal(saved.keys.findnote, 'ff')
+})

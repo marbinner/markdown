@@ -289,9 +289,10 @@ aside {
 #resize:focus-visible {
   outline: 2px solid var(--accent);
 }
+[data-layout='live'] #output,
 [data-layout='editor'] #output,
 [data-layout='preview'] #source,
-:is([data-layout='editor'], [data-layout='preview']) #resize {
+:is([data-layout='editor'], [data-layout='live'], [data-layout='preview']) #resize {
   display: none;
 }
 .bar {
@@ -345,11 +346,45 @@ aside {
   padding-top: clamp(24px, 2.45vw, 42px);
   padding-bottom: 15vh;
 }
-[data-layout='editor'] #editor .cm-content {
+:is([data-layout='live'], [data-layout='editor']) #editor .cm-content {
   padding-top: clamp(32px, 7vh, 90px);
 }
 #editor .cm-line {
   padding: 0 18px;
+}
+#editor .live-block {
+  --prose: calc(var(--size, 15px) * 1.2);
+  margin: 0;
+  padding: 0 18px;
+  max-width: none;
+  cursor: text;
+  white-space: normal;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  display: flow-root;
+  min-height: 1.5em;
+}
+.live-block > :first-child,
+.live-block > p:first-child > img:only-child {
+  margin-top: 0;
+}
+.live-block > :last-child,
+.live-block > p:last-child > img:only-child {
+  margin-bottom: 0;
+}
+.live-block > hr {
+  margin-block: 0;
+  position: relative;
+  top: 0.75em;
+}
+.live-block a {
+  text-decoration: underline;
+}
+.live-block .katex-display {
+  margin-block: 0;
+}
+#editor .live-block :is(.katex, .katex *) {
+  user-select: none;
 }
 #editor .cm-gutters {
   background: var(--editor);
@@ -944,6 +979,7 @@ dialog:has(#config-form) {
     min-width: 39px;
     padding-inline: 5px 9px;
   }
+  #editor .live-block,
   #editor .cm-line {
     padding-inline: 12px;
   }
@@ -969,7 +1005,7 @@ dialog:has(#config-form) {
     padding: 0 12px 0 18px;
   }
   #editor .cm-content,
-  [data-layout='editor'] #editor .cm-content {
+  :is([data-layout='live'], [data-layout='editor']) #editor .cm-content {
     padding-top: 20px;
   }
   #paper {

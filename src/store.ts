@@ -5,7 +5,7 @@ import { sample } from './sample'
 
 interface Schema extends DBSchema {
   notes: { key: string; value: Note }
-  meta: { key: string; value: StoredSession }
+  meta: { key: 'session' | 'recent'; value: StoredSession | string[] }
 }
 
 export async function openStore() {
@@ -16,6 +16,8 @@ export async function openStore() {
     },
   })
   const all = await db.getAll('notes')
+  const history = await db.get('meta', 'recent')
+  const recent = Array.isArray(history) ? history.filter((path) => typeof path === 'string') : []
   const notes = new Map(all.map((n) => [n.path, n]))
   if (!all.length) {
     const note = { path: 'Gaussian integral.md', text: sample, cursor: 0, example: true }
@@ -25,6 +27,15 @@ export async function openStore() {
   return {
     db,
     notes,
+    recent,
+    async opened(path: string) {
+      const other = recent.filter((p) => p !== path && notes.has(p) && !notes.get(p)?.deleted)
+      recent.splice(0, recent.length, path, ...other.slice(0, 99))
+      const tx = db.transaction('meta', 'readwrite')
+      void tx.store.put(recent, 'recent')
+      tx.commit?.()
+      await tx.done
+    },
     async apply(...changes: Note[]) {
       const tx = db.transaction('notes', 'readwrite')
       for (const note of changes) {
@@ -36,6 +47,9 @@ export async function openStore() {
           void tx.store.put(note)
         }
       }
+      // All requests are queued synchronously. Start committing before a
+      // quick reload can discard the transaction with the old page.
+      tx.commit?.()
       await tx.done
     },
   }

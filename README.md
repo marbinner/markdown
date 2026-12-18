@@ -2,7 +2,9 @@
 
 A keyboard-first Markdown editor with a centered writing view, Vim keybindings, live KaTeX math, offline drafts, and optional versioned backups in a private GitHub repository. The public site works without an account. Only a confirmed GitHub write counts as a remote save.
 
-![Markdown and a rendered Gaussian integral side by side](docs/editor.png)
+![Editing a formula in a centered column with surrounding text and math rendered inline](docs/live.png)
+
+**Space vl** switches between live preview and plain Markdown in Vim normal mode. In live preview, move the cursor into a paragraph, equation, list or code block to edit its source. The block renders again when you leave it. Clicking or tapping a rendered block also opens its source. A selection reveals every block it touches. The saved file is always Markdown.
 
 ## Run locally
 
@@ -85,7 +87,7 @@ Click the keyboard icon in the bottom bar or press **Ctrl /** to search by actio
 | --- | --- | --- |
 | Search bindings or actions | Space ? | Ctrl / |
 | Run a command | Space a | Ctrl K |
-| Find or create a note | Space ff | Ctrl P |
+| Find or create a note | Space o or Space ff | Ctrl P |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |
 | New note, previous note | Space n, Space b | |
@@ -93,12 +95,13 @@ Click the keyboard icon in the bottom bar or press **Ctrl /** to search by actio
 | Save, sync now | Space w, Space s | Ctrl S to save |
 | Import, export, copy Markdown | Space i, Space x, Space y | |
 | GitHub account, version history | Space g, Space h | |
-| Editor only, full preview | Space z, Space p | Esc to leave preview |
+| Live preview or plain Markdown | Space vl | Layout menu |
+| Toggle preview pane, full preview | Space z, Space p | Esc to leave preview |
 | Side by side, preview below | Space vs, Space vb | |
 | Swap sides, cycle alignment | Space vf, Space va | |
 | Change theme, edit config | Space t, Space c | Ctrl , for config |
 
-The file picker matches letters in order, including folder names. Move with the arrow keys, **Ctrl J/K**, or **Ctrl N/P**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
+Open the picker with **Space o** and press **Enter** to return to the last other note. With an empty search, the picker shows recent files first and the current note last. It remembers up to 100 opened paths in this browser. Previewing a row leaves that history unchanged. Once you type, the picker ranks matches by the letters in your query, including folder names. Move with the arrow keys, **Ctrl J/K**, or **Ctrl N/P**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
 
 ![Fuzzy file picker with a preview of the matching note](docs/picker.png)
 
@@ -109,9 +112,11 @@ The file picker matches letters in order, including folder names. Move with the 
 Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus, keyboard commands and the divider in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
 
 - Set `alignment` to `left`, `center` or `right` and `editorWidth` to the maximum width in pixels. The commands `:left`, `:center`, `:right`, `:wider` and `:narrower` adjust the view. Centering from side-by-side mode puts the preview below the editor.
-- Use `layout` values `editor`, `split` or `stack`. Side-by-side automatically stacks on narrow screens. Drag the divider, double-click it for 50/50, or type `:resize` and use the arrows. Esc returns to writing. The two sizes are remembered separately.
+- Set `layout` to `live` for inline preview, `editor` for plain Markdown, `split` for side by side or `stack` for preview below. New profiles start in live view. Existing profiles keep their saved layout. Use `:live` to toggle or `:source` to show plain Markdown. Side-by-side automatically stacks on narrow screens. Drag the divider, double-click it for 50/50, or type `:resize` and use the arrows. Esc returns to writing. The two sizes are remembered separately.
 - In `keys`, set the letters after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
+
+![Markdown and a rendered Gaussian integral side by side](docs/editor.png)
 
 ## Editing and exporting
 

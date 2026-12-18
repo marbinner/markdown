@@ -20,7 +20,7 @@
   font-weight: 100 800;
   font-display: swap;
 }
-article {
+:is(article, .live-block) {
   font:
     400 var(--prose, 18px)/1.68 'Source Serif',
     Georgia,
@@ -30,12 +30,12 @@ article {
   max-width: 43em;
   margin: auto;
 }
-article h1,
-article h2,
-article h3,
-article h4,
-article h5,
-article h6 {
+:is(article, .live-block) h1,
+:is(article, .live-block) h2,
+:is(article, .live-block) h3,
+:is(article, .live-block) h4,
+:is(article, .live-block) h5,
+:is(article, .live-block) h6 {
   font-weight: 630;
   line-height: 1.24;
   color: var(--heading, #182329);
@@ -43,62 +43,62 @@ article h6 {
   letter-spacing: -0.027em;
   break-after: avoid;
 }
-article h1 {
+:is(article, .live-block) h1 {
   font-size: 2.08em;
   margin: 1.05em 0 0.54em;
   letter-spacing: -0.042em;
 }
-article > div:first-child > :first-child {
+:is(article, .live-block) > div:first-child > :first-child {
   margin-top: 0;
 }
-article h2 {
+:is(article, .live-block) h2 {
   font-size: 1.45em;
 }
-article h3 {
+:is(article, .live-block) h3 {
   font-size: 1.22em;
 }
-article h4,
-article h5,
-article h6 {
+:is(article, .live-block) h4,
+:is(article, .live-block) h5,
+:is(article, .live-block) h6 {
   font-size: 1.05em;
 }
-article p,
-article ul,
-article ol,
-article table,
-article pre {
+:is(article, .live-block) p,
+:is(article, .live-block) ul,
+:is(article, .live-block) ol,
+:is(article, .live-block) table,
+:is(article, .live-block) pre {
   margin: 0.78em 0;
 }
-article strong {
+:is(article, .live-block) strong {
   font-weight: 680;
 }
-article img {
+:is(article, .live-block) img {
   max-width: 100%;
   display: block;
   margin: 1.34em auto;
   break-inside: avoid;
 }
-article img[alt='Gaussian curve'] {
+:is(article, .live-block) img[alt='Gaussian curve'] {
   width: 94%;
   max-width: 590px;
 }
-article blockquote {
+:is(article, .live-block) blockquote {
   margin: 1.25em 0;
   border-left: 3px solid var(--accent, #137263);
   padding: 0.05em 1.1em;
   background: var(--tint, #f2f8f7);
   font-style: italic;
 }
-article hr {
+:is(article, .live-block) hr {
   border: 0;
   border-top: 1px solid var(--border, #d7dadd);
   margin: 2em auto;
 }
-article a {
+:is(article, .live-block) a {
   color: var(--accent, #116f62);
   text-underline-offset: 3px;
 }
-article code {
+:is(article, .live-block) code {
   font:
     0.8em/1.55 'JetBrains Mono',
     monospace;
@@ -106,7 +106,7 @@ article code {
   border-radius: 4px;
   background: var(--soft, #f3f5f6);
 }
-article pre {
+:is(article, .live-block) pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--soft, #f3f5f6);
@@ -114,31 +114,31 @@ article pre {
   padding: 0.9em;
   line-height: 1.3;
 }
-article pre code {
+:is(article, .live-block) pre code {
   padding: 0;
 }
-article table {
+:is(article, .live-block) table {
   border-collapse: collapse;
   font-size: 0.93em;
   display: block;
   overflow: auto;
 }
-article th,
-article td {
+:is(article, .live-block) th,
+:is(article, .live-block) td {
   border: 1px solid var(--border, #d7dadd);
   padding: 0.35em 0.74em;
 }
-article th {
+:is(article, .live-block) th {
   background: var(--soft, #f3f5f6);
 }
-article li p {
+:is(article, .live-block) li p {
   margin: 0.3em 0;
 }
-article .katex {
+:is(article, .live-block) .katex {
   font-size: 1.07em;
   overflow-wrap: normal;
 }
-article .katex-display {
+:is(article, .live-block) .katex-display {
   margin: 1em 0;
   overflow-x: auto;
   overflow-y: hidden;
@@ -146,12 +146,12 @@ article .katex-display {
   font-size: 1.14em;
   break-inside: avoid;
 }
-article .math-error,
-article .image-placeholder {
+:is(article, .live-block) .math-error,
+:is(article, .live-block) .image-placeholder {
   color: var(--muted, #687778);
   font-size: 0.85em;
 }
-article .footnotes {
+:is(article, .live-block) .footnotes {
   font-size: 0.85em;
 }
 @page {

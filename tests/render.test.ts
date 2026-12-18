@@ -28,3 +28,15 @@ test('a half-written formula preserves surrounding paragraphs', () => {
   assert.match(result, /math-error/)
   assert.match(result, /bottom/)
 })
+
+test('live blocks cover complete source ranges and skip generated footnotes', () => {
+  const blocks = render('# Heading\n\nfirst with [^a]\nsecond\n\n$$\nx^2\n$$\n\n[^a]: hello')
+  assert.deepEqual(
+    blocks.filter((b) => b.endLine !== undefined).map((b) => [b.line, b.endLine]),
+    [
+      [0, 1],
+      [2, 4],
+      [5, 8],
+    ],
+  )
+})

@@ -35,7 +35,7 @@ export function editConfig(apply: (config: Settings) => void) {
           <strong>Writing</strong>
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
           <strong>Preview</strong>
-          <p><code>layout</code> editor, split, stack<br><code>preview</code> true for full screen<br><code>previewSide</code> left or right</p>
+          <p><code>layout</code> live, editor, split, stack<br><code>preview</code> true for full screen<br><code>previewSide</code> left or right</p>
           <p>Split and stack percentages give the editor 25–75% of the space.</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>

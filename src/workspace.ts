@@ -1,4 +1,5 @@
-import type { EditorView } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
+import { liveMode } from './live'
 import { saveSettings, settings } from './config'
 import type { Command, Settings } from './settings'
 import { $, dropdown, notify, setIcon } from './ui'
@@ -22,6 +23,7 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
   const panes = $('.panes')
   const small = matchMedia('(max-width: 740px)')
   const layoutButton = $('#layout')
+  let writing: 'editor' | 'live' = 'live'
   let previousDock: 'split' | 'stack' = 'stack'
   function focus() {
     if (settings.preview) $('#paper').focus()
@@ -33,9 +35,16 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
     divider.setAttribute('aria-valuetext', value + '% editor')
     view.requestMeasure()
   }
-  const icons = { editor: 'SquarePen', split: 'Columns2', stack: 'Rows2', preview: 'BookOpen' } as const
+  const icons = {
+    live: 'NotebookPen',
+    editor: 'SquarePen',
+    split: 'Columns2',
+    stack: 'Rows2',
+    preview: 'BookOpen',
+  } as const
   function update() {
-    if (settings.layout !== 'editor') previousDock = settings.layout
+    if (settings.layout === 'editor' || settings.layout === 'live') writing = settings.layout
+    else previousDock = settings.layout
     const before = app.dataset.layout
     const layout = settings.preview
       ? 'preview'
@@ -48,7 +57,16 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
     divider.setAttribute('aria-orientation', layout === 'stack' ? 'horizontal' : 'vertical')
     size(layout === 'stack' ? settings.stackPercent : settings.splitPercent)
     setIcon(layoutButton, icons[layout])
-    if (layout !== 'editor' && before !== layout) requestAnimationFrame(() => void reveal())
+    if (before !== layout) {
+      const toggle = liveMode.of(layout === 'live')
+      const center = before && layout !== 'preview' && (before === 'live' || layout === 'live')
+      view.dispatch({
+        effects: center
+          ? [toggle, EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' })]
+          : toggle,
+      })
+      if (layout !== 'editor' && layout !== 'live') requestAnimationFrame(() => void reveal())
+    }
   }
   function change(patch: Partial<Settings>) {
     saveSettings(patch)
@@ -61,19 +79,25 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
   function command(name: string) {
     switch (name) {
       case 'resize':
-        if (settings.preview || settings.layout === 'editor') layout('stack')
+        if (settings.preview || settings.layout === writing) layout('stack')
         divider.focus()
         notify('Resize with arrow keys · Esc to finish')
         break
       case 'preview':
         change({ preview: !settings.preview })
         break
+      case 'live':
+        layout(!settings.preview && settings.layout === 'live' ? 'editor' : 'live')
+        break
+      case 'source':
+        layout('editor')
+        break
       case 'zen':
-        layout(settings.layout === 'editor' && !settings.preview ? previousDock : 'editor')
+        layout(settings.layout === writing && !settings.preview ? previousDock : writing)
         break
       case 'stack':
       case 'split':
-        layout(!settings.preview && settings.layout === name ? 'editor' : name)
+        layout(!settings.preview && settings.layout === name ? writing : name)
         break
       case 'flip':
         change({
@@ -114,7 +138,8 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
   }
   layoutButton.onclick = () =>
     dropdown(layoutButton, [
-      ['SquarePen', 'Editor only', () => layout('editor'), hint('zen')],
+      ['NotebookPen', 'Live preview', () => layout('live'), hint('live')],
+      ['SquarePen', 'Markdown source', () => layout('editor'), ':source'],
       !small.matches && ['Columns2', 'Side by side', () => layout('split'), hint('split')],
       ['Rows2', 'Preview below', () => layout('stack'), hint('stack')],
       [

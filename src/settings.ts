@@ -1,6 +1,7 @@
 // Only editor preferences belong here. This file can be shared independently of a notebook.
 export const bindings = {
   findnote: 'ff',
+  open: 'o',
   grepnotes: 'fg',
   notes: 'e',
   new: 'n',
@@ -15,6 +16,7 @@ export const bindings = {
   config: 'c',
   shortcuts: '?',
   zen: 'z',
+  live: 'vl',
   preview: 'p',
   split: 'vs',
   stack: 'vb',
@@ -36,7 +38,7 @@ export type Settings = {
   fontSize: number
   editorWidth: number
   alignment: 'left' | 'center' | 'right'
-  layout: 'editor' | 'split' | 'stack'
+  layout: 'live' | 'editor' | 'split' | 'stack'
   preview: boolean
   previewSide: 'right' | 'left'
   splitPercent: number
@@ -57,7 +59,7 @@ export function defaults(touch: boolean): Settings {
     fontSize: 15,
     editorWidth: 820,
     alignment: 'center',
-    layout: 'editor',
+    layout: 'live',
     preview: false,
     previewSide: 'right',
     splitPercent: 52,
@@ -87,7 +89,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
   for (const [key, options] of [
     ['theme', ['system', 'light', 'dark']],
     ['alignment', ['left', 'center', 'right']],
-    ['layout', ['editor', 'split', 'stack']],
+    ['layout', ['live', 'editor', 'split', 'stack']],
     ['previewSide', ['left', 'right']],
   ] as const) {
     if (!options.some((v) => v === config[key]))
@@ -111,7 +113,20 @@ export function parseSettings(text: string, touch: boolean): Settings {
   )
     throw new Error('Use one equation per macro, e.g. "\\\\R = \\\\mathbb{R}".')
   checkFields(config.keys, bindings, 'keys')
-  config.keys = { ...bindings, ...config.keys }
+  const supplied = config.keys
+  config.keys = { ...bindings, ...supplied }
+  // A newly introduced default must not invalidate an existing custom mapping.
+  for (const name of ['open', 'live'] as const) {
+    const key = bindings[name]
+    if (
+      !Object.hasOwn(supplied, name) &&
+      Object.values(supplied).some(
+        (value) =>
+          typeof value === 'string' && value && (key.startsWith(value) || value.startsWith(key)),
+      )
+    )
+      config.keys[name] = ''
+  }
   const active: string[] = []
   for (const [name, keys] of Object.entries(config.keys)) {
     if (typeof keys !== 'string' || !/^[a-z0-9?]{0,4}$/.test(keys))

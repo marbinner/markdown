@@ -1,6 +1,7 @@
 import { settings } from './config'
+import { liveBlocks, rendered } from './live'
 import type { Block } from './render'
-import type { EditorView } from '@codemirror/view'
+import { EditorView } from '@codemirror/view'
 
 export function preview(article: HTMLElement, view: EditorView, error: (msg: string) => void) {
   const worker = new Worker(new URL('./render.worker.ts', import.meta.url), { type: 'module' })
@@ -32,6 +33,7 @@ export function preview(article: HTMLElement, view: EditorView, error: (msg: str
   }
   function fail(message: string) {
     busy = false
+    view.dispatch({ effects: rendered.of([]) })
     error(message)
     waiting.splice(0).forEach((w) => w.fail(new Error(message)))
   }
@@ -68,6 +70,16 @@ export function preview(article: HTMLElement, view: EditorView, error: (msg: str
         node.dataset.line = String(next[i].line)
     }
     last = next
+    // The first inline render changes the height of the whole document.
+    // Reapply the restored cursor once, without moving the view as edits arrive.
+    const { enabled, all } = view.state.field(liveBlocks)
+    const head = view.state.selection.main.head
+    view.dispatch({
+      effects:
+        enabled && !all && head
+          ? [rendered.of(next), EditorView.scrollIntoView(head, { y: 'center' })]
+          : rendered.of(next),
+    })
     waiting.splice(0).forEach((w) => w.ok())
   }
 

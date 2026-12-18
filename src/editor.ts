@@ -7,6 +7,8 @@ import {
   keymap,
   drawSelection,
   lineNumbers,
+  GutterMarker,
+  lineNumberWidgetMarker,
   highlightActiveLine,
   highlightActiveLineGutter,
   placeholder,
@@ -17,9 +19,22 @@ import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror
 import { searchKeymap } from '@codemirror/search'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
+import { liveBlocks, MarkdownView } from './live'
 import { settings } from './config'
 import { aliases, exNames, exPrefixes } from './commands'
 import type { Note } from './notebook'
+
+class BlockNumber extends GutterMarker {
+  constructor(readonly label: string) {
+    super()
+  }
+  eq(other: BlockNumber) {
+    return this.label === other.label
+  }
+  toDOM() {
+    return document.createTextNode(this.label)
+  }
+}
 
 const style = HighlightStyle.define([
   { tag: tags.heading, color: 'var(--accent)', fontWeight: '700' },
@@ -60,19 +75,26 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
     if (!settings.lineNumbers) return []
-    return lineNumbers({
-      formatNumber: (n, state) => {
-        const current = state.doc.lineAt(state.selection.main.head).number
-        return String(settings.relativeNumbers && n !== current ? Math.abs(n - current) : n)
-      },
-      domEventHandlers: {
-        mousedown(view, line) {
-          view.dispatch({ selection: { anchor: line.from } })
-          view.focus()
-          return true
+    function formatNumber(n: number, state: EditorState) {
+      const current = state.doc.lineAt(state.selection.main.head).number
+      return String(settings.relativeNumbers && n !== current ? Math.abs(n - current) : n)
+    }
+    return [
+      lineNumberWidgetMarker.of(
+        (view, _widget, block) =>
+          new BlockNumber(formatNumber(view.state.doc.lineAt(block.from).number, view.state)),
+      ),
+      lineNumbers({
+        formatNumber,
+        domEventHandlers: {
+          mousedown(view, line) {
+            view.dispatch({ selection: { anchor: line.from } })
+            view.focus()
+            return true
+          },
         },
-      },
-    })
+      }),
+    ]
   }
   const vimKeys = () => (enabled ? vim() : [])
   function state(n: Note) {
@@ -95,6 +117,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         markdown({ base: markdownLanguage, addKeymap: true, completeHTMLTags: false }),
         syntaxHighlighting(style),
         decorateMath,
+        liveBlocks,
         highlightActiveLine(),
         highlightActiveLineGutter(),
         EditorView.contentAttributes.of({
@@ -116,7 +139,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     const line = s.doc.lineAt(head)
     actions.cursor(head, line.number, head - line.from + 1)
   }
-  const view = new EditorView({ state: state(note), parent })
+  const view = new MarkdownView({ state: state(note), parent })
   function attach() {
     actions.mode(enabled ? 'normal' : 'text')
     getCM(view)?.on('vim-mode-change', ({ mode }: { mode: string }) => actions.mode(mode))
