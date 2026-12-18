@@ -1,6 +1,7 @@
 // Only editor preferences belong here. This file can be shared independently of a notebook.
 export const bindings = {
   open: 'o',
+  agent: 'a',
   grepnotes: 'fg',
   notes: 'e',
   new: 'n',
@@ -28,6 +29,7 @@ export const bindings = {
 
 export type Command = keyof typeof bindings
 export type Settings = {
+  agent: { model: string }
   theme: 'system' | 'dark' | 'light'
   vim: boolean
   wrap: boolean
@@ -47,6 +49,7 @@ export const fontRange = [11, 28] as const
 
 export function defaults(touch: boolean): Settings {
   return {
+    agent: { model: 'deepseek/deepseek-v4.1-flash-1214' },
     theme: 'system',
     vim: !touch,
     wrap: true,
@@ -120,12 +123,19 @@ export function parseSettings(text: string, touch: boolean): Settings {
     )
   )
     throw new Error('Use one equation per macro, e.g. "\\\\R = \\\\mathbb{R}".')
+  checkFields(config.agent, base.agent, 'agent')
+  if (
+    typeof config.agent.model !== 'string' ||
+    !/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(config.agent.model)
+  )
+    throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
   checkFields(config.keys, bindings, 'keys')
   const supplied = config.keys
   config.keys = { ...bindings, ...supplied }
   // A newly introduced default must not invalidate an existing custom mapping.
   for (const name of [
     'open',
+    'agent',
     'commands',
     'live',
     'narrower',

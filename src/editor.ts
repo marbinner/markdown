@@ -153,9 +153,14 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
+  let visualAgent = ''
+  Vim.defineAction('openAgent', () => queueMicrotask(() => actions.command('agent')))
   let mapped: string[] = []
   function mapKeys() {
     for (const key of mapped) Vim.unmap('<Space>' + key, 'normal')
+    if (visualAgent) Vim.unmap(visualAgent, 'visual')
+    visualAgent = settings.keys.agent && '<Space>' + settings.keys.agent
+    if (visualAgent) Vim.mapCommand(visualAgent, 'action', 'openAgent', {}, { context: 'visual' })
     mapped = []
     for (const [cmd, key] of Object.entries(settings.keys)) {
       if (!key) continue

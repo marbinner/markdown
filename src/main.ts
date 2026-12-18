@@ -1,3 +1,5 @@
+import { isolateHistory } from '@codemirror/commands'
+import type { Change, Undo } from './agent/notebook'
 import { EditorView } from '@codemirror/view'
 import './style.css'
 import {
@@ -214,6 +216,79 @@ async function start() {
       throw e
     }
   }
+  // Atomically persist the snapshot with each direct edit. Update the open
+  // editor in-place so normal Vim undo, selection and scroll position survive.
+  async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
+    if (entry.kind === 'undo' && sync.busy)
+      throw new Error('Wait for sync to finish and try /undo again.')
+    if (fault) throw new Error('Resolve the local save failure before editing.')
+    const active = changes.find((n) => n.path === selected)
+    const action = store.commit(entry, ...changes)
+    if (active?.deleted) {
+      clearTimeout(localTimer)
+      localTimer = 0
+      unsaved = false
+      load(list()[0]?.path ?? blank().path)
+    } else if (active) {
+      const old = view.state.doc.toString(),
+        next = active.text.replace(/\r\n?/g, '\n')
+      let from = 0,
+        suffix = 0
+      while (from < old.length && old[from] === next[from]) from++
+      while (
+        suffix < Math.min(old.length, next.length) - from &&
+        old.at(-1 - suffix) === next.at(-1 - suffix)
+      )
+        suffix++
+      view.dispatch({
+        changes: { from, to: old.length - suffix, insert: next.slice(from, next.length - suffix) },
+        annotations: isolateHistory.of('full'),
+      })
+    }
+    tree.draw()
+    sync.edit()
+    status()
+    try {
+      await action
+    } catch (e) {
+      failSave(e)
+      throw e
+    }
+  }
+
+  let chat: ReturnType<typeof import('./agent/chat').createChat> | undefined
+  async function openAgent() {
+    try {
+      chat ??= import('./agent/chat').then(({ createChat }) =>
+        createChat({
+          store,
+          notes,
+          commit: agentCommit,
+          repo: () => sync.repo,
+          context() {
+            const { doc, selection } = view.state
+            const { from, to, head, empty } = selection.main
+            return {
+              path: selected,
+              line: doc.lineAt(head).number,
+              lines: empty ? undefined : doc.lineAt(from).number + '–' + doc.lineAt(to).number,
+              selection: empty
+                ? undefined
+                : doc.sliceString(from, Math.min(to, from + 12000)) +
+                  (to - from > 12000 ? ' [truncated]' : ''),
+            }
+          },
+        }),
+      )
+      const panel = await chat
+      if (!dialog.open) panel.open()
+    } catch (e) {
+      chat = undefined
+      notify('Could not open agent. ' + message(e))
+    }
+  }
+  $('#agent-status').onclick = () => void openAgent()
+
   function add(path: string, text: string) {
     const n = { path, text: text.replace(/\r\n?/g, '\n'), cursor: 0, dirty: true }
     void store.apply(n).catch(failSave)
@@ -414,6 +489,8 @@ async function start() {
       case 'grepnotes':
       case 'commands':
         return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
+      case 'agent':
+        return void openAgent()
       case 'notes':
         return tree.show()
       case 'rename':

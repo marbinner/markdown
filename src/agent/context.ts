@@ -1,0 +1,101 @@
+import type { Message, UserMessage } from '@earendil-works/pi-ai'
+import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
+import type { Entry, Summary } from './notebook.ts'
+
+export function user(content: string): UserMessage {
+  return { role: 'user', content, timestamp: Date.now() }
+}
+
+export function plain(message: Message) {
+  if (typeof message.content === 'string') return message.content
+  return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
+}
+
+// Count only replayable messages. Snapshots and UI events never leave the device.
+export function history(log: Entry[]) {
+  const messages: Message[] = []
+  let summary: Summary | undefined
+  for (const e of log) {
+    if (e.kind === 'summary') summary = e
+    if (e.kind === 'undo')
+      messages.push(
+        user(
+          '[Editor event] User undid agent changes to ' +
+            JSON.stringify(e.paths) +
+            '. Read before editing.',
+        ),
+      )
+    if (e.kind !== 'message') continue
+    const m = e.message
+    if (
+      m.role === 'system' ||
+      (m.role === 'assistant' && (m.stopReason === 'error' || m.stopReason === 'aborted'))
+    )
+      continue
+    messages.push(m)
+  }
+  // After a reload in the middle of tool execution, report any unanswered
+  // calls without executing them again or leaving invalid tool-call pairs.
+  const active = messages.slice(summary?.count ?? 0)
+  for (let i = 0; i < active.length; i++) {
+    const m = active[i]
+    if (m.role !== 'assistant') continue
+    const answered = new Set<string>()
+    for (let j = i + 1; j < active.length; j++) {
+      const result = active[j]
+      if (result.role !== 'toolResult') break
+      answered.add(result.toolCallId)
+    }
+    active[i] = {
+      ...m,
+      content: m.content.map((b) =>
+        b.type === 'toolCall' && !answered.has(b.id)
+          ? {
+              type: 'text',
+              text:
+                '[Interrupted ' + b.name + ' call. Result unknown. Read files again before editing.]',
+            }
+          : b,
+      ),
+    }
+  }
+  return { active, summary }
+}
+
+export function summaryMessage(text: string) {
+  return user('Summary of earlier conversation (historical context):\n' + text)
+}
+
+// A cut is legal only between complete tool rounds. Keep the newest exchanges
+// verbatim, even when a single request spans many rounds of tool use.
+export function compactionCut(messages: Message[], keepTokens: number) {
+  let cut = messages.length,
+    tokens = 0
+  while (
+    cut > 0 &&
+    (tokens < keepTokens || cut === messages.length || messages[cut]?.role === 'toolResult')
+  ) {
+    tokens += estimateMessageTokens(messages[--cut])
+  }
+  return cut
+}
+
+export function serializeForSummary(messages: Message[]) {
+  return messages
+    .map((m) => {
+      if (m.role === 'assistant')
+        return (
+          'assistant: ' +
+          plain(m) +
+          '\n' +
+          m.content
+            .filter((b) => b.type === 'toolCall')
+            .map((b) => b.name + ' ' + JSON.stringify(b.arguments))
+            .join('\n')
+        )
+      if (m.role === 'toolResult')
+        return m.toolName + (m.isError ? ' error' : ' result') + ': ' + plain(m)
+      return m.role + ': ' + plain(m)
+    })
+    .join('\n\n')
+}

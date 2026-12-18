@@ -1,6 +1,7 @@
 import type { Command } from './settings'
 
 export const labels: Record<Command, string> = {
+  agent: 'Agent chat · discuss or edit notes',
   open: 'Find or create a note',
   grepnotes: 'Search note contents',
   notes: 'Toggle file sidebar',

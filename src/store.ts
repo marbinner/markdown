@@ -1,16 +1,20 @@
 import { openDB, type DBSchema } from 'idb'
 import type { Note } from './notebook'
 import type { StoredSession } from './session'
+import type { Entry } from './agent/notebook'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
+  chat: { key: number; value: Entry }
   notes: { key: string; value: Note }
   meta: { key: 'session' | 'recent'; value: StoredSession | string[] }
 }
 
 export async function openStore() {
-  const db = await openDB<Schema>('folio:' + import.meta.env.BASE_URL, 1, {
-    upgrade(db) {
+  const db = await openDB<Schema>('folio:' + import.meta.env.BASE_URL, 2, {
+    upgrade(db, old) {
+      db.createObjectStore('chat', { autoIncrement: true })
+      if (old >= 1) return
       db.createObjectStore('notes', { keyPath: 'path' })
       db.createObjectStore('meta')
     },
@@ -28,6 +32,7 @@ export async function openStore() {
     db,
     notes,
     recent,
+    agentBusy: false,
     async opened(path: string) {
       const other = recent.filter((p) => p !== path && notes.has(p) && !notes.get(p)?.deleted)
       recent.splice(0, recent.length, path, ...other.slice(0, 99))
@@ -36,15 +41,20 @@ export async function openStore() {
       tx.commit?.()
       await tx.done
     },
-    async apply(...changes: Note[]) {
-      const tx = db.transaction('notes', 'readwrite')
+    apply(...changes: Note[]) {
+      return this.commit(undefined, ...changes)
+    },
+    async commit(entry: Entry | undefined, ...changes: Note[]) {
+      const tx = db.transaction(['notes', 'chat'], 'readwrite')
+      const files = tx.objectStore('notes')
+      if (entry) void tx.objectStore('chat').add(entry)
       for (const note of changes) {
         if (note.deleted && !note.dirty) {
           notes.delete(note.path)
-          void tx.store.delete(note.path)
+          void files.delete(note.path)
         } else {
           notes.set(note.path, note)
-          void tx.store.put(note)
+          void files.put(note)
         }
       }
       // All requests are queued synchronously. Start committing before a

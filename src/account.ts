@@ -81,14 +81,17 @@ export function account(sync: Sync, store: Store) {
       }
       modal(
         'Clear this device?',
-        '<p>This removes cached notes and credentials from this browser. Your private repository stays intact.</p><button class="danger" id="clear">Clear this device</button>',
+        '<p>This removes cached notes, agent history and credentials from this browser. Your private repository stays intact.</p><button class="danger" id="clear">Clear this device</button>',
       )
       $('#clear').onclick = async () => {
+        if (store.agentBusy)
+          return modal('Agent is running', '<p>Stop the agent before clearing this device.</p>')
         if (sync.busy || sync.dirty) return
         sync.api = undefined
-        const tx = store.db.transaction(['notes', 'meta'], 'readwrite')
+        const tx = store.db.transaction(['notes', 'meta', 'chat'], 'readwrite')
         void tx.objectStore('notes').clear()
         void tx.objectStore('meta').clear()
+        void tx.objectStore('chat').clear()
         await tx.done
         localStorage.removeItem('lastNote')
         location.reload()

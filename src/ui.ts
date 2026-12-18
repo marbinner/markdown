@@ -1,6 +1,9 @@
 import {
   createElement,
   type IconNode,
+  ArrowUp,
+  Square,
+  KeyRound,
   PanelLeft,
   ChevronUp,
   RotateCcw,
@@ -34,6 +37,9 @@ import {
   FolderOpen,
 } from 'lucide'
 const icons = {
+  ArrowUp,
+  Square,
+  KeyRound,
   PanelLeft,
   ChevronUp,
   RotateCcw,

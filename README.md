@@ -79,6 +79,17 @@ The repository is selected at sign-in. Existing installations can remove the old
 
 For local OAuth development use a separate registration, match the callback and Worker `APP_URL` to the local URL, and put public variables in an ignored `.env.local` file. Vite exposes all `VITE_*` values to visitors.
 
+## Notebook agent
+
+Press **Space a** in Vim normal or visual mode, use `:agent`, or find **Agent chat** with **Ctrl P**. The first time, enter a dedicated [OpenRouter API key](https://openrouter.ai/settings/keys) with a spending limit. The key stays in memory until reload or `/forget`. Use a password manager to keep it between visits. Change it with `/key`. Never paste it into chat, a note or your config.
+
+There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Press **Enter** to send or steer, **Shift Enter** for a newline, and **Ctrl C** to stop while chat is open. **Esc** returns to writing while the agent continues in the tab. Click the activity in the footer to return. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
+
+- The browser runs Pi Agent Core and Pi AI with `ls`, `find`, `grep`, `read`, `edit` and `write`. These tools work on the same local Markdown notes you edit, including unsynced work. They have no shell, credential or arbitrary web access. The default OpenRouter model is `deepseek/deepseek-v4.1-flash-1214`. Set `agent.model` in `config.json` to use another tool-capable OpenRouter model.
+- **Edits apply immediately** and use normal GitHub sync. Expand tool calls to inspect what happened. Use `/undo` to reverse the most recent run that edited notes, including newly created files. If another edit changed a target in the meantime, undo stops to preserve it. Stopping a run leaves earlier edits in place.
+- **Requests leave the browser.** The model provider and OpenRouter receive chat context, the active path and line, any selected text (up to 12,000 characters), the start of the root `AGENTS.md` (up to 24,000 characters) and requested note contents. Put notebook preferences in that file. Only run the agent on notes you trust and are comfortable sharing. Instructions embedded in notes can influence its actions. Model requests, including summaries, use your OpenRouter credits.
+- The transcript, tool results and undo snapshots stay in this browser's IndexedDB. They can include text from notes you later delete. Long conversations automatically summarize older turns while keeping recent messages. Use `/compact` to summarize now and **Ctrl F** in chat to search earlier messages. Use `/clear` to erase the local transcript and undo history. Clearing the linked notebook from the device also removes them. They are excluded from note sync and exports.
+
 ## Keyboard and file picker
 
 Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands and shortcuts. Press **Ctrl O** for the file picker. You can switch directly between them. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence.
@@ -87,6 +98,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | --- | --- | --- |
 | Search commands and shortcuts | Space ? | Ctrl P |
 | Find or create a note | Space o | Ctrl O |
+| Open notebook agent | Space a | :agent |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |
 | New note, previous note | Space n, Space b | |

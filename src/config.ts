@@ -37,6 +37,8 @@ export function editConfig(apply: (config: Settings) => void) {
           <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative, off</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
+          <strong>Agent</strong>
+          <p><code>agent.model</code> OpenRouter model ID with tool support. Use /key in chat to manage access.</p>
           <strong>Vim keys</strong>
           <p>Each shortcut starts with Space in normal mode. Use an empty string to disable one.</p>
           <p>Saved only in this browser. No notes or credentials are included.</p>
