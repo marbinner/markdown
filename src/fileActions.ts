@@ -2,7 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import type { Command } from './settings'
 import { noteName, type Note } from './notebook'
 import { dataUrl, exportNote } from './export'
-import { $, dropdown, message, notify, type Item } from './ui'
+import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
 import { hint } from './workspace'
 
 let install: (Event & { prompt: () => Promise<void> }) | undefined
@@ -18,9 +18,39 @@ type Options = {
   command: (name: Command) => void
   html: () => Promise<string>
   add: (path: string, text: string) => void
+  moveOrDelete: (note: Note, destination?: string) => void
+  linked: () => boolean
 }
 
-export function fileActions(view: EditorView, { current, list, command, html, add }: Options) {
+export function fileActions(view: EditorView, options: Options) {
+  const { current, list, command, html, add, moveOrDelete, linked } = options
+  function rename() {
+    const note = current()
+    modal(
+      'Rename note',
+      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><button type="submit" class="accent">Rename</button></form>',
+    )
+    const field = $<HTMLInputElement>('[name=name]')
+    field.value = note.path
+    field.setSelectionRange(0, note.path.length - 3)
+    submit((data) => moveOrDelete(note, noteName(String(data.get('name')))))
+  }
+  function remove() {
+    const note = current()
+    modal(
+      'Delete note?',
+      '<form><p></p><div class="actions"><button type="button" id="cancel-delete" class="outline">Cancel</button><button type="submit" id="delete" class="danger">Delete note</button></div></form>',
+    )
+    $('#cancel-delete').onclick = () => dialog.close()
+    $('#cancel-delete').focus()
+    $('dialog p').textContent =
+      'Remove ' +
+      note.path +
+      ' from this device' +
+      (linked() ? ' and the private repository on the next sync' : '') +
+      '?'
+    submit(() => moveOrDelete(note))
+  }
   async function copyMarkdown() {
     try {
       await navigator.clipboard.writeText(current().text)
@@ -93,6 +123,8 @@ export function fileActions(view: EditorView, { current, list, command, html, ad
     dropdown($('#file'), menu)
   }
   return {
+    rename,
+    remove,
     copyMarkdown,
     upload: () => upload.click(),
     export(format?: string) {

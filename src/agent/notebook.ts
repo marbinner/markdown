@@ -1,6 +1,6 @@
 import type { RequestEntry } from './requests'
 import type { Message, Usage } from '@earendil-works/pi-ai'
-import type { Note } from '../notebook'
+import { visible, type Note } from '../notebook.ts'
 
 export type Change = {
   kind: 'change'
@@ -22,10 +22,6 @@ export type Entry =
 export interface Notebook {
   notes: Map<string, Note>
   commit: (entry: Change | Undo, ...notes: Note[]) => Promise<void>
-}
-
-export function visible(note?: Note) {
-  return note && !note.deleted ? note : undefined
 }
 
 // Undo the whole run, even after a reload. Never roll back intervening manual

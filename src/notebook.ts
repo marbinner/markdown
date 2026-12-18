@@ -9,9 +9,16 @@ export interface Note {
   conflict?: boolean
 }
 
+export function visible(note?: Note) {
+  return note && !note.deleted ? note : undefined
+}
+
+export const lineFeeds = (text: string) => text.replace(/\r\n?/g, '\n')
+
+const pathLimit = 512
 export const isNote = (path: string) =>
   /\.md$/i.test(path) &&
-  path.length <= 512 &&
+  path.length <= pathLimit &&
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split('/').every((p) => p.trim() === p && p.length > 0 && !p.startsWith('.'))
 
@@ -22,10 +29,26 @@ export function noteName(value: string) {
   return name
 }
 
-export function availableName(path: string, used: Set<string>) {
-  let name = path
-  for (let i = 2; used.has(name); i++) name = path.slice(0, -3) + ' ' + i + '.md'
-  return name
+export function availableName(
+  path: string,
+  used: Pick<Set<string>, 'has'>,
+  label: 'local conflict' | 'restored' | '' = '',
+) {
+  if (!label && !used.has(path)) return path
+  const stem = path.slice(0, -3)
+  const start = stem.lastIndexOf('/') + 1
+  for (let n = label ? 1 : 2; ; n++) {
+    const suffix = (label ? ' (' + label + ')' : '') + (n > 1 ? ' ' + n : '') + '.md'
+    // Keep generated copies syncable. Fall back to the root only when even
+    // the first character of the file name cannot fit in the original folder.
+    const limit = pathLimit - suffix.length
+    const prefix = stem
+      .slice(0, limit)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd()
+    const name = (prefix.length > start ? prefix : stem.slice(start)) + suffix
+    if (!used.has(name)) return name
+  }
 }
 
 export function pending(notes: Map<string, Note>) {
@@ -60,10 +83,7 @@ export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Ap
     const local = notes.get(path)
     const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
     if (local?.dirty && !local.deleted && (!sha || local.text !== text)) {
-      const copy = availableName(
-        path.slice(0, -3) + ' (local conflict).md',
-        new Set([...used, ...notes.keys()]),
-      )
+      const copy = availableName(path, new Set([...used, ...notes.keys()]), 'local conflict')
       // Keep both versions even when the other device deleted the original.
       await apply({ ...local, path: copy, base: undefined, conflict: true }, remote)
     } else if (local?.deleted && sha) {

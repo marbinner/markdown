@@ -1,8 +1,8 @@
 import { arr, bool, int, obj, opt, str, type Schema, type Static } from '@earendil-works/pi-schema'
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { RE2JS } from 're2js'
-import { isNote } from '../notebook.ts'
-import { visible, type Notebook, type Change } from './notebook.ts'
+import { isNote, lineFeeds, visible } from '../notebook.ts'
+import type { Notebook, Change } from './notebook.ts'
 
 function tool<S extends Schema>(
   name: string,
@@ -49,18 +49,17 @@ function listed(items: string[], limit: number) {
 }
 
 const clean = (path: string) => path.replace(/^(?:\.\/)+/, '')
-const lf = (s: string) => s.replace(/\r\n?/g, '\n')
 
 // Like Pi, match all replacements against the original text. Never partially
 // apply a batch or choose between multiple occurrences on the user's behalf.
 export function replaceExact(text: string, edits: { oldText: string; newText: string }[]) {
   const spans = edits
     .map(({ oldText, newText }) => {
-      const old = lf(oldText)
+      const old = lineFeeds(oldText)
       const from = text.indexOf(old)
       if (!old || from < 0 || from !== text.lastIndexOf(old))
         throw new Error('oldText must match exactly once. Read the note and include unique context.')
-      return { from, to: from + old.length, insert: lf(newText) }
+      return { from, to: from + old.length, insert: lineFeeds(newText) }
     })
     .sort((a, b) => a.from - b.from)
   let result = '',
@@ -124,7 +123,7 @@ export function notebookTools(book: Notebook, run: string) {
       const path = file(args.path)
       const note = notes.get(path)
       if (!note) throw new Error('Note not found: ' + path)
-      return save(path, replaceExact(lf(note.text), args.edits), false)
+      return save(path, replaceExact(lineFeeds(note.text), args.edits), false)
     },
   )
   // Pi also accepts the older single-replacement call shape.
@@ -177,7 +176,7 @@ export function notebookTools(book: Notebook, run: string) {
           )
             continue
           let line = 0
-          for (const s of lf(n.text).split('\n')) {
+          for (const s of lineFeeds(n.text).split('\n')) {
             line++
             if (re.test(s)) hits.push(n.path + ':' + line + ': ' + s.slice(0, 500))
             if (hits.length > Math.min(500, limit)) return listed(hits, Math.min(500, limit))
@@ -198,7 +197,7 @@ export function notebookTools(book: Notebook, run: string) {
         const path = file(args.path)
         const note = notes.get(path)
         if (!note) throw new Error('Note not found: ' + path)
-        const lines = lf(note.text).split('\n')
+        const lines = lineFeeds(note.text).split('\n')
         const start = (args.offset ?? 1) - 1
         if (start >= lines.length) throw new Error('File has ' + lines.length + ' lines.')
         const end = Math.min(start + (args.limit ?? 2000), lines.length)
@@ -219,7 +218,7 @@ export function notebookTools(book: Notebook, run: string) {
       'write',
       'Create or replace an entire Markdown note. Read an existing note first. Prefer edit for targeted changes.',
       obj({ path, content: str() }),
-      (args) => save(file(args.path), lf(args.content), true),
+      (args) => save(file(args.path), lineFeeds(args.content), true),
     ),
   ]
 }

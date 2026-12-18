@@ -28,7 +28,7 @@ import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { liveBlocks, MarkdownView } from './live'
 import { settings } from './config'
 import { aliases, exNames, exPrefixes } from './commands'
-import type { Note } from './notebook'
+import { lineFeeds, type Note } from './notebook'
 
 class BlockNumber extends GutterMarker {
   constructor(readonly label: string) {
@@ -106,7 +106,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   function state(n: Note) {
     return EditorState.create({
       doc: n.text,
-      selection: { anchor: Math.min(n.cursor, n.text.replace(/\r\n/g, '\n').length) },
+      selection: { anchor: Math.min(n.cursor, lineFeeds(n.text).length) },
       extensions: [
         vimMode.of(vimKeys()),
         gutter.of(numbers()),
@@ -183,7 +183,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     // Keep the existing history and map the selection through one undoable edit.
     replaceText(text: string) {
       const old = view.state.doc.toString(),
-        next = text.replace(/\r\n?/g, '\n')
+        next = lineFeeds(text)
       if (old === next) return
       let from = 0,
         suffix = 0

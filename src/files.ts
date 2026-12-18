@@ -10,13 +10,35 @@ export function files(
 ) {
   const sidebar = $('aside'),
     root = $('#files')
+  const buttons = new Map<string, HTMLButtonElement>()
+  let active: HTMLButtonElement | undefined
+  function highlight() {
+    active?.classList.remove('current')
+    active = buttons.get(current())
+    active?.classList.add('current')
+  }
   function draw() {
     if (sidebar.hidden) return
+    const notes = list()
+    // A selection or save doesn't change the tree. Keep the same controls,
+    // including keyboard focus and the user's collapsed folders.
+    if (
+      notes.length === buttons.size &&
+      notes.every((n) => buttons.get(n.path)?.hasAttribute('data-conflict') === !!n.conflict)
+    )
+      return highlight()
+    const collapsed = new Set(
+      [...root.querySelectorAll<HTMLDetailsElement>('details:not([open])')].map(
+        (group) => group.dataset.path,
+      ),
+    )
+    const top = root.scrollTop
+    buttons.clear()
     root.replaceChildren()
     const folders = new Map<string, HTMLElement>()
-    const notes = list().sort((a, b) => a.path.localeCompare(b.path))
-    for (const note of notes) {
-      const parts = note.path.split('/')
+    notes.sort((a, b) => a.path.localeCompare(b.path))
+    for (const { path: name, conflict } of notes) {
+      const parts = name.split('/')
       const file = parts.pop()!
       let parent = root,
         path = ''
@@ -27,7 +49,8 @@ export function files(
             summary = document.createElement('summary'),
             label = document.createElement('span')
           label.textContent = part
-          group.open = true
+          group.dataset.path = path
+          group.open = !collapsed.has(path)
           summary.append(icon('Folder'), label)
           const children = document.createElement('div')
           group.append(summary, children)
@@ -39,13 +62,16 @@ export function files(
       const el = document.createElement('button')
       const label = document.createElement('span')
       label.textContent = file
-      el.className = note.path === current() ? 'current' : ''
-      el.title = note.path
-      el.append(icon(note.conflict ? 'TriangleAlert' : 'FileText'), label)
-      el.onclick = () => select(note.path)
+      el.toggleAttribute('data-conflict', !!conflict)
+      el.title = name
+      el.append(icon(conflict ? 'TriangleAlert' : 'FileText'), label)
+      el.onclick = () => select(name)
+      buttons.set(name, el)
       parent.append(el)
     }
     if (!notes.length) root.textContent = 'No notes'
+    highlight()
+    root.scrollTop = top
   }
   function show(on = !!sidebar.hidden, focus = true) {
     if (settings.sidebar !== on) saveSettings({ sidebar: on })

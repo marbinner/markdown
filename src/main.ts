@@ -2,7 +2,7 @@ import { connectAgent } from './agent/bridge'
 import type { Change, Undo } from './agent/notebook'
 import { EditorView } from '@codemirror/view'
 import './style.css'
-import { $, modal, dialog, notify, message, submit } from './ui'
+import { $, modal, dialog, notify, message } from './ui'
 import { account, chooseRepository, versions } from './account'
 import { returned } from './auth'
 import { repositoryUrl } from './github'
@@ -11,7 +11,7 @@ import { fileActions } from './fileActions'
 import { showStatus, backupDetails } from './status'
 import { files } from './files'
 import { documentOutline } from './outline'
-import { availableName, noteName, type Note } from './notebook'
+import { availableName, lineFeeds, noteName, visible, type Note } from './notebook'
 import { preview } from './preview'
 import { openStore } from './store'
 import { autosave } from './autosave'
@@ -29,14 +29,14 @@ async function start() {
   const store = await openStore()
   const { notes } = store
   const list = () => [...notes.values()].filter((n) => !n.deleted)
-  function blank(): Note {
-    const path = availableName('Untitled.md', new Set(notes.keys()))
-    const n = { path, cursor: 0, text: '', example: true }
-    notes.set(path, n)
-    return n
+  function firstNote() {
+    for (const note of notes.values()) if (!note.deleted) return note.path
+    const path = availableName('Untitled.md', notes)
+    notes.set(path, { path, cursor: 0, text: '', example: true })
+    return path
   }
   const last = store.recent[0] ?? localStorage.lastNote
-  let selected = (list().find((n) => n.path === last) ?? list()[0] ?? blank()).path
+  let selected = visible(notes.get(last))?.path ?? firstNote()
   const current = () => notes.get(selected)!
   let statsTimer = 0
   const local = autosave(store, status, failSave)
@@ -158,7 +158,7 @@ async function start() {
     status()
   }
   function openNote(path: string, line?: number, column = 0) {
-    if (!notes.has(path) || notes.get(path)?.deleted) return notify('Note no longer available')
+    if (!visible(notes.get(path))) return notify('Note no longer available')
     if (path !== selected) {
       void local.flush()
       load(path)
@@ -186,7 +186,7 @@ async function start() {
       local.cancel()
       selected = conflict.path
       title()
-    } else if (!current() || current().deleted) load(list()[0]?.path ?? blank().path)
+    } else if (!current() || current().deleted) load(firstNote())
     else if (current().text !== old.text) load(selected)
     else tree.draw()
     if (conflict) notify('Sync conflict. Review ' + conflict.path)
@@ -207,7 +207,7 @@ async function start() {
     const action = store.commit(entry, ...changes)
     if (active?.deleted) {
       local.cancel()
-      load(list()[0]?.path ?? blank().path)
+      load(firstNote())
     } else if (active) {
       cm.replaceText(active.text)
       render()
@@ -224,67 +224,34 @@ async function start() {
   }
 
   function add(path: string, text: string) {
-    const n = { path, text: text.replace(/\r\n?/g, '\n'), cursor: 0, dirty: true }
+    const n = { path, text: lineFeeds(text), cursor: 0, dirty: true }
     void store.apply(n).catch(failSave)
     sync.edit()
     openNote(path)
   }
-  function rename() {
-    const old = current()
-    modal(
-      'Rename note',
-      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><button type="submit" class="accent">Rename</button></form>',
-    )
-    const field = $<HTMLInputElement>('[name=name]')
-    field.value = selected
-    field.setSelectionRange(0, selected.length - 3)
-    submit((data) => {
-      const path = noteName(String(data.get('name')))
-      if (path === selected) return
-      if (notes.has(path)) throw new Error('That file already exists or has a pending deletion.')
-      if (current() !== old || sync.busy) throw new Error('Sync in progress or note changed. Try again.')
-      void local.flush()
-      const copy = { ...old, path, dirty: true, base: undefined, example: false }
-      void store.apply(copy, { ...old, dirty: !!old.base, deleted: true }).catch(failSave)
-      sync.edit()
-      load(path)
-      setTimeout(layout.focus)
-    })
-  }
-  function remove() {
-    const path = selected
-    const original = current().text
-    modal(
-      'Delete note?',
-      '<p></p><div class="actions"><button id="cancel-delete" class="outline">Cancel</button><button id="delete" class="danger">Delete note</button></div>',
-    )
-    $('#cancel-delete').onclick = () => dialog.close()
-    $('#cancel-delete').focus()
-    $('dialog p').textContent =
-      'Remove ' +
-      path +
-      ' from this device' +
-      (sync.repo ? ' and the private repository on the next sync' : '') +
-      '?'
-    $('#delete').onclick = () => {
-      if (sync.busy || path !== selected || current().text !== original) {
-        $('dialog p').textContent = 'Sync in progress or note changed. Check the note and try again.'
-        return
-      }
-      void local.flush()
-      const n = current()
-      void store.apply({ ...n, dirty: !!n.base, deleted: true }).catch(failSave)
-      load(list()[0]?.path ?? blank().path)
-      sync.edit()
-      dialog.close()
-    }
+  // A rename and a deletion both retire the old path. Write the new copy
+  // in the same local transaction and keep the original until it can sync.
+  function moveOrDelete(note: Note, destination?: string) {
+    if (destination === note.path) return
+    if (sync.busy || current() !== note) throw new Error('Sync in progress or note changed. Try again.')
+    if (destination && notes.has(destination))
+      throw new Error('That file already exists or has a pending deletion.')
+    void local.flush()
+    const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
+    if (destination)
+      changes.unshift({ ...note, path: destination, dirty: true, base: undefined, example: false })
+    void store.apply(...changes).catch(failSave)
+    sync.edit()
+    load(destination ?? firstNote())
   }
   const actions = fileActions(view, {
     current,
     list,
     command,
     html: live.html,
-    add: (path, text) => add(availableName(path, new Set(notes.keys())), text),
+    add: (path, text) => add(availableName(path, notes), text),
+    moveOrDelete,
+    linked: () => !!sync.repo,
   })
   $('#account').onclick = () => account(sync, store)
   $('#status').onclick = () => backupDetails(sync, store, openNote, status, failSave)
@@ -295,9 +262,7 @@ async function start() {
   $('#settings').onclick = () => command('config')
   function timeline() {
     const path = selected
-    void versions(sync, path, (text) =>
-      add(availableName(path.slice(0, -3) + ' (restored).md', new Set(notes.keys())), text),
-    )
+    void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
   function configure(patch: Partial<Settings>) {
     saveSettings(patch)
@@ -362,17 +327,15 @@ async function start() {
       case 'notes':
         return tree.show()
       case 'rename':
-        return rename()
+        return actions.rename()
       case 'remove':
-        return remove()
+        return actions.remove()
       case 'copy':
         return void actions.copyMarkdown()
       case 'import':
         return actions.upload()
       case 'previous': {
-        const previous = store.recent.find(
-          (p) => p !== selected && notes.has(p) && !notes.get(p)?.deleted,
-        )
+        const previous = store.recent.find((p) => p !== selected && visible(notes.get(p)))
         if (!previous) return notify('No previous note')
         return openNote(previous)
       }

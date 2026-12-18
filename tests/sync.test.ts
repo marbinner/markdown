@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  availableName,
   reconcile,
   uploadOne,
   pending,
@@ -52,6 +53,31 @@ test('a conflicting edit keeps the server file and the unsynced draft', async ()
   assert.equal(draft.conflict, true)
   await uploadOne(notes, api, apply)
   assert.equal(pending(notes).length, 0)
+})
+test('generated paths remain valid for long names, repeated conflicts and deep folders', async () => {
+  const longest = 'D/'.repeat(249) + 'l'.repeat(11) + '.md'
+  const basename = '📄'.repeat(254) + 'q.md'
+  for (const path of [longest, basename]) {
+    assert.equal(path.length, 512)
+    const used = new Set([path])
+    for (let i = 2; i <= 12; i++) {
+      const copy = availableName(path, used)
+      assert.equal(isNote(copy), true)
+      assert.ok(!used.has(copy))
+      assert.doesNotThrow(() => encodeURIComponent(copy))
+      used.add(copy)
+    }
+    const { notes, api, apply } = fixture()
+    notes.clear()
+    notes.set(path, { path, text: 'local', cursor: 0, dirty: true })
+    api.tree = async () => new Map([[path, 'remote']])
+    await reconcile(notes, api, apply)
+    const draft = pending(notes)[0]
+    assert.ok(isNote(draft.path))
+    assert.match(draft.path, /\(local conflict\)\.md$/)
+    assert.equal(draft.text, 'local')
+    assert.equal(notes.get(path)?.text, 'remote')
+  }
 })
 test('editing while a PUT is running keeps new changes queued', async () => {
   const { notes, note, api, apply } = fixture()

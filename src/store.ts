@@ -32,7 +32,8 @@ export async function openStore() {
   const history = await db.get('meta', 'recent')
   const recent = Array.isArray(history) ? history.filter((path) => typeof path === 'string') : []
   const notes = new Map(all.map((n) => [n.path, n]))
-  if (!all.length) {
+  // An initialized but empty notebook means the user deleted the last note.
+  if (!all.length && history === undefined) {
     const note = { path: 'Gaussian integral.md', text: sample, cursor: 0, example: true }
     notes.set(note.path, note)
     await db.put('notes', note)
