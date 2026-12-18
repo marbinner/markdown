@@ -83,6 +83,7 @@ export async function createChat(host: Host) {
     stop = get('#chat-stop'),
     send = get<HTMLButtonElement>('#chat-send')
   const statusButton = $('#agent-status')
+  const statusLabel = $('#agent-activity')
   const transcript = createTranscript(root, log)
   const { recorded, toggleSearch, searchBox, progress } = transcript
   const update = (message?: Message) => transcript.update(message, run?.pending())
@@ -98,7 +99,8 @@ export async function createChat(host: Host) {
     if (state && activity === 'Stopping') state = 'Stopping'
     activity = state
     traceChannel?.postMessage({ activity })
-    statusButton.textContent = state ? 'Agent · ' + state : ''
+    statusLabel.textContent = state ? ' · ' + state : ''
+    statusButton.title = state ? 'Open agent chat · ' + state : 'Open agent chat'
     statusButton.hidden = !state || root.isConnected
     get('#chat-title').hidden = !!state
     progress.status(state)
@@ -130,7 +132,13 @@ export async function createChat(host: Host) {
   const book: Notebook = {
     notes: host.notes,
     async commit(entry, ...notes) {
-      await host.commit(entry, ...notes)
+      try {
+        await host.commit(entry, ...notes)
+      } catch (error) {
+        if (store.failedEdit !== entry) throw error
+        recorded(entry)
+        throw new Error('Changes are visible but the local save failed. Press Ctrl S to retry.')
+      }
       recorded(entry)
       if (root.isConnected) note()
     },
@@ -270,7 +278,7 @@ export async function createChat(host: Host) {
     store.agentBusy = true
     try {
       if (text === '/clear yes') {
-        await store.db.clear('chat')
+        await store.clearChat()
         transcript.clear()
         requests = requestHistory()
         panels.refresh()

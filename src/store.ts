@@ -1,7 +1,7 @@
 import { openDB, type DBSchema } from 'idb'
-import type { Note } from './notebook'
+import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from './session'
-import type { Entry } from './agent/notebook'
+import type { Change, Entry, Undo } from './agent/notebook'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
@@ -46,6 +46,24 @@ export async function openStore() {
     notes.set(note.path, note)
     await db.put('notes', note)
   }
+  async function writeBatch(entry: Change | Undo | undefined, changes: Note[]) {
+    const tx = db.transaction(entry ? ['notes', 'chat'] : ['notes'], 'readwrite')
+    const files = tx.objectStore('notes')
+    const requests: Promise<unknown>[] = [tx.done]
+    try {
+      if (entry) requests.push(tx.objectStore('chat').add(entry))
+      for (const note of changes)
+        requests.push(note.deleted && !note.dirty ? files.delete(note.path) : files.put(note))
+    } catch (error) {
+      // Synchronous failures while queuing a request don't abort the earlier
+      // writes automatically. Never leave a partial rename or orphan undo.
+      tx.abort()
+      await Promise.allSettled(requests)
+      throw error
+    }
+    tx.commit?.()
+    await Promise.all(requests)
+  }
   return {
     db,
     notes,
@@ -53,6 +71,14 @@ export async function openStore() {
     agentBusy: false,
     clearing: false,
     failed: new Map<string, Note>(),
+    failedEdit: undefined as Change | Undo | undefined,
+    get needsRetry() {
+      return this.failed.size > 0 || !!this.failedEdit
+    },
+    async clearChat() {
+      await db.clear('chat')
+      this.failedEdit = undefined
+    },
     async clear() {
       this.clearing = true
       try {
@@ -75,17 +101,26 @@ export async function openStore() {
       }
     },
     async opened(path: string) {
-      const other = recent.filter((p) => p !== path && notes.has(p) && !notes.get(p)?.deleted)
+      const other = recent.filter((p) => p !== path && visible(notes.get(p)))
       recent.splice(0, recent.length, path, ...other.slice(0, 99))
       const tx = db.transaction('meta', 'readwrite')
       const request = tx.store.put(recent, 'recent')
       tx.commit?.()
       await Promise.all([request, tx.done])
     },
-    apply(...changes: Note[]) {
-      return this.commit(undefined, ...changes)
+    async apply(...changes: Note[]) {
+      // An agent edit is visible immediately. If its transaction failed,
+      // retry the undo record with every affected file, using any newer text.
+      const retry = this.failedEdit
+      if (!retry) return this.commit(undefined, ...changes)
+      this.failedEdit = undefined
+      const batch = new Map(changes.map((note) => [note.path, note]))
+      for (const [path, original] of this.failed)
+        if (!batch.has(path)) batch.set(path, notes.get(path) ?? original)
+      await this.commit(retry, ...batch.values())
+      traceChannel?.postMessage('append')
     },
-    async commit(entry: Entry | undefined, ...changes: Note[]) {
+    async commit(entry: Change | Undo | undefined, ...changes: Note[]) {
       // Update the in-memory notebook synchronously. A failed transaction
       // stays visible until every affected path has been successfully saved.
       for (const note of changes) {
@@ -93,17 +128,10 @@ export async function openStore() {
         else notes.set(note.path, note)
       }
       try {
-        const tx = db.transaction(entry ? ['notes', 'chat'] : ['notes'], 'readwrite')
-        const files = tx.objectStore('notes')
-        const requests: Promise<unknown>[] = [tx.done]
-        if (entry) requests.push(tx.objectStore('chat').add(entry))
-        for (const note of changes)
-          requests.push(note.deleted && !note.dirty ? files.delete(note.path) : files.put(note))
-        // Start committing before a quick reload can discard the transaction.
-        tx.commit?.()
-        await Promise.all(requests)
+        await writeBatch(entry, changes)
         for (const note of changes) this.failed.delete(note.path)
       } catch (error) {
+        if (entry) this.failedEdit = entry
         for (const note of changes) this.failed.set(note.path, note)
         throw error
       }

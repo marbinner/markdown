@@ -335,6 +335,14 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
   await expect(page.locator('#chat-queue')).toContainText('Keep it short.')
   await close(page)
   await expect(page.locator('#agent-status')).toBeVisible()
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 720 })
+    const file = (await page.locator('#file').boundingBox())!
+    const agent = (await page.locator('#agent-status').boundingBox())!
+    expect(file.width).toBeGreaterThan(24)
+    expect(file.x + file.width).toBeLessThanOrEqual(agent.x)
+  }
+  await page.setViewportSize({ width: 1400, height: 900 })
   first.resolve('Initial explanation.')
   await expect.poll(() => requests.length).toBe(2)
   await expect(page.locator('#agent-status')).toBeHidden()
@@ -472,6 +480,57 @@ test('only note contents reach GitHub and clearing the linked device also clears
   await expect(page.locator('#chat-log')).toBeEmpty()
   expect(errors).toEqual([])
 })
+
+for (const manualEdit of [false, true]) {
+  test(
+    'retrying a failed agent save ' +
+      (manualEdit ? 'preserves later typing' : 'also recovers its undo history'),
+    async ({ page }) => {
+      const { errors } = await router(page, [
+        [['edit', { path: sample, oldText: 'The Gaussian integral', newText: 'Revised heading' }]],
+        'Please check the save.',
+      ])
+      await open(page)
+      await enterKey(page)
+      await page.evaluate(() => {
+        const original = IDBObjectStore.prototype.put
+        IDBObjectStore.prototype.put = function (value, key) {
+          if (this.name === 'notes' && this.transaction.objectStoreNames.contains('chat')) {
+            // The undo record is already queued when adding the note fails.
+            IDBObjectStore.prototype.put = original
+            throw new DOMException('Simulated save failure', 'QuotaExceededError')
+          }
+          return original.call(this, value, key as IDBValidKey)
+        }
+      })
+      await ask(page, 'Change the title')
+      await expect(page.locator('#chat-log')).toContainText('Please check the save.')
+      await expect(page.locator('#status')).toHaveText('Save failed')
+      await expect(page.locator('.cm-content')).toContainText('Revised heading')
+      if (manualEdit) {
+        await page.keyboard.press('Escape')
+        await page.keyboard.type('A by me')
+        await page.keyboard.press('Escape')
+      }
+      await page.keyboard.press('Control+s')
+      await expect(page.locator('#status')).toHaveText('Saved locally')
+      await page.reload()
+      await expect(page.locator('.cm-content')).toBeFocused()
+      await expect(page.locator('.cm-content')).toContainText('Revised heading')
+      await open(page)
+      await enterKey(page)
+      await ask(page, '/undo')
+      if (manualEdit) {
+        await expect(page.locator('#chat-alert')).toContainText('outside this run')
+        await expect(page.locator('.cm-content')).toContainText('Revised heading by me')
+      } else {
+        await expect(page.locator('#chat-log')).toContainText('Undid changes')
+        await expect(page.locator('.cm-content')).toContainText('The Gaussian integral')
+      }
+      expect(errors).toEqual([])
+    },
+  )
+}
 
 test('an active note edit is isolated in Vim undo and chat refuses to erase subsequent typing', async ({
   page,

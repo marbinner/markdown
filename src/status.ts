@@ -8,7 +8,7 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   const el = $('#status')
   let name: Icon = 'HardDrive',
     label = 'Saved locally'
-  if (store.failed.size) {
+  if (store.needsRetry) {
     name = 'TriangleAlert'
     label = 'Save failed'
   } else if ([...store.notes.values()].some((n) => n.conflict && !n.deleted)) {

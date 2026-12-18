@@ -202,7 +202,7 @@ async function start() {
   async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
     if (entry.kind === 'undo' && sync.busy)
       throw new Error('Wait for sync to finish and try /undo again.')
-    if (store.failed.size) throw new Error('Resolve the local save failure before editing.')
+    if (store.needsRetry) throw new Error('Resolve the local save failure before editing.')
     const active = changes.find((n) => n.path === selected)
     const action = store.commit(entry, ...changes)
     if (active?.deleted) {
@@ -283,7 +283,7 @@ async function start() {
     }
     local.schedule(path)
     await local.flush(true)
-    if (!sync.api && !store.failed.size) notify('Saved on this device')
+    if (!sync.api && !store.needsRetry) notify('Saved on this device')
     await sync.run(true, path)
   }
   function follow(href: string) {

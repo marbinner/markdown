@@ -152,6 +152,8 @@ The layout button in the bottom bar opens sliders for editor width and text size
 
 Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus and keyboard commands in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
 
+If the browser blocks preference storage, settings still work until reload. Download your config to keep a copy. The editor stores notes separately in IndexedDB.
+
 - Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
 - Set `layout` to `live` for inline rendering or `editor` for plain Markdown. Use `:live` to toggle or `:source` to show plain Markdown. Saved layouts with a separate preview automatically switch to live view.
 - Choose `absolute`, `relative` or `off` for `lineNumbers`. Use `:numbers` to cycle through them.
@@ -166,6 +168,7 @@ Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply
 ## Save and recovery behavior
 
 - Notes save to IndexedDB on a 150 ms timer. **Saved locally** means this device only. Clearing site data or losing the browser profile can lose unsynced edits. The starter note stays local until edited or saved explicitly.
+- If you see **Save failed**, keep the tab open and press **Ctrl S** to retry. The retry includes affected files and any pending agent undo record. If storage is still unavailable, export a ZIP before closing the tab.
 - Automatic sync targets ten seconds of inactivity or one minute of continuous editing. Automatic uploads are spaced at least 30 seconds apart while the app is open. Switching notes also requests a sync. **Ctrl/Cmd S** or `:w` requests an immediate save of the current note. A rename creates the new file before removing the old one.
 - The browser checks remote changes on connection, when returning to the app, and periodically while visible. Offline edits remain queued across reloads. Closing a browser cannot guarantee a final upload. Check **Synced** before switching devices.
 - Updates use the previous Git blob SHA. Divergent edits preserve the remote version and a local conflict copy. When the open draft moves to a conflict copy, the cursor and undo history follow it. Click **Conflict** to review. History can open an old revision in a separate note. One tab per origin and app path holds the editing lock where Web Locks are available.
@@ -175,10 +178,10 @@ Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply
 
 | Area | Where to start |
 | --- | --- |
-| Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. File imports and exports are in `src/fileActions.ts`. |
+| Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. `src/fileActions.ts` handles file menus, dialogs, imports and exports. |
 | Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` lists shortcuts and palette actions. |
 | Navigation | `src/search.ts` ranks matches. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
-| Rendering | `src/render.ts` parses Markdown in a worker. `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Keep one parser for both views. |
+| Rendering | `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Both the worker and its fallback use the parser in `src/render.ts`. |
 | Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map and persists transactions. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
 | Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep snapshots and trace records out of prompts. |
 | Styling | `src/style.css` imports the ordered editor styles from `src/styles/`. Chat and trace styles load with their respective views. |
