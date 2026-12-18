@@ -268,3 +268,41 @@ test('Ctrl S retries a failed local save even after changing notes', async ({ pa
   await expect(page.locator('#filename')).toHaveText('Retry.md')
   await expect(page.locator('.cm-activeLine')).toHaveText('Recover me')
 })
+
+test('the repository command opens only the linked GitHub page and falls back to setup', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub()
+  await github.install(context)
+  await context.route('https://github.com/**', (route) => route.fulfill({ body: 'Repository' }))
+  await page.goto('./')
+  const run = async () => {
+    await page.keyboard.press('Control+p')
+    await page.getByRole('combobox').fill('github repo')
+    await expect(page.getByRole('option', { selected: true })).toContainText(
+      'Open private GitHub repository',
+    )
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await run()
+  await expect(page.locator('#title')).toHaveText('Sign in to GitHub')
+  await page.keyboard.press('Escape')
+  await connect(page)
+  const open = page.waitForEvent('popup')
+  await run()
+  const tab = await open
+  await expect(tab).toHaveURL('https://github.com/' + repo)
+  expect(await tab.evaluate(() => [window.opener, document.referrer])).toEqual([null, ''])
+  await tab.close()
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  const ex = page.waitForEvent('popup')
+  await page.keyboard.type(':repo')
+  await page.keyboard.press('Enter')
+  const linked = await ex
+  await expect(linked).toHaveURL('https://github.com/' + repo)
+  await linked.close()
+})

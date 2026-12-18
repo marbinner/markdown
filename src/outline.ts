@@ -3,8 +3,11 @@ import { $, icon } from './ui'
 
 type Row = { heading: Heading; button: HTMLButtonElement; parent?: Row }
 
-export function documentOutline(jump: (line: number) => void) {
-  const root = $('#outline')
+export function documentOutline(jump: (line: number) => void, close: () => void) {
+  const nav = $('#outline')
+  const root = $('#outline-list')
+  const floats = () => !nav.hidden && getComputedStyle(nav).position === 'absolute'
+  $('#close-outline').onclick = close
   let headings: Heading[] = []
   let rows: Row[] = []
   let current: Row | undefined
@@ -12,7 +15,7 @@ export function documentOutline(jump: (line: number) => void) {
   const folded = new Set<string>()
 
   function highlight() {
-    if (root.hidden) return
+    if (nav.hidden) return
     let next = rows.findLast((row) => row.heading.line <= cursor)
     while (next?.button.closest('[hidden]')) next = next.parent
     if (next === current) return
@@ -23,7 +26,7 @@ export function documentOutline(jump: (line: number) => void) {
     if (!root.contains(document.activeElement)) current.button.scrollIntoView({ block: 'nearest' })
   }
   function draw() {
-    if (root.hidden) return
+    if (nav.hidden) return
     root.replaceChildren()
     current = undefined
     rows = []
@@ -42,12 +45,16 @@ export function documentOutline(jump: (line: number) => void) {
       while (stack.length && stack.at(-1)!.row.heading.level >= level) stack.pop()
       const parent = stack.at(-1)
       const item = document.createElement('li')
+      item.dataset.level = String(level)
       const bar = document.createElement('div')
       const button = document.createElement('button')
       button.className = 'section-link'
       button.textContent = title
       button.title = title + ' · Line ' + line
-      button.onclick = () => jump(line)
+      button.onclick = () => {
+        if (floats()) close()
+        jump(line)
+      }
       bar.append(button)
       item.append(bar)
       const list = parent?.children ?? top
@@ -81,9 +88,35 @@ export function documentOutline(jump: (line: number) => void) {
     }
     highlight()
   }
+  nav.onkeydown = (event) => {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close()
+      return
+    }
+    if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    const buttons = rows.filter(({ button }) => !button.closest('[hidden]'))
+    const index = buttons.findIndex((row) => row.button.parentElement?.contains(document.activeElement))
+    const row = buttons[index]
+    if (event.key === 'Home') buttons[0]?.button.focus()
+    else if (event.key === 'End') buttons.at(-1)?.button.focus()
+    else if (event.key === 'ArrowDown') buttons[index + 1]?.button.focus()
+    else if (event.key === 'ArrowUp') buttons[index - 1]?.button.focus()
+    else if (row) {
+      const fold = row.button.parentElement?.querySelector<HTMLButtonElement>('.fold')
+      const right = event.key === 'ArrowRight'
+      if (fold && (fold.getAttribute('aria-expanded') === 'true') !== right) fold.click()
+      else if (!right) row.parent?.button.focus()
+      else if (fold) buttons[index + 1]?.button.focus()
+    }
+  }
   return {
+    floats,
     show(on: boolean) {
-      root.hidden = !on
+      if (nav.hidden === !on) return
+      nav.hidden = !on
       if (on) draw()
     },
     reset() {

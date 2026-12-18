@@ -39,6 +39,7 @@ export const shortcuts: Partial<Record<Command, string>> = {
   config: 'Ctrl ,',
 }
 export const extras = [
+  ['Open private GitHub repository', 'repo'],
   ['Open agent trace', 'trace', 'Ctrl Shift Enter'],
   ['Edit agent instructions', 'instructions'],
   ['Agent token usage and cost', 'usage'],

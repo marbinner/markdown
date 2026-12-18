@@ -41,7 +41,7 @@ export type Settings = {
   alignment: 'left' | 'center' | 'right'
   layout: 'live' | 'editor'
   sidebar: boolean
-  sidebarView: 'files' | 'outline'
+  outline: boolean
   macros: string[]
   keys: typeof bindings
 }
@@ -61,7 +61,7 @@ export function defaults(touch: boolean): Settings {
     alignment: 'center',
     layout: 'live',
     sidebar: false,
-    sidebarView: 'files',
+    outline: false,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
   }
@@ -82,6 +82,14 @@ export function checkInstructions(value: unknown) {
 export function parseSettings(text: string, touch: boolean): Settings {
   const base = defaults(touch)
   const obj = JSON.parse(text)
+  // The outline previously shared the file browser's visibility.
+  if (obj?.sidebarView === 'outline' || obj?.sidebarView === 'files') {
+    if (obj.sidebarView === 'outline') {
+      obj.outline ??= obj.sidebar ?? false
+      obj.sidebar = false
+    }
+    delete obj.sidebarView
+  }
   // Upgrade both saved preferences and config files from the old preview layouts.
   if (obj?.layout === 'split' || obj?.layout === 'stack' || obj?.preview === true) obj.layout = 'live'
   for (const old of ['preview', 'previewSide', 'splitPercent', 'stackPercent', 'scrollSync'])
@@ -114,7 +122,6 @@ export function parseSettings(text: string, touch: boolean): Settings {
     ['theme', ['system', 'light', 'dark']],
     ['alignment', ['left', 'center', 'right']],
     ['layout', ['live', 'editor']],
-    ['sidebarView', ['files', 'outline']],
     ['lineNumbers', ['absolute', 'relative', 'off']],
   ] as const) {
     if (!options.some((v) => v === config[key]))

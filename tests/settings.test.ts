@@ -193,3 +193,15 @@ test('file matches include the best line and the precise positions in its snippe
     notes.map((n) => n.path),
   )
 })
+
+test('an open outline migrates out of the file browser without reopening a hidden one', () => {
+  for (const sidebar of [true, false]) {
+    const migrated = parseSettings(JSON.stringify({ sidebar, sidebarView: 'outline' }), false)
+    assert.equal(migrated.outline, sidebar)
+    assert.equal(migrated.sidebar, false)
+    assert(!('sidebarView' in migrated))
+  }
+  const both = parseSettings('{"outline":true,"sidebar":true}', false)
+  assert.equal(both.outline, true)
+  assert.equal(both.sidebar, true)
+})

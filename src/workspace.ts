@@ -1,5 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { liveMode } from './live'
+import type { documentOutline } from './outline'
 import { saveSettings, settings } from './config'
 import { defaultSize, fontRange, widthRange, type Command, type Settings } from './settings'
 import { $, dropdown, notify, setIcon } from './ui'
@@ -22,15 +23,17 @@ export function hint(name: Command) {
 const clamp = (n: number, [low, high]: readonly [number, number]) =>
   Math.max(low, Math.min(high, Math.round(n)))
 
-export function workspace(view: EditorView) {
+export function workspace(view: EditorView, outline: ReturnType<typeof documentOutline>) {
   const app = $('#app')
   const layoutButton = $('#layout')
   const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
   const focus = () => view.focus()
   const maxWidth = () => {
     const source = $('#source')
-    const dock = source.querySelector<HTMLElement>('#chat')
-    const taken = dock && getComputedStyle(source).flexDirection === 'row' ? dock.offsetWidth : 0
+    const taken =
+      getComputedStyle(source).flexDirection === 'row'
+        ? $('#outline').offsetWidth + (source.querySelector<HTMLElement>('#chat')?.offsetWidth ?? 0)
+        : 0
     return clamp(source.clientWidth - taken, widthRange)
   }
 
@@ -39,6 +42,7 @@ export function workspace(view: EditorView) {
     const before = app.dataset.layout
     app.dataset.layout = layout
     app.dataset.align = alignment
+    outline.show(settings.outline)
     view.requestMeasure()
     setIcon(layoutButton, icons[layout])
     if (before !== layout) {
@@ -64,6 +68,9 @@ export function workspace(view: EditorView) {
   }
   function command(name: string) {
     switch (name) {
+      case 'outline':
+        change({ outline: !settings.outline })
+        break
       case 'live':
         change({ layout: settings.layout === 'live' ? 'editor' : 'live' })
         break
@@ -150,6 +157,7 @@ export function workspace(view: EditorView) {
           layout === 'live',
         ],
         ['SquarePen', 'Markdown source', () => command('source'), ':source', layout === 'editor'],
+        ['ListTree', 'Document outline', () => command('outline'), hint('outline'), settings.outline],
         null,
         [
           'AlignCenter',

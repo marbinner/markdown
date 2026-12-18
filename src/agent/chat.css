@@ -1,21 +1,4 @@
-/* The agent uses the right margin first, then shares the available width.
-   The editor keeps its configured measure and alignment when chat closes. */
 @media (min-width: 721px) {
-  #source:has(> #chat) {
-    --rail: clamp(264px, 21vw, 316px);
-    flex-direction: row;
-    align-items: stretch;
-  }
-  #source:has(> #chat) #editor {
-    flex: 0 1 var(--measure);
-    min-width: 0;
-  }
-  [data-align='center'] #source:has(> #chat) #editor {
-    margin-left: clamp(0px, (100% - var(--measure)) / 2, 100% - var(--measure) - var(--rail));
-  }
-  [data-align='right'] #source:has(> #chat) #editor {
-    margin-left: auto;
-  }
   #chat {
     /* Align the header with the writing column and the single-line input
        just below the viewport midpoint. Longer prompts grow upward. */
@@ -23,7 +6,7 @@
     align-self: flex-start;
     margin-top: var(--chat-top);
     height: min(calc(100% - var(--chat-top)), max(272px, calc(56dvh + 31px - var(--chat-top))));
-    flex: 0 0 var(--rail);
+    flex: 0 0 var(--chat-width);
     border-left: 1px solid var(--border);
   }
 }

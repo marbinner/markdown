@@ -1,0 +1,154 @@
+#outline {
+  --branch: 17px;
+  --indent: 18px;
+  flex: 0 0 var(--outline-width);
+  align-self: flex-start;
+  margin-top: max(8px, calc(var(--writing-top) - 34px));
+  max-height: calc(100% - var(--writing-top));
+  padding: 0 14px 0 8px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--muted);
+}
+#outline .outline-title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px 6px var(--indent);
+  min-height: 32px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+#outline button {
+  padding: 0;
+  min-width: 0;
+  font: inherit;
+  text-align: left;
+  border-radius: 4px;
+}
+#outline #close-outline {
+  padding: 4px;
+}
+#outline button svg {
+  width: 13px;
+  height: 13px;
+}
+#outline-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font-size: 12px;
+  line-height: 1.5;
+  padding-bottom: 6px;
+}
+#outline p {
+  margin: 4px 8px 4px var(--indent);
+}
+#outline ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#outline ol ol {
+  padding-left: var(--branch);
+}
+#outline li {
+  position: relative;
+}
+#outline ol ol > li::before,
+#outline ol ol > li::after {
+  content: '';
+  position: absolute;
+  left: calc(9px - var(--branch));
+  pointer-events: none;
+}
+#outline ol ol > li::before {
+  inset-block: 0;
+  border-left: 1px solid var(--border);
+}
+#outline ol ol > li:last-child::before {
+  height: 13px;
+}
+#outline ol ol > li::after {
+  top: 13px;
+  width: calc(var(--branch) - 9px);
+  border-top: 1px solid var(--border);
+}
+#outline li > div {
+  display: grid;
+  grid-template-columns: var(--indent) 1fr;
+  align-items: start;
+  border-radius: 5px;
+  font-weight: 430;
+  color: var(--muted);
+}
+#outline li[data-level='1'] > div {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--heading);
+}
+#outline li[data-level='2'] > div {
+  font-weight: 540;
+  color: var(--text);
+}
+#outline .fold {
+  height: 26px;
+  color: var(--muted);
+}
+#outline .fold svg {
+  transform: rotate(90deg);
+}
+#outline [aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+#outline .section-link {
+  grid-column: 2;
+  display: block;
+  padding: 4px 6px 4px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  scroll-margin: 24px;
+}
+#outline li > div:hover {
+  background: var(--hover);
+}
+#outline .section-link:hover {
+  background: transparent;
+}
+#outline li > div:has([aria-current]) {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+#outline li:has([aria-current])::before,
+#outline li:has([aria-current])::after {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+@media (max-width: 1000px) {
+  #outline {
+    --branch: 13px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 720px) {
+  #outline {
+    position: absolute;
+    z-index: 4;
+    inset: 6px auto auto 6px;
+    width: min(290px, 86vw);
+    margin: 0;
+    padding: 10px;
+    max-height: calc(100% - 12px);
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  #source:has(> #chat) #outline {
+    max-height: calc(57% - 12px);
+  }
+}

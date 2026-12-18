@@ -559,12 +559,94 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await page.reload()
   await expect(nav.locator('[aria-current]')).toHaveText('Proof sketch')
   await leader(page, 'e')
+  await expect(nav).toBeVisible()
+  await expect(page.locator('aside #files')).toBeVisible()
+  await expect(page.locator('aside #outline')).toHaveCount(0)
+  await leader(page, 'm')
   await expect(nav).toBeHidden()
-  await expect(page.locator('#files')).toBeVisible()
-  await page.getByRole('button', { name: 'Outline', exact: true }).click()
+  await expect(page.locator('aside #files')).toBeVisible()
+  await leader(page, 'e')
+  await page.locator('#layout').click()
+  await page.getByRole('button', { name: /Document outline/ }).click()
   await expect(nav).toBeVisible()
   await page.setViewportSize({ width: 390, height: 710 })
   await headings.first().click()
   await expect(nav).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('outline uses the left margin, stays attached at every alignment, and supports six levels', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 940 })
+  await importNote(
+    page,
+    '# Part one\n## Section\n### Topic\n#### Detail\n##### Case\n###### Example\n# Part two',
+  )
+  const editor = page.locator('#editor')
+  const nav = page.locator('#outline')
+  const before = (await editor.boundingBox())!
+  await leader(page, 'm')
+  await expect(nav.locator('.section-link')).toHaveCount(7)
+  const lefts = await nav
+    .locator('.section-link')
+    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().left))
+  expect(lefts[0]).toBe(lefts[6])
+  for (let depth = 1; depth < 6; depth++) expect(lefts[depth] - lefts[depth - 1]).toBeGreaterThan(10)
+  expect(await editor.boundingBox()).toEqual(before)
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('#chat')).toBeVisible()
+  expect(await editor.boundingBox()).toEqual(before)
+  await page.locator('.cm-content').focus()
+  for (const width of [1920, 1250, 960, 740]) {
+    await page.setViewportSize({ width, height: 850 })
+    for (let i = 0; i < 3; i++) {
+      await leader(page, 'va')
+      const bounds = (await editor.boundingBox())!
+      const left = (await nav.boundingBox())!
+      const right = (await page.locator('#chat').boundingBox())!
+      expect(left.x + left.width).toBeCloseTo(bounds.x, 1)
+      expect(bounds.x + bounds.width).toBeCloseTo(right.x, 1)
+      expect(left.x).toBeGreaterThanOrEqual(0)
+      expect(right.x + right.width).toBeLessThanOrEqual(width + 0.1)
+      expect(bounds.height).toBeGreaterThan(750)
+    }
+  }
+})
+
+test('Escape returns from controls and overlays to normal mode without losing edits', async ({
+  page,
+}) => {
+  const editor = page.locator('.cm-content')
+  const mode = page.locator('#mode')
+  for (const control of ['#file', '#commands', '#mode', '#settings', '#status']) {
+    await page.keyboard.type('A!')
+    await page.locator(control).focus()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(mode).toHaveText('NORMAL')
+  }
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral!!!!!')
+  await page.setViewportSize({ width: 390, height: 740 })
+  for (const shortcut of ['Control+b', 'Control+Shift+o']) {
+    await page.keyboard.type('i')
+    await page.keyboard.press(shortcut)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('aside')).toBeHidden()
+    await expect(page.locator('#outline')).toBeHidden()
+    await page.keyboard.press('Escape')
+    await expect(editor).toBeFocused()
+    await expect(mode).toHaveText('NORMAL')
+  }
+  await page.keyboard.type('V')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('button', { name: 'Agent instructions' }).click()
+  await expect(page.getByRole('textbox', { name: 'Agent instructions' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(editor).toBeFocused()
+  await expect(mode).toHaveText('NORMAL')
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(0)
 })

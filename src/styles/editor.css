@@ -133,3 +133,36 @@
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
+
+/* Keep the writing column centered until a neighbor needs more room than
+   the margin provides. Then shift the column before shrinking it. */
+@media (min-width: 721px) {
+  #source {
+    --outline-width: 0px;
+    --chat-width: 0px;
+    flex-direction: row;
+    align-items: stretch;
+  }
+  #source:has(> #outline:not([hidden])) {
+    --outline-width: clamp(166px, 18vw, 252px);
+  }
+  #source:has(> #chat) {
+    --chat-width: clamp(264px, 21vw, 316px);
+  }
+  [data-align='center'] #source::before {
+    content: '';
+    flex: 0 0
+      clamp(
+        0px,
+        (100% - var(--measure)) / 2 - var(--outline-width),
+        100% - var(--measure) - var(--outline-width) - var(--chat-width)
+      );
+  }
+  [data-align='right'] #source {
+    justify-content: flex-end;
+  }
+  #editor {
+    flex: 0 1 var(--measure);
+    min-width: 0;
+  }
+}

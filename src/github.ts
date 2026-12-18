@@ -124,6 +124,10 @@ function validName(name: string) {
   return /^[\w-]+\/[\w-][\w.-]*$/.test(name)
 }
 
+export function repositoryUrl(repo?: string) {
+  return repo && validName(repo) ? 'https://github.com/' + repo : undefined
+}
+
 // Parse just the requested variable. Never evaluate shell syntax or expand
 // references to other secrets in the file.
 export function openRouterKey(env: string) {

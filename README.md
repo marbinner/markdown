@@ -100,7 +100,7 @@ There is one conversation across this notebook. Try “Find the other notes that
 
 ## Keyboard and file picker
 
-Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands and shortcuts. Press **Ctrl O** for the file picker. You can switch directly between them. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence.
+Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands and shortcuts. Press **Ctrl O** for the file picker. You can switch directly between them. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence. Repeated **Esc** backs out of nested controls and returns you to the editor in normal mode when Vim is enabled.
 
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
@@ -117,6 +117,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | Save and request sync | Space w | Ctrl S or :w |
 | Import, export, copy Markdown | Space i, Space x, Space y | |
 | GitHub account, version history | Space g, Space h | |
+| Open private GitHub repository | :repo | Ctrl P → Open private GitHub repository |
 | Live preview or plain Markdown | Space vl | Layout menu |
 | Cycle alignment | Space va | |
 | Narrower, wider | Space [ and Space ] | Layout menu |
@@ -130,11 +131,13 @@ Type part of a path or a few letters from a passage. For example, `qntm fld` mat
 
 Type a path like `Research/Integrals` and select **Create** or press **Ctrl Enter** to create it even if other notes match. **Space n** puts creation first. The filename in the bottom bar opens the file menu. **Space s** replaces the old sync shortcut. **Ctrl S**, `:w` and `:sync` still request immediate sync.
 
+Use **Ctrl P** and search for “GitHub repo” or type `:repo` to open the notebook’s linked private repository in a new tab. If you have no linked repository, this opens account setup.
+
 ### Document outline
 
-Press **Space m**, **Ctrl Shift O**, or `:outline`. The outline and file list share the left sidebar. **Space e** switches to files. Toggling either view preserves editor focus and Vim mode. The editor remembers the visible panel across reloads.
+Press **Space m**, **Ctrl Shift O**, or `:outline`. The outline sits against the writing column’s left edge. It uses the margin first and keeps the editor centered when there’s room. You can also toggle it from the layout menu. **Space e** opens the separate file browser. The two views can stay open together, preserve editor focus and Vim mode, and remember their visibility across reloads.
 
-The outline follows the cursor and updates while you type in either editing mode. Click a heading to jump there or use **Alt ↑** and **Alt ↓** with the outline open. The chevrons fold and expand subsections. Headings inside code fences and quotes are excluded. On phones, selecting a heading closes the sidebar.
+The outline follows the cursor and updates while you type in either editing mode. Click a heading to jump there or use **Alt ↑** and **Alt ↓** with the outline open. The chevrons fold and expand subsections. Headings inside code fences and quotes are excluded. On phones the outline floats over the writing area and closes when you pick a heading.
 
 ![Fuzzy file picker with a preview of the matching note](docs/picker.png)
 
@@ -171,7 +174,7 @@ Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply
 | --- | --- |
 | Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. File imports and exports are in `src/fileActions.ts`. |
 | Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` lists shortcuts and palette actions. |
-| Navigation | `src/search.ts` ranks matches. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` share the sidebar. |
+| Navigation | `src/search.ts` ranks matches. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
 | Rendering | `src/render.ts` parses Markdown in a worker. `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Keep one parser for both views. |
 | Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map and persists transactions. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
 | Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep snapshots and trace records out of prompts. |

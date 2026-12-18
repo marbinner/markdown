@@ -49,6 +49,7 @@ const keywords: Record<string, string> = {
   rename: 'rename file move file',
   new: 'new file create note',
   account: 'login logout sign out git backup',
+  repo: 'github repo private repository open synced notes on github',
 }
 
 function searchActions(query: string): Row[] {

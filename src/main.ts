@@ -5,6 +5,7 @@ import './style.css'
 import { $, modal, dialog, notify, message, submit } from './ui'
 import { account, chooseRepository, versions } from './account'
 import { returned } from './auth'
+import { repositoryUrl } from './github'
 import { editor } from './editor'
 import { fileActions } from './fileActions'
 import { showStatus, backupDetails } from './status'
@@ -42,7 +43,10 @@ async function start() {
   let agent: ReturnType<typeof connectAgent> | undefined
   const sync = new Sync(store, { status, changed, message: notify })
   await sync.init()
-  const outline = documentOutline((line) => openNote(selected, line))
+  const outline = documentOutline(
+    (line) => openNote(selected, line),
+    () => command('outline'),
+  )
   const cm = editor($('#editor'), current(), {
     command,
     mode(mode) {
@@ -72,9 +76,16 @@ async function start() {
   view.dom.addEventListener(
     'keydown',
     (event) => {
+      if (event.key === 'Escape' && !event.isComposing && view.hasFocus) {
+        if (tree.overlaysEditor()) tree.show(false)
+        else if (outline.floats()) command('outline')
+        else return // Let Vim handle its own modes, prefixes and selections.
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       if (
-        !settings.sidebar ||
-        settings.sidebarView !== 'outline' ||
+        !settings.outline ||
         !event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
@@ -89,7 +100,7 @@ async function start() {
     },
     true,
   )
-  const layout = workspace(view)
+  const layout = workspace(view, outline)
   agent = connectAgent(view, {
     store,
     path: () => selected,
@@ -111,7 +122,6 @@ async function start() {
     () => selected,
     (path) => openNote(path),
     layout.focus,
-    outline,
   )
   function failSave(e: unknown) {
     notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
@@ -294,7 +304,7 @@ async function start() {
     appearance()
     cm.reconfigure()
     agent?.configure()
-    tree.restore()
+    tree.show(settings.sidebar, false)
     layout.update()
     render()
     layout.focus()
@@ -336,6 +346,12 @@ async function start() {
       case 'grepnotes':
       case 'commands':
         return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
+      case 'repo': {
+        const url = repositoryUrl(sync.repo)
+        if (!url) return account(sync, store)
+        window.open(url, '_blank', 'noopener,noreferrer')
+        return
+      }
       case 'trace':
         return agent?.trace()
       case 'instructions':
@@ -344,9 +360,7 @@ async function start() {
       case 'agent':
         return void agent?.open()
       case 'notes':
-        return tree.toggle('files')
-      case 'outline':
-        return tree.toggle('outline')
+        return tree.show()
       case 'rename':
         return rename()
       case 'remove':
@@ -432,6 +446,14 @@ async function start() {
     },
     true,
   )
+  // Let chat, pickers, menus and Vim handle Escape first. A control with
+  // no Escape behavior (or the page body) must never strand keyboard focus.
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+    if (dialog.open || $('#menu').matches(':popover-open') || view.hasFocus) return
+    event.preventDefault()
+    layout.focus()
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       void local.flush()
