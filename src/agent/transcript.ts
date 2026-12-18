@@ -1,0 +1,237 @@
+import type { Message } from '@earendil-works/pi-ai'
+import { icon } from '../ui'
+import { settings } from '../config'
+import { renderer } from '../render'
+import { traceChannel } from '../store'
+import { plain } from './context'
+import type { Entry } from './notebook'
+
+function element(tag: string, text = '', cls = '') {
+  const el = document.createElement(tag)
+  el.className = cls
+  el.textContent = text
+  return el
+}
+
+function detail(label: string, text: string) {
+  const el = document.createElement('details')
+  const summary = element('summary')
+  summary.append(icon('ChevronUp'), element('span', label))
+  el.append(summary)
+  const refresh = () => {
+    el.querySelector('pre')?.remove()
+    if (el.open) el.append(element('pre', text))
+  }
+  el.ontoggle = refresh
+  return Object.assign(el, {
+    result(value: string, failed: boolean) {
+      if (failed) {
+        summary.querySelector('span')!.textContent = 'Failed · ' + label
+        el.className = 'error'
+      }
+      text += '\n\n' + value
+      refresh()
+    },
+  })
+}
+
+export function promptText(m: Message) {
+  const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
+  return last?.type === 'text' ? last.text : plain(m)
+}
+
+type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' }>
+function inChat(entry: Entry): entry is ChatEntry {
+  return (
+    entry.kind === 'summary' ||
+    entry.kind === 'undo' ||
+    (entry.kind === 'message' && entry.message.role !== 'system')
+  )
+}
+
+export function createTranscript(root: HTMLElement, log: Entry[]) {
+  const get = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(id)!
+  const field = get<HTMLTextAreaElement>('textarea')
+  const list = get('#chat-history'),
+    transcript = get('#chat-log'),
+    stream = get('#chat-stream')
+  const queue = get('#chat-queue')
+  let shown = 80
+  let macros = settings.macros.join('\n')
+  let render = renderer(macros)
+  let saved: number | undefined
+  let beforeSearch: number | undefined
+  // An undefined position follows the latest reply. Otherwise keep the
+  // reader's place, even while the sidebar is detached from the document.
+  function position() {
+    if (!root.isConnected) return saved
+    const remaining = list.scrollHeight - list.clientHeight - list.scrollTop
+    return remaining < 24 ? undefined : list.scrollTop
+  }
+  function restore(top: number | undefined) {
+    if (root.isConnected) list.scrollTop = top ?? list.scrollHeight
+  }
+  function bottom() {
+    restore(undefined)
+  }
+  const calls = new Map<string, ReturnType<typeof detail>>()
+  const searchBox = get('#chat-search')
+  const search = get<HTMLInputElement>('#chat-search input')
+  function drawEntry(entry: ChatEntry) {
+    if (entry.kind === 'summary') return detail('Earlier context summarized', entry.text)
+    if (entry.kind === 'undo')
+      return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+    const m = entry.message
+    if (m.role === 'user') return element('div', promptText(m), 'chat-user')
+    if (m.role === 'toolResult') {
+      const call = calls.get(m.toolCallId)
+      if (call) {
+        call.result(plain(m), m.isError)
+        calls.delete(m.toolCallId)
+        return
+      }
+      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', plain(m))
+      if (m.isError) row.className = 'error'
+      return row
+    }
+    if (m.role !== 'assistant') return
+    const row = element('div', '', 'chat-reply')
+    const text = plain(m)
+    if (text) {
+      const article = document.createElement('article')
+      try {
+        article.innerHTML = render(text)
+          .map((block) => block.html)
+          .join('')
+      } catch {
+        article.textContent = text
+      }
+      row.append(article)
+    }
+    for (const block of m.content)
+      if (block.type === 'toolCall') {
+        const path = block.arguments.path
+        const call = detail(
+          block.name + (typeof path === 'string' ? '  ' + path : ''),
+          JSON.stringify(block.arguments, null, 2),
+        )
+        calls.set(block.id, call)
+        row.append(call)
+      }
+    if (m.errorMessage || m.stopReason === 'aborted')
+      row.append(element('div', m.stopReason === 'aborted' ? 'Stopped.' : m.errorMessage, 'error'))
+    else if (m.stopReason === 'length')
+      row.append(element('div', 'Response limit reached. Send a message to continue.', 'chat-event'))
+    return row
+  }
+  function append(entry: ChatEntry) {
+    const row = drawEntry(entry)
+    if (row) transcript.append(row)
+  }
+  function draw() {
+    calls.clear()
+    transcript.replaceChildren()
+    const query = search.value.trim().toLowerCase()
+    const visible = log.filter(inChat)
+    const entries = query
+      ? visible.filter((e) => {
+          if (e.kind === 'message') {
+            const m = e.message
+            const text =
+              m.role === 'assistant'
+                ? plain(m) + ' ' + JSON.stringify(m.content.filter((b) => b.type === 'toolCall'))
+                : m.role === 'user'
+                  ? promptText(m)
+                  : plain(m)
+            return text.toLowerCase().includes(query)
+          }
+          return (e.kind === 'summary' ? e.text : e.paths.join(' ')).toLowerCase().includes(query)
+        })
+      : visible
+    if (query && !entries.length) transcript.append(element('p', 'No matches.'))
+    if (entries.length > shown) {
+      const older = element('button', 'Load earlier messages')
+      older.onclick = () => {
+        const fromBottom = list.scrollHeight - list.scrollTop
+        shown += 80
+        draw()
+        list.scrollTop = list.scrollHeight - fromBottom
+      }
+      transcript.append(older)
+    }
+    for (const entry of entries.slice(-shown)) append(entry)
+  }
+  function toggleSearch(enabled: boolean) {
+    if (enabled && searchBox.hidden) beforeSearch = position()
+    searchBox.hidden = !enabled
+    if (enabled) {
+      search.focus()
+      search.select()
+    } else {
+      search.value = ''
+      draw()
+      restore(beforeSearch)
+      field.focus()
+    }
+  }
+  get('#chat-search button').onclick = () => toggleSearch(false)
+  search.oninput = () => {
+    draw()
+    bottom()
+  }
+  function recorded(entry: Entry) {
+    traceChannel?.postMessage('append')
+    log.push(entry)
+    if (!inChat(entry)) return
+    const top = position()
+    if (entry.kind === 'message' && entry.message.role === 'assistant') stream.textContent = ''
+    if (search.value) draw()
+    else append(entry)
+    restore(top)
+  }
+  function showQueue(pending: Message[]) {
+    queue.textContent = pending.map((m) => 'Queued · ' + promptText(m)).join('\n')
+  }
+  function update(message: Message | undefined, pending: Message[] = []) {
+    const top = position()
+    stream.textContent = message ? plain(message) : ''
+    showQueue(pending)
+    restore(top)
+  }
+  function configure() {
+    const next = settings.macros.join('\n')
+    if (next === macros) return
+    const top = position()
+    macros = next
+    render = renderer(macros)
+    draw()
+    restore(top)
+  }
+  draw()
+  return {
+    recorded,
+    update,
+    bottom,
+    configure,
+    toggleSearch,
+    searchBox,
+    queue(pending: Message[]) {
+      showQueue(pending)
+      bottom()
+    },
+    clear() {
+      traceChannel?.postMessage('clear')
+      log.length = 0
+      shown = 80
+      draw()
+    },
+    close() {
+      if (!searchBox.hidden) toggleSearch(false)
+      saved = position()
+    },
+    open() {
+      configure()
+      restore(saved)
+    },
+  }
+}

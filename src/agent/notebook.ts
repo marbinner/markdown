@@ -1,4 +1,5 @@
-import type { Message } from '@earendil-works/pi-ai'
+import type { RequestEntry } from './requests'
+import type { Message, Usage } from '@earendil-works/pi-ai'
 import type { Note } from '../notebook'
 
 export type Change = {
@@ -9,8 +10,14 @@ export type Change = {
   after: string
 }
 export type Undo = { kind: 'undo'; run: string; paths: string[] }
-export type Summary = { kind: 'summary'; count: number; text: string }
-export type Entry = { kind: 'message'; message: Message } | Change | Undo | Summary
+export type Summary = { kind: 'summary'; count: number; text: string; usage?: Usage; thinking?: string }
+export type Entry =
+  | { kind: 'message'; message: Message }
+  | Change
+  | Undo
+  | Summary
+  | RequestEntry
+  | { kind: 'failedSummary'; usage: Usage }
 
 export interface Notebook {
   notes: Map<string, Note>

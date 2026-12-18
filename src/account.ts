@@ -1,7 +1,7 @@
 import { configured, login } from './auth'
 import { repositories, type Access } from './github'
 import type { Sync } from './sync'
-import { traceChannel, type Store } from './store'
+import type { Store } from './store'
 import { $, modal, body, dialog, submit, message, notify } from './ui'
 
 export function account(sync: Sync, store: Store) {
@@ -86,16 +86,16 @@ export function account(sync: Sync, store: Store) {
       $('#clear').onclick = async () => {
         if (store.agentBusy)
           return modal('Agent is running', '<p>Stop the agent before clearing this device.</p>')
-        if (sync.busy || sync.dirty) return
+        if (sync.busy || sync.dirty || store.clearing) return
+        const api = sync.api
         sync.api = undefined
-        const tx = store.db.transaction(['notes', 'meta', 'chat'], 'readwrite')
-        void tx.objectStore('notes').clear()
-        void tx.objectStore('meta').clear()
-        void tx.objectStore('chat').clear()
-        await tx.done
-        traceChannel?.postMessage('clear')
-        localStorage.removeItem('lastNote')
-        location.reload()
+        try {
+          await store.clear()
+          location.reload()
+        } catch (error) {
+          sync.api = api
+          notify('Could not clear this device. ' + message(error))
+        }
       }
     }
 }

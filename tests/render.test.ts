@@ -40,3 +40,32 @@ test('live blocks cover complete source ranges and skip generated footnotes', ()
     ],
   )
 })
+
+test('outline follows real Markdown headings and keeps source lines', () => {
+  const blocks = render(
+    [
+      '# Hello **world**',
+      '## [Read me](notes.md) and `code`',
+      '',
+      '~~~md',
+      '# Fenced',
+      '~~~',
+      '',
+      '> # Quoted',
+      '',
+      'A section',
+      '----------',
+      '',
+      '#### Later ###',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    blocks.flatMap((b) => b.heading ?? []),
+    [
+      { title: 'Hello world', level: 1, line: 1 },
+      { title: 'Read me and code', level: 2, line: 2 },
+      { title: 'A section', level: 2, line: 10 },
+      { title: 'Later', level: 4, line: 13 },
+    ],
+  )
+})

@@ -109,7 +109,7 @@ export function notebookTools(book: Notebook, run: string) {
     }
     await book.commit(entry, { cursor: 0, ...current, path, text: after, dirty: true, example: false })
     versions.set(path, after)
-    read.add(path)
+    if (whole) read.add(path)
     return 'Saved ' + path + ' (' + after.length + ' characters).'
   }
   const edit = obj({ oldText: str({ minLength: 1 }), newText: str() })

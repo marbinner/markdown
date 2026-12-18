@@ -1,5 +1,7 @@
 import { $, icon } from './ui'
 import { saveSettings, settings } from './config'
+import type { documentOutline } from './outline'
+import type { Settings } from './settings'
 import type { Note } from './notebook'
 
 export function files(
@@ -7,11 +9,12 @@ export function files(
   current: () => string,
   select: (path: string) => void,
   focusEditor: () => void,
+  outline: ReturnType<typeof documentOutline>,
 ) {
   const sidebar = $('aside'),
     root = $('#files')
   function draw() {
-    if (sidebar.hidden) return
+    if (sidebar.hidden || root.hidden) return
     root.replaceChildren()
     const folders = new Map<string, HTMLElement>()
     const notes = list().sort((a, b) => a.path.localeCompare(b.path))
@@ -47,12 +50,25 @@ export function files(
     }
     if (!notes.length) root.textContent = 'No notes'
   }
-  function show(on = !!sidebar.hidden, focus = true) {
-    if (settings.sidebar !== on) saveSettings({ sidebar: on })
-    sidebar.hidden = !on
-    $('#sidebar').setAttribute('aria-expanded', String(on))
-    if (on) draw()
+  type View = Settings['sidebarView']
+  function show(view: View | false, focus = true) {
+    if (settings.sidebar !== !!view || (view && settings.sidebarView !== view))
+      saveSettings({ sidebar: !!view, sidebarView: view || settings.sidebarView })
+    sidebar.hidden = !view
+    root.hidden = view !== 'files'
+    $('#new').hidden = $('#import').hidden = root.hidden
+    $('#notes-view').setAttribute('aria-pressed', String(view === 'files'))
+    $('#outline-view').setAttribute('aria-pressed', String(view === 'outline'))
+    $('#sidebar').setAttribute('aria-expanded', String(view === 'files'))
+    outline.show(view === 'outline')
+    if (view === 'files') draw()
     if (focus) focusEditor()
+  }
+  function toggle(view: View) {
+    show(settings.sidebar && settings.sidebarView === view ? false : view)
+  }
+  function restore() {
+    show(settings.sidebar && settings.sidebarView, false)
   }
   sidebar.onkeydown = (e) => {
     if (e.key === 'Escape') {
@@ -61,9 +77,11 @@ export function files(
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const buttons = [...root.querySelectorAll<HTMLElement>('button, summary')].filter(
-        (el) => el.getClientRects().length,
-      )
+      const buttons = [
+        ...sidebar.querySelectorAll<HTMLElement>(
+          '#files button, #files summary, #outline .section-link',
+        ),
+      ].filter((el) => el.getClientRects().length)
       const at = buttons.indexOf(document.activeElement as HTMLElement)
       const next = at + (e.key === 'ArrowDown' ? 1 : -1)
       buttons[next]?.focus()
@@ -71,8 +89,11 @@ export function files(
   }
   // Keep the selection and Vim mode intact through pointer toggles too.
   for (const button of [$('#sidebar'), $('#close')]) button.onmousedown = (e) => e.preventDefault()
-  $('#sidebar').onclick = () => show()
+  $('#sidebar').onclick = () => toggle('files')
+  $('#notes-view').onclick = () => show('files')
+  $('#outline-view').onclick = () => show('outline')
   $('#close').onclick = () => show(false)
-  show(settings.sidebar, false)
-  return { draw, show }
+  restore()
+  const overlaysEditor = () => !sidebar.hidden && getComputedStyle(sidebar).position === 'absolute'
+  return { draw, show, toggle, restore, overlaysEditor }
 }

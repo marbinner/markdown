@@ -133,6 +133,7 @@ export function openRouterKey(env: string) {
       .match(/^(?:export\s+)?OPENROUTER_API_KEY\s*=\s*(["']?)(sk-or-[\w.-]+)\1\s*(?:#.*)?$/)
     if (match) return match[2]
   }
+  return undefined
 }
 
 export class GitHub {

@@ -150,3 +150,46 @@ test('old picker shortcuts merge into a single binding and line number preferenc
   assert.equal(parseSettings('{"lineNumbers":false,"relativeNumbers":true}', false).lineNumbers, 'off')
   assert.deepEqual(parseSettings(JSON.stringify(custom), false), custom)
 })
+
+test('Space s opens the picker after upgrading, without stealing custom bindings', () => {
+  const parse = (keys: object) => parseSettings(JSON.stringify({ keys }), false).keys
+  assert.deepEqual(parse({ open: 'o', sync: 's' }), defaults(false).keys)
+  assert.equal(parse({ sync: 'z' }).sync, 'z')
+  assert.equal(parse({ open: 's' }).find, '')
+  assert.equal(parse({ notes: 'sn' }).find, '')
+  assert.equal(parse({ find: '', sync: 's' }).sync, 's')
+  assert.throws(() => parse({ find: 's', sync: 's' }))
+})
+
+test('file matches include the best line and the precise positions in its snippet', () => {
+  const notes = [
+    { path: 'Plan.md', text: 'Quantum field\n\n' + 'a'.repeat(99) + ' QNTM FLD' },
+    { path: 'Diary.md', text: 'First\r\n😺 Quantum field\nQuantum fields are interesting' },
+    { path: 'Qntm fld.md', text: 'qntm fld' },
+    { path: 'Noise.md', text: 'q' + 'X'.repeat(200) + 'ntm fld' },
+  ].map((n) => ({ ...n, cursor: 0 }))
+  const hits = findFiles(notes, '  qNtm fld  ')
+  assert.deepEqual(
+    hits.map((h) => [h.path, h.line, h.column]),
+    [
+      ['Qntm fld.md', undefined, undefined],
+      ['Plan.md', 3, 100],
+      ['Diary.md', 2, 3],
+    ],
+  )
+  for (const hit of hits.slice(1)) {
+    assert.equal(
+      hit.positions
+        .map((i) => hit.label[i])
+        .join('')
+        .toLowerCase(),
+      'qntm fld',
+    )
+    assert.equal(hit.offset! + hit.positions[0], hit.column)
+  }
+  assert.equal(findFiles(notes, 'qntm fld', false).length, 1)
+  assert.deepEqual(
+    findFiles(notes, '').map((h) => h.path),
+    notes.map((n) => n.path),
+  )
+})

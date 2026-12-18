@@ -481,3 +481,90 @@ test('file sidebar toggles preserve insert mode, cursor and editor focus', async
     await expect(page.locator('#mode')).toHaveText('NORMAL')
   }
 })
+
+test('Space s finds a passage by fuzzy text, highlights it and opens at the match', async ({ page }) => {
+  await importNote(page, 'Title\n\n' + 'a'.repeat(75) + ' Quantum field theory')
+  await leader(page, 'b')
+  await leader(page, 's')
+  const box = page.getByRole('combobox')
+  await expect(box).toBeFocused()
+  await box.fill('qntm fld')
+  const selected = page.getByRole('option', { selected: true })
+  await expect(selected).toContainText('Live.md · 3')
+  for (const row of [selected, page.locator('#excerpt .match')]) {
+    expect((await row.locator('mark').allTextContents()).join('')).toBe('Qntm fld')
+  }
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Live.md')
+  await expect(page.locator('#position')).toHaveText('Ln 3, Col 77')
+  await page.keyboard.press('Control+p')
+  await box.fill('Space s')
+  await expect(selected).toContainText('Find or create a note')
+})
+
+test('Visual selection stays distinct from the active line in both themes and in chat', async ({
+  page,
+}) => {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await page.keyboard.type('wve')
+    const selection = page.locator('#editor .cm-selectionBackground').first()
+    await expect(selection).toBeVisible()
+    const color = await selection.evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(color).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(page.locator('#editor .cm-activeLine')).toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    )
+    await page.keyboard.type(' a')
+    await expect(page.locator('#chat')).toBeVisible()
+    await expect(selection).toHaveCSS('background-color', color)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(selection).toHaveCount(0)
+    await expect(page.locator('#editor .cm-activeLine')).not.toHaveCSS('background-color', color)
+    await page.keyboard.type('0')
+  }
+})
+
+test('outline nests real headings, follows edits, folds, navigates and survives reload', async ({
+  page,
+}) => {
+  await importNote(page, '# Paper\n\n## Theory\n\n### Proof\n\nBody\n\n## Results\n\n~~~\n# Ignore\n~~~')
+  const nav = page.getByRole('navigation', { name: 'Document outline' })
+  const headings = nav.locator('.section-link')
+  await leader(page, 'm')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(headings).toHaveText(['Paper', 'Theory', 'Proof', 'Results'])
+  await expect(nav.locator('ol ol ol .section-link')).toHaveText(['Proof'])
+  await nav.getByRole('button', { name: 'Proof', exact: true }).click()
+  await expect(page.locator('#position')).toHaveText('Ln 5, Col 1')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('A sketch')
+  await expect(nav.locator('[aria-current]')).toHaveText('Proof sketch')
+  await page.keyboard.press('Control+Shift+o')
+  await expect(nav).toBeHidden()
+  await expect(page.locator('#mode')).toHaveText('INSERT')
+  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(nav.locator('[aria-current]')).toHaveText('Results')
+  await page.keyboard.press('Alt+ArrowUp')
+  await expect(nav.locator('[aria-current]')).toHaveText('Proof sketch')
+  await nav.getByRole('button', { name: 'Collapse Theory' }).click()
+  await expect(headings.nth(2)).toBeHidden()
+  await expect(nav.locator('[aria-current]')).toHaveText('Theory')
+  await nav.getByRole('button', { name: 'Expand Theory' }).click()
+  await expect(nav.locator('[aria-current]')).toHaveText('Proof sketch')
+  await page.reload()
+  await expect(nav.locator('[aria-current]')).toHaveText('Proof sketch')
+  await leader(page, 'e')
+  await expect(nav).toBeHidden()
+  await expect(page.locator('#files')).toBeVisible()
+  await page.getByRole('button', { name: 'Outline', exact: true }).click()
+  await expect(nav).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 710 })
+  await headings.first().click()
+  await expect(nav).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+})

@@ -19,7 +19,12 @@
       <main>
         <aside hidden>
           <div class="bar">
-            <b>Notes</b>
+            <div class="group sidebar-views">
+              <button id="notes-view" aria-controls="files" title="Files · Ctrl B">Notes</button>
+              <button id="outline-view" aria-controls="outline" title="Document outline · Ctrl Shift O">
+                Outline
+              </button>
+            </div>
             <div class="group">
               <button id="new" title="New note" aria-label="New note" data-icon="FilePlus2"></button>
               <button
@@ -32,6 +37,7 @@
             </div>
           </div>
           <div id="files"></div>
+          <nav id="outline" aria-label="Document outline" hidden></nav>
         </aside>
         <section id="source" aria-label="Markdown editor">
           <div id="editor"></div>

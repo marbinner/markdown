@@ -1,0 +1,135 @@
+#editor {
+  flex: 1;
+  min-height: 0;
+  width: min(100%, var(--measure));
+  font: 400 var(--size, 15px)/1.78 var(--mono);
+  color: var(--text);
+}
+#editor .cm-editor {
+  height: 100%;
+}
+#editor .cm-scroller {
+  font: inherit;
+  letter-spacing: -0.19px;
+}
+#editor .cm-focused {
+  outline: 0;
+}
+#editor .cm-content {
+  padding-top: var(--writing-top);
+  padding-bottom: 15vh;
+}
+#editor .cm-line {
+  padding: 0 18px;
+}
+#editor .live-block {
+  --prose: calc(var(--size, 15px) * 1.2);
+  margin: 0;
+  padding: 0 18px;
+  max-width: none;
+  cursor: text;
+  white-space: normal;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  display: flow-root;
+  min-height: 1.5em;
+}
+.live-block > :first-child,
+.live-block > p:first-child > img:only-child {
+  margin-top: 0;
+}
+.live-block > :last-child,
+.live-block > p:last-child > img:only-child {
+  margin-bottom: 0;
+}
+.live-block > hr {
+  margin-block: 0;
+  position: relative;
+  top: 0.75em;
+}
+.live-block a {
+  text-decoration: underline;
+}
+.live-block .katex-display {
+  margin-block: 0;
+}
+#editor .live-block :is(.katex, .katex *) {
+  user-select: none;
+}
+#editor .cm-gutters {
+  background: var(--editor);
+  border-right: 1px solid var(--faint);
+  color: var(--weak);
+  user-select: none;
+}
+#editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 50px;
+  padding: 0 12px 0 8px;
+  font-size: 0.82em;
+  line-height: calc(var(--size, 15px) * 1.78);
+}
+#editor .cm-activeLine,
+#editor .cm-activeLineGutter {
+  background: var(--active);
+}
+#editor .cm-activeLineGutter {
+  color: var(--accent);
+  font-weight: 650;
+}
+#editor .cm-fat-cursor {
+  background: var(--accent) !important;
+  color: var(--bg) !important;
+  opacity: 0.88;
+}
+#editor .cm-editor:not(.cm-focused) .cm-fat-cursor {
+  outline: 1px solid var(--accent);
+  background: transparent !important;
+  color: transparent !important;
+}
+#editor .cm-vim-panel {
+  font: 14px/2 var(--mono);
+  background: var(--bg);
+  color: var(--heading);
+}
+#editor .cm-vim-panel input {
+  color: inherit;
+  flex: 1;
+  min-width: 0;
+}
+#editor .cm-panels {
+  border-color: var(--border);
+}
+/* CodeMirror draws selections underneath the content. An opaque active
+   line would cover the selected text on the line containing the cursor. */
+#editor .cm-editor:has(.cm-selectionBackground) .cm-activeLine {
+  background: transparent;
+}
+#editor .cm-selectionBackground {
+  background: var(--selection) !important;
+}
+#editor .math {
+  color: var(--math);
+}
+#editor .math-delimiter {
+  color: var(--math);
+  font-weight: 640;
+}
+#editor .cm-cursor {
+  border-color: var(--accent);
+}
+#editor .cm-placeholder {
+  color: var(--weak);
+}
+#editor .cm-tooltip {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--border);
+}
+#editor .cm-searchMatch {
+  background: #e9bd6555;
+}
+#editor .cm-scroller,
+#files {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}

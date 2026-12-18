@@ -1,0 +1,203 @@
+dialog:has(#picker) {
+  width: min(680px, 94vw);
+  padding: 0;
+  overflow: hidden;
+}
+dialog:has(#excerpt) {
+  width: min(970px, 94vw);
+}
+dialog:has(#picker) .dialog-head {
+  padding: 14px 18px 0 22px;
+  margin-bottom: 0;
+}
+dialog:has(#picker) h2 {
+  font-size: 13px;
+  color: var(--accent);
+  letter-spacing: 0;
+}
+.query,
+.hints,
+#results [role='option'],
+.config-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.query {
+  margin: 0 20px;
+  color: var(--muted);
+}
+.query svg,
+#results svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+dialog #picker .query input {
+  min-width: 0;
+  flex: 1;
+  font: 16px/1.5 var(--mono);
+  color: var(--heading);
+  border: none;
+  background: none;
+  padding: 10px 0 14px;
+  outline: none;
+}
+#count,
+#results small,
+.hints,
+kbd,
+#excerpt {
+  color: var(--muted);
+  font: 12px/1.5 var(--mono);
+}
+.matches {
+  display: flex;
+  border-block: 1px solid var(--border);
+  height: min(48dvh, 400px);
+}
+#results {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+#results p {
+  padding: 16px;
+}
+#results [role='option'] {
+  padding: 9px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+#results .reference-key:first-child,
+#results :not(.reference-key) + .reference-key {
+  border-top: 1px solid var(--border);
+}
+#results [role='option']:hover {
+  background: var(--soft);
+}
+#results [role='option'][aria-selected='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+#results [role='option'] div {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#results small {
+  display: block;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#results svg {
+  color: var(--muted);
+}
+#picker mark {
+  background: transparent;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+kbd {
+  font-size: 11px;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  padding: 1px 5px;
+  background: var(--bg);
+  border-radius: 4px;
+}
+#excerpt {
+  background: var(--editor);
+  border-left: 1px solid var(--border);
+  width: 48%;
+  display: flex;
+  flex-direction: column;
+}
+#excerpt b {
+  padding: 14px 18px;
+  color: var(--heading);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#excerpt pre {
+  flex: 1;
+  margin: 0;
+  padding: 6px 14px;
+  position: relative;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.75 var(--mono);
+  color: var(--text);
+}
+#excerpt pre div {
+  padding-left: 40px;
+  position: relative;
+  min-height: 1.75em;
+}
+#excerpt pre span {
+  position: absolute;
+  left: 0;
+  text-align: right;
+  width: 32px;
+  color: var(--weak);
+}
+#excerpt .match {
+  background: var(--active);
+}
+.hints {
+  padding: 12px 20px;
+  gap: 20px;
+  font-size: 11px;
+}
+.hints span:last-child {
+  margin-left: auto;
+}
+dialog:has(#config-form) {
+  width: min(810px, 94vw);
+}
+.config-area {
+  display: grid;
+  grid-template-columns: 1fr 245px;
+  gap: 20px;
+}
+#config-form textarea {
+  height: min(60dvh, 560px);
+  resize: none;
+  padding: 14px;
+  tab-size: 2;
+}
+.reference {
+  max-height: min(60dvh, 560px);
+  overflow: auto;
+}
+.reference p {
+  margin-block: 4px 14px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.reference strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.reference code {
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+.config-actions {
+  gap: 3px;
+  font-size: 13px;
+}
+.config-actions .accent {
+  margin-left: auto;
+}

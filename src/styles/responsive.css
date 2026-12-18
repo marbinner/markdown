@@ -1,0 +1,132 @@
+@media (max-width: 1100px) {
+  aside {
+    position: absolute;
+    inset: 0 auto 0 0;
+    box-shadow: var(--shadow);
+    width: min(300px, 85vw);
+  }
+  #editor .cm-lineNumbers .cm-gutterElement {
+    min-width: 39px;
+    padding-inline: 5px 9px;
+  }
+  #editor .live-block,
+  #editor .cm-line {
+    padding-inline: 12px;
+  }
+}
+@media (min-width: 881px) and (max-width: 1100px) {
+  aside:has(#outline:not([hidden])) {
+    position: static;
+    width: 205px;
+    box-shadow: none;
+  }
+}
+@media (max-width: 880px) {
+  #words {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  #position,
+  #status span,
+  footer .divider,
+  #excerpt {
+    display: none;
+  }
+  .bar {
+    height: 42px;
+  }
+  #source {
+    --writing-top: 20px;
+  }
+  footer {
+    padding-inline: 6px;
+    min-height: 42px;
+  }
+  footer .group {
+    gap: 0;
+  }
+  footer button {
+    height: 36px;
+    padding: 0 6px;
+  }
+  #mode {
+    font-size: 10px;
+    margin-right: 3px;
+    padding-inline: 5px;
+  }
+  #file {
+    gap: 2px;
+    padding-inline: 3px;
+  }
+  #results [role='option'] {
+    gap: 5px;
+    padding: 10px 6px;
+  }
+  #results [role='option'] div {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #results kbd:not(:last-child) {
+    font-size: 10px;
+  }
+  .hints {
+    font-size: 10px;
+    gap: 10px;
+    padding: 10px;
+  }
+  .config-area {
+    display: block;
+  }
+  .reference {
+    display: none;
+  }
+  .config-actions {
+    flex-wrap: wrap;
+  }
+  .config-actions button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  dialog:has(#config-form) {
+    padding: 14px;
+  }
+}
+@media (max-width: 480px) {
+  #finder,
+  #file svg {
+    display: none;
+  }
+  #results kbd:nth-child(n + 4) {
+    display: none;
+  }
+  #file {
+    font-size: 11px;
+  }
+  footer button {
+    padding-inline: 5px;
+  }
+}
+@media print {
+  :root {
+    color-scheme: light;
+    --bg: white;
+    --text: #263037;
+    --heading: #152329;
+    --accent: #137263;
+    --soft: #f5f7f7;
+    --tint: #eef8f5;
+    --border: #dee4e5;
+  }
+  #app,
+  #menu,
+  dialog,
+  #toast {
+    display: none !important;
+  }
+}
+@media screen {
+  body > article {
+    display: none;
+  }
+}

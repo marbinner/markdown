@@ -1,7 +1,7 @@
 import { renew } from './auth'
 import { GitHub, SignInRequired, type Session } from './github'
 import { binding, restore, seal, type Binding } from './session'
-import { pending, reconcile, uploadOne, type Note } from './notebook'
+import { reconcile, uploadOne, type Note } from './notebook'
 import type { Store } from './store'
 
 type Hooks = {
@@ -58,7 +58,8 @@ export class Sync {
     return !this.bound || (this.bound.id === id && this.bound.repo.toLowerCase() === repo.toLowerCase())
   }
   get dirty() {
-    return pending(this.store.notes).length > 0
+    for (const note of this.store.notes.values()) if (note.dirty) return true
+    return false
   }
   edit() {
     this.firstEdit ||= Date.now()

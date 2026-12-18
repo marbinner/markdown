@@ -1,9 +1,11 @@
 // Only editor preferences belong here. This file can be shared independently of a notebook.
 export const bindings = {
   open: 'o',
+  find: 's',
   agent: 'a',
   grepnotes: 'fg',
   notes: 'e',
+  outline: 'm',
   new: 'n',
   rename: 'r',
   remove: 'd',
@@ -24,12 +26,12 @@ export const bindings = {
   theme: 't',
   export: 'x',
   account: 'g',
-  sync: 's',
+  sync: '',
 }
 
-export type Command = keyof typeof bindings
+export type Command = Exclude<keyof typeof bindings, 'find'>
 export type Settings = {
-  agent: { model: string }
+  agent: { model: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
   vim: boolean
   wrap: boolean
@@ -39,6 +41,7 @@ export type Settings = {
   alignment: 'left' | 'center' | 'right'
   layout: 'live' | 'editor'
   sidebar: boolean
+  sidebarView: 'files' | 'outline'
   macros: string[]
   keys: typeof bindings
 }
@@ -49,7 +52,7 @@ export const fontRange = [11, 28] as const
 
 export function defaults(touch: boolean): Settings {
   return {
-    agent: { model: 'deepseek/deepseek-v4.1-flash-1214' },
+    agent: { model: 'deepseek/deepseek-v4.1-flash-1214', instructions: '' },
     theme: 'system',
     vim: !touch,
     wrap: true,
@@ -58,6 +61,7 @@ export function defaults(touch: boolean): Settings {
     alignment: 'center',
     layout: 'live',
     sidebar: false,
+    sidebarView: 'files',
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
   }
@@ -68,6 +72,11 @@ function checkFields(obj: unknown, template: object, field: string) {
     throw new Error(field + ' must be a JSON object.')
   for (const key of Object.keys(obj))
     if (!Object.hasOwn(template, key)) throw new Error('Unknown ' + field + ' field “' + key + '”.')
+}
+
+export function checkInstructions(value: unknown) {
+  if (typeof value !== 'string') throw new Error('agent.instructions must be text.')
+  if (/sk-or-[\w-]{10,}/i.test(value)) throw new Error('Keep API keys out of agent instructions.')
 }
 
 export function parseSettings(text: string, touch: boolean): Settings {
@@ -91,6 +100,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
     if (keys.findnote && keys.findnote !== 'ff' && (!keys.open || keys.open === 'o'))
       keys.open = keys.findnote
     if (keys.shortcuts && (!keys.commands || keys.commands === 'a')) keys.commands = keys.shortcuts
+    // Space s used to sync. Keep custom sync keys and migrate the old default.
+    if (!Object.hasOwn(keys, 'find') && keys.sync === 's') keys.sync = ''
     delete keys.findnote
     delete keys.shortcuts
   }
@@ -103,6 +114,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
     ['theme', ['system', 'light', 'dark']],
     ['alignment', ['left', 'center', 'right']],
     ['layout', ['live', 'editor']],
+    ['sidebarView', ['files', 'outline']],
     ['lineNumbers', ['absolute', 'relative', 'off']],
   ] as const) {
     if (!options.some((v) => v === config[key]))
@@ -124,6 +136,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
   )
     throw new Error('Use one equation per macro, e.g. "\\\\R = \\\\mathbb{R}".')
   checkFields(config.agent, base.agent, 'agent')
+  config.agent = { ...base.agent, ...config.agent }
+  checkInstructions(config.agent.instructions)
   if (
     typeof config.agent.model !== 'string' ||
     !/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(config.agent.model)
@@ -135,6 +149,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
   // A newly introduced default must not invalidate an existing custom mapping.
   for (const name of [
     'open',
+    'find',
+    'outline',
     'agent',
     'commands',
     'live',

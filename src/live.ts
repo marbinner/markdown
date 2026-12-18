@@ -41,10 +41,10 @@ class RenderedBlock extends WidgetType {
   ) {
     super()
   }
-  get estimatedHeight() {
+  override get estimatedHeight() {
     return 2 * settings.fontSize
   }
-  eq(other: RenderedBlock) {
+  override eq(other: RenderedBlock) {
     return this.length === other.length && this.html === other.html
   }
   toDOM(view: EditorView) {

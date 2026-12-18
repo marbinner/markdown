@@ -2,7 +2,11 @@ import { liveBlocks, rendered } from './live'
 import type { Block } from './render'
 import { EditorView } from '@codemirror/view'
 
-export function preview(view: EditorView, error: (msg: string) => void) {
+export function preview(
+  view: EditorView,
+  error: (msg: string) => void,
+  outline: (blocks: Block[]) => void,
+) {
   const worker = new Worker(new URL('./render.worker.ts', import.meta.url), { type: 'module' })
   let serial = 0,
     busy = false,
@@ -33,6 +37,7 @@ export function preview(view: EditorView, error: (msg: string) => void) {
   function fail(message: string) {
     busy = false
     view.dispatch({ effects: rendered.of([]) })
+    outline([])
     error(message)
     waiting.splice(0).forEach((w) => w.fail(new Error(message)))
   }
@@ -49,6 +54,7 @@ export function preview(view: EditorView, error: (msg: string) => void) {
     }
     const next: Block[] = data.blocks
     last = next
+    outline(next)
     // The first inline render changes the height of the whole document.
     // Reapply the restored cursor once, without moving the view as edits arrive.
     const { enabled, all } = view.state.field(liveBlocks)
@@ -68,7 +74,9 @@ export function preview(view: EditorView, error: (msg: string) => void) {
     return last?.map((block) => block.html).join('')
   }
   async function html() {
+    const requested = serial
     await ready()
+    if (requested !== serial) throw new Error('Note changed during rendering. Try exporting again.')
     const result = markup()
     if (result === undefined) throw new Error('Could not render this note. Try exporting Markdown.')
     return result

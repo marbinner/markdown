@@ -3,8 +3,10 @@ import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import katex from 'katex'
 
+export type Heading = { level: number; title: string; line: number }
+
 // Zero-based, half-open source lines. Generated footnotes have no editable range.
-export type Block = { line: number; endLine?: number; html: string }
+export type Block = { line: number; endLine?: number; html: string; heading?: Heading }
 export function parseMacros(input: string) {
   const entries = input
     .split('\n')
@@ -74,7 +76,23 @@ export function renderer(input: string) {
       const range = tokens[start].map
       const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
       const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
-      blocks.push({ line, endLine: range?.[1], html })
+      const block: Block = { line, endLine: range?.[1], html }
+      // Reuse the Markdown parser so fenced code, quotes and formulas
+      // cannot produce phantom sections. Strip inline formatting for labels.
+      if (tokens[start].type === 'heading_open') {
+        const title = tokens[start + 1].children
+          ?.map((child) =>
+            child.type === 'softbreak' || child.type === 'hardbreak' ? ' ' : child.content,
+          )
+          .join('')
+          .trim()
+        block.heading = {
+          level: Number(tokens[start].tag[1]),
+          line: line + 1,
+          title: title || 'Untitled heading',
+        }
+      }
+      blocks.push(block)
       start = i + 1
     }
     return blocks

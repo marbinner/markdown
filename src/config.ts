@@ -38,9 +38,9 @@ export function editConfig(apply: (config: Settings) => void) {
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
           <strong>Agent</strong>
-          <p><code>agent.model</code> OpenRouter model ID with tool support. Use /key in chat to manage access.</p>
+          <p><code>agent.model</code> OpenRouter model ID with tool support. Edit <code>agent.instructions</code> with /instructions in chat. Use /key for access.</p>
           <strong>Vim keys</strong>
-          <p>Each shortcut starts with Space in normal mode. Use an empty string to disable one.</p>
+          <p>Each shortcut starts with Space in normal mode. Both <code>find</code> and <code>open</code> open the file picker. An empty string disables a shortcut.</p>
           <p>Saved only in this browser. No notes or credentials are included.</p>
         </div>
       </div>

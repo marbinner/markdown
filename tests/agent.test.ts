@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
+import { usageStats, usageLabel } from '../src/agent/usage.ts'
+import { requestHistory } from '../src/agent/requests.ts'
 import { notebookTools, replaceExact } from '../src/agent/tools.ts'
 import { undoRun, type Entry } from '../src/agent/notebook.ts'
 import { compactionCut, history, plain, user } from '../src/agent/context.ts'
@@ -78,6 +80,8 @@ test('edits match once, apply together and cannot overwrite a concurrent change'
 test('undo keeps sync metadata, reverses creations and refuses to overwrite later edits', async () => {
   const { notes, log, call } = fixture()
   await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'First one' }] })
+  await assert.rejects(call('write', { path: 'A.md', content: 'Oops' }), /Read the complete/)
+  await call('read', { path: 'A.md' })
   await call('write', { path: 'A.md', content: 'First two' })
   await call('write', { path: 'New.md', content: 'new' })
   notes.get('A.md')!.base = 'new-base'
@@ -141,4 +145,67 @@ test('only explicit OpenRouter keys in .env are used, without shell expansion', 
   ]) {
     assert.equal(openRouterKey(text), undefined)
   }
+})
+
+test('agent preferences migrate old models and reject credentials', () => {
+  const parsed = parseSettings('{"agent":{"model":"demo/model"}}', false)
+  assert.equal(parsed.agent.instructions, '')
+  assert.equal(parsed.agent.model, 'demo/model')
+  for (const instructions of [null, {}, 'sk-or-v1-secretsharedbyaccident'])
+    assert.throws(() => parseSettings(JSON.stringify({ agent: { instructions } }), false))
+})
+
+test('reported zero is distinct from missing costs, and cached and reasoning tokens count once', () => {
+  const summary = {
+    kind: 'summary' as const,
+    count: 1,
+    text: 'Summary',
+    usage: {
+      input: 3,
+      cacheRead: 6,
+      cacheWrite: 1,
+      output: 4,
+      reasoning: 2,
+      totalTokens: 14,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, totalFromProvider: true },
+    },
+  }
+  assert.equal(usageLabel(usageStats([summary])), '14 tokens · $0.00')
+  const estimate = {
+    ...summary,
+    usage: { ...summary.usage, cost: { ...summary.usage.cost, total: 0.5, totalFromProvider: false } },
+  }
+  assert.equal(usageLabel(usageStats([estimate])), '14 tokens · —')
+  const stats = usageStats([summary, estimate, { kind: 'summary', count: 2, text: 'Older summary' }])
+  assert.equal(stats.input, 20)
+  assert.equal(stats.output, 8)
+  assert.equal(stats.reasoning, 4)
+  assert.equal(stats.priced, 1)
+  assert.equal(usageLabel(stats), '≥28 tokens · $0.00+')
+})
+
+test('request history shares repeated context, redacts the key and stays out of model history', () => {
+  const requests = requestHistory()
+  const key = 'sk-or-secret'
+  const payload = {
+    model: 'test',
+    messages: [
+      { role: 'system', content: 'Instructions' },
+      { role: 'user', content: key },
+    ],
+  }
+  const first = requests.capture(payload, 'chat', key)
+  assert.doesNotMatch(JSON.stringify(first), /sk-or-secret/)
+  requests.append(first)
+  payload.messages.push({ role: 'assistant', content: 'hello' })
+  const second = requests.capture(payload, 'chat', key)
+  assert.equal(second.messages.length, 1)
+  assert.equal(second.options, undefined)
+  const replay = requestHistory()
+  replay.append(first)
+  assert.deepEqual(
+    replay.append(second).body(),
+    JSON.parse(JSON.stringify(payload).replace(key, '[redacted]')),
+  )
+  assert.deepEqual(history([first, second]).active, [])
 })

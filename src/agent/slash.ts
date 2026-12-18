@@ -1,6 +1,8 @@
 const commands = [
   ['/trace', 'Open full trace', 'Ctrl Shift Enter'],
   ['/search', 'Search chat', 'Ctrl F'],
+  ['/instructions', 'Agent preferences'],
+  ['/usage', 'Tokens and cost'],
   ['/undo', 'Undo last run'],
   ['/compact', 'Summarize history'],
   ['/key', 'Change API key'],

@@ -1,50 +1,22 @@
 import type { Message, UserMessage } from '@earendil-works/pi-ai'
 import { $, icon, notify, message } from '../ui'
 import { settings } from '../config'
-import { renderer } from '../render'
+import { createTranscript, promptText } from './transcript'
 import { traceChannel, type Store } from '../store'
 import { undoRun, type Entry, type Notebook } from './notebook'
-import { plain } from './context'
 import { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
+import { chatPanels, type Panel } from './panels'
+import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
-type Host = Notebook & {
+export type Host = Notebook & {
   store: Store
-  context: () => { path: string; line: number; selection?: string; lines?: string }
+  context: (includeText?: boolean) => { path: string; line: number; selection?: string; lines?: string }
   focusEditor: () => void
   trace: () => void
   repositoryKey: () => RepoKey | undefined
-}
-
-function element(tag: string, text = '', cls = '') {
-  const el = document.createElement(tag)
-  el.className = cls
-  el.textContent = text
-  return el
-}
-
-function detail(label: string, text: string) {
-  const el = document.createElement('details')
-  const summary = element('summary')
-  summary.append(icon('ChevronUp'), element('span', label))
-  el.append(summary)
-  const refresh = () => {
-    el.querySelector('pre')?.remove()
-    if (el.open) el.append(element('pre', text))
-  }
-  el.ontoggle = refresh
-  return Object.assign(el, {
-    result(value: string, failed: boolean) {
-      if (failed) {
-        summary.querySelector('span')!.textContent = 'Failed · ' + label
-        el.className = 'error'
-      }
-      text += '\n\n' + value
-      refresh()
-    },
-  })
 }
 
 function prompt(text: string, context: ReturnType<Host['context']>): UserMessage {
@@ -58,27 +30,22 @@ function prompt(text: string, context: ReturnType<Host['context']>): UserMessage
   }
 }
 
-function promptText(m: Message) {
-  const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
-  return last?.type === 'text' ? last.text : plain(m)
-}
-
 export async function createChat(host: Host) {
   const { store } = host
   const log = await store.db.getAll('chat')
   const keys = await credentials(store, host.repositoryKey)
-  let activity = '',
-    shown = 80
+  let activity = ''
   let run: ReturnType<typeof createRun> | undefined
-  let render = renderer(settings.macros.join('\n'))
-  const root = element('section')
+  const root = document.createElement('section')
   root.id = 'chat'
   root.setAttribute('role', 'complementary')
   root.setAttribute('aria-label', 'Notebook agent')
   root.innerHTML = `
-    <div class="chat-bar">
+    <div id="chat-main"><div class="chat-bar">
       <span id="chat-title">Agent</span>
       <span id="chat-state" role="status"></span>
+      <button id="chat-usage" aria-label="Chat usage"></button>
+      <button id="chat-instructions" title="Agent instructions · /instructions" aria-label="Agent instructions"></button>
       <button id="chat-close" title="Close agent · Esc" aria-label="Close agent"></button>
     </div>
     <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
@@ -104,11 +71,8 @@ export async function createChat(host: Host) {
         <button id="chat-stop" hidden title="Stop · Ctrl C" aria-label="Stop agent"></button>
         <button id="chat-send" title="Send · Enter" aria-label="Send message"></button>
       </div>
-    </div>`
+    </div></div>`
   const get = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(id)!
-  const list = get('#chat-history'),
-    transcript = get('#chat-log'),
-    stream = get('#chat-stream')
   const field = get<HTMLTextAreaElement>('textarea'),
     keyForm = get<HTMLFormElement>('#chat-key')
   const password = get<HTMLInputElement>('[name=password]')
@@ -116,18 +80,15 @@ export async function createChat(host: Host) {
     stop = get('#chat-stop'),
     send = get<HTMLButtonElement>('#chat-send')
   const statusButton = $('#agent-status')
-  function bottom() {
-    list.scrollTop = list.scrollHeight
-  }
-  function following() {
-    return list.scrollHeight - list.scrollTop - list.clientHeight < 90
-  }
+  const transcript = createTranscript(root, log)
+  const { recorded, toggleSearch, searchBox } = transcript
+  const update = (message?: Message) => transcript.update(message, run?.pending())
   function info(text = '') {
     alert.textContent = text
   }
   function note() {
     if (!root.isConnected) return
-    const { lines } = host.context()
+    const { lines } = host.context(false)
     get('#chat-note').textContent = lines ? 'selection · ' + lines : ''
   }
   function status(state: string) {
@@ -135,131 +96,32 @@ export async function createChat(host: Host) {
     traceChannel?.postMessage({ activity })
     statusButton.textContent = state ? 'Agent · ' + state : ''
     statusButton.hidden = !state || root.isConnected
+    get('#chat-title').hidden = !!state
     get('#chat-state').textContent = state
     stop.hidden = !state
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
 
-  const calls = new Map<string, ReturnType<typeof detail>>()
-  const searchBox = get('#chat-search')
-  const search = get<HTMLInputElement>('#chat-search input')
-  function drawEntry(entry: Entry) {
-    if (entry.kind === 'summary') return detail('Earlier context summarized', entry.text)
-    if (entry.kind === 'change') return
-    if (entry.kind === 'undo')
-      return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
-    const m = entry.message
-    if (m.role === 'user') return element('div', promptText(m), 'chat-user')
-    if (m.role === 'toolResult') {
-      const call = calls.get(m.toolCallId)
-      if (call) {
-        call.result(plain(m), m.isError)
-        calls.delete(m.toolCallId)
-        return
-      }
-      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', plain(m))
-      if (m.isError) row.className = 'error'
-      return row
-    }
-    if (m.role !== 'assistant') return
-    const row = element('div', '', 'chat-reply')
-    const text = plain(m)
-    if (text) {
-      const article = document.createElement('article')
-      try {
-        article.innerHTML = render(text)
-          .map((block) => block.html)
-          .join('')
-      } catch {
-        article.textContent = text
-      }
-      row.append(article)
-    }
-    for (const block of m.content)
-      if (block.type === 'toolCall') {
-        const path = block.arguments.path
-        const call = detail(
-          block.name + (typeof path === 'string' ? '  ' + path : ''),
-          JSON.stringify(block.arguments, null, 2),
-        )
-        calls.set(block.id, call)
-        row.append(call)
-      }
-    if (m.errorMessage || m.stopReason === 'aborted')
-      row.append(element('div', m.stopReason === 'aborted' ? 'Stopped.' : m.errorMessage, 'error'))
-    else if (m.stopReason === 'length')
-      row.append(element('div', 'Response limit reached. Send a message to continue.', 'chat-event'))
-    return row
-  }
-  function append(entry: Entry) {
-    const row = drawEntry(entry)
-    if (row) transcript.append(row)
-  }
-  function draw() {
-    calls.clear()
-    transcript.replaceChildren()
-    const query = search.value.trim().toLowerCase()
-    const entries = query
-      ? log.filter((e) => {
-          if (e.kind === 'message') {
-            const m = e.message
-            const text =
-              m.role === 'assistant'
-                ? plain(m) + ' ' + JSON.stringify(m.content.filter((b) => b.type === 'toolCall'))
-                : m.role === 'user'
-                  ? promptText(m)
-                  : plain(m)
-            return text.toLowerCase().includes(query)
-          }
-          return (e.kind === 'summary' ? e.text : e.kind === 'undo' ? e.paths.join(' ') : e.path)
-            .toLowerCase()
-            .includes(query)
-        })
-      : log
-    if (query && !entries.length) transcript.append(element('p', 'No matches.'))
-    if (entries.length > shown) {
-      const older = element('button', 'Load earlier messages')
-      older.onclick = () => {
-        const h = list.scrollHeight
-        shown += 80
-        draw()
-        list.scrollTop += list.scrollHeight - h
-      }
-      transcript.append(older)
-    }
-    for (const entry of entries.slice(-shown)) append(entry)
-  }
-  function toggleSearch(enabled: boolean) {
-    searchBox.hidden = !enabled
-    if (enabled) {
-      search.focus()
-      search.select()
-    } else {
-      search.value = ''
-      draw()
-      bottom()
-      field.focus()
-    }
-  }
-  get('#chat-search button').onclick = () => toggleSearch(false)
-  search.oninput = () => {
-    draw()
-    bottom()
-  }
   traceChannel?.addEventListener('message', (e) => {
     if (e.data === 'ready') traceChannel?.postMessage({ activity })
   })
-  function recorded(e: Entry) {
-    traceChannel?.postMessage('append')
-    const follow = following()
-    log.push(e)
-    if (log.length === 1 || search.value) draw()
-    else append(e)
-    if (follow) bottom()
+  const panels = chatPanels(root, host, log)
+  let requests = requestHistory()
+  for (const entry of log) if (entry.kind === 'request') requests.append(entry)
+  async function capture(payload: unknown, purpose: RequestEntry['purpose'], key: string) {
+    const entry = requests.capture(payload, purpose, key)
+    await record(entry)
+    requests.append(entry)
   }
   async function record(e: Entry) {
     await store.db.add('chat', e)
     recorded(e)
+    if (
+      e.kind === 'summary' ||
+      e.kind === 'failedSummary' ||
+      (e.kind === 'message' && e.message.role === 'assistant')
+    )
+      panels.refresh()
   }
   const book: Notebook = {
     notes: host.notes,
@@ -268,19 +130,6 @@ export async function createChat(host: Host) {
       recorded(entry)
       if (root.isConnected) note()
     },
-  }
-  function queue() {
-    get('#chat-queue').textContent =
-      run
-        ?.pending()
-        .map((m) => 'Queued · ' + promptText(m))
-        .join('\n') ?? ''
-  }
-  function update(m?: Message) {
-    const follow = following()
-    stream.textContent = m ? plain(m) : ''
-    queue()
-    if (follow) bottom()
   }
   function access(show: boolean) {
     keyForm.hidden = !show
@@ -345,6 +194,11 @@ export async function createChat(host: Host) {
     if (/sk-or-v1-[a-z0-9]{10,}/i.test(text))
       return info('Remove the API key from your message. Use /key to enter it privately.')
     info()
+    if (text === '/instructions' || text === '/usage') {
+      reset()
+      panels.show(text === '/instructions' ? 'instructions' : 'usage')
+      return
+    }
     if (text === '/trace') {
       reset()
       host.trace()
@@ -405,8 +259,7 @@ export async function createChat(host: Host) {
       if (!run) return
       run.steer(input)
       reset()
-      queue()
-      bottom()
+      transcript.queue(run.pending())
       return
     }
     reset()
@@ -414,19 +267,29 @@ export async function createChat(host: Host) {
     try {
       if (text === '/clear yes') {
         await store.db.clear('chat')
-        traceChannel?.postMessage('clear')
-        log.length = 0
-        draw()
+        transcript.clear()
+        requests = requestHistory()
+        panels.refresh()
         return
       }
       if (text === '/undo') {
         const { entry, changes } = undoRun(log, host.notes)
         await book.commit(entry, ...changes)
-        bottom()
+        transcript.bottom()
         return
       }
       status('Thinking')
-      run = createRun({ book, log, apiKey, modelId: settings.agent.model, record, status, update })
+      run = createRun({
+        book,
+        log,
+        apiKey,
+        modelId: settings.agent.model,
+        instructions: settings.agent.instructions,
+        capture,
+        record,
+        status,
+        update,
+      })
       if (text === '/compact') await run.compact()
       else await run.send(input)
       const pending = run.pending()
@@ -460,6 +323,7 @@ export async function createChat(host: Host) {
     }
   }
   root.onkeydown = (e) => {
+    if (panels.active) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       toggleSearch(true)
@@ -487,30 +351,30 @@ export async function createChat(host: Host) {
   function close() {
     password.value = ''
     hideCommands()
+    transcript.close()
     root.remove()
     status(activity)
     host.focusEditor()
   }
-  function open() {
+  function open(panel?: Panel) {
+    if (panels.active) panels.close()
     if (root.isConnected) {
       refreshAccess()
       if (keyForm.hidden) field.focus()
       else password.focus()
+      if (panel) panels.show(panel)
       return
     }
     $('#source').append(root)
     get('#chat-title').title = settings.agent.model + ' · /help'
     status(activity)
-    render = renderer(settings.macros.join('\n'))
     note()
-    searchBox.hidden = true
-    search.value = ''
-    draw()
     resize()
     access(!keys.current())
     if (keys.error) info(keys.error)
     refreshAccess()
-    bottom()
+    transcript.open()
+    if (panel) panels.show(panel)
   }
-  return { open, note, refreshAccess }
+  return { open, note, refreshAccess, configure: transcript.configure }
 }

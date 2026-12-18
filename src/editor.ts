@@ -13,7 +13,13 @@ import {
   highlightActiveLineGutter,
   placeholder,
 } from '@codemirror/view'
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import {
+  defaultKeymap,
+  isolateHistory,
+  history,
+  historyKeymap,
+  indentWithTab,
+} from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { searchKeymap } from '@codemirror/search'
@@ -28,10 +34,10 @@ class BlockNumber extends GutterMarker {
   constructor(readonly label: string) {
     super()
   }
-  eq(other: BlockNumber) {
+  override eq(other: BlockNumber) {
     return this.label === other.label
   }
-  toDOM() {
+  override toDOM() {
     return document.createTextNode(this.label)
   }
 }
@@ -128,7 +134,9 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         wrapping.of(wrap()),
         placeholder('Write your note here…'),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) actions.change(u.state.doc.toString())
+          // Agent edits are already committed with their undo snapshot.
+          if (u.docChanged && !u.transactions.some((tr) => tr.isUserEvent('agent')))
+            actions.change(u.state.doc.toString())
           if (u.selectionSet || u.docChanged) report(u.state)
         }),
       ],
@@ -172,6 +180,24 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   Vim.map('gf', ':follow<CR>', 'normal')
   return {
     view,
+    // Keep the existing history and map the selection through one undoable edit.
+    replaceText(text: string) {
+      const old = view.state.doc.toString(),
+        next = text.replace(/\r\n?/g, '\n')
+      if (old === next) return
+      let from = 0,
+        suffix = 0
+      while (from < old.length && old[from] === next[from]) from++
+      while (
+        suffix < Math.min(old.length, next.length) - from &&
+        old.at(-1 - suffix) === next.at(-1 - suffix)
+      )
+        suffix++
+      view.dispatch({
+        changes: { from, to: old.length - suffix, insert: next.slice(from, next.length - suffix) },
+        annotations: [isolateHistory.of('full'), Transaction.userEvent.of('agent')],
+      })
+    },
     load(n: Note) {
       view.setState(state(n))
       attach()

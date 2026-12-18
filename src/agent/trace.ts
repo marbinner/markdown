@@ -1,6 +1,7 @@
 import { openDatabase, traceChannel } from '../store'
 import type { Entry } from './notebook'
 import { plain } from './context'
+import { requestHistory } from './requests'
 import './trace.css'
 
 function el(tag: string, text = '', cls = '') {
@@ -10,7 +11,10 @@ function el(tag: string, text = '', cls = '') {
   return node
 }
 
-function traceRow(event: Entry, number: number) {
+type Requests = ReturnType<typeof requestHistory>
+const matchesRequest = new WeakMap<Element, (term: string) => boolean>()
+
+function traceRow(event: Entry, number: number, requests: Requests) {
   const row = el('section')
   const head = el('header')
   const label = el('strong')
@@ -27,7 +31,21 @@ function traceRow(event: Entry, number: number) {
     )
     row.append(details)
   }
-  if (event.kind === 'change') {
+  if (event.kind === 'request') {
+    const request = requests.append(event)
+    label.textContent = event.purpose === 'compaction' ? 'Compaction request' : 'Model request'
+    const details = document.createElement('details')
+    details.append(el('summary', 'Request body · ' + request.length + ' messages'))
+    details.ontoggle = () => {
+      details.querySelector('pre')?.remove()
+      if (details.open) details.append(el('pre', JSON.stringify(request.body(), null, 2)))
+    }
+    matchesRequest.set(row, request.matches)
+    row.append(details)
+  } else if (event.kind === 'failedSummary') {
+    label.textContent = 'Compaction interrupted'
+    extra('Usage', event.usage)
+  } else if (event.kind === 'change') {
     label.textContent = (event.before ? 'Edited ' : 'Created ') + event.path
     if (event.before) extra('Before', event.before.text)
     extra('After', event.after)
@@ -37,13 +55,15 @@ function traceRow(event: Entry, number: number) {
   } else if (event.kind === 'summary') {
     label.textContent = 'Context summary · ' + event.count + ' messages'
     text(event.text)
+    if (event.thinking) extra('Reasoning returned by the model', event.thinking)
+    if (event.usage) extra('Usage', event.usage)
   } else {
     const m = event.message
     if (m.timestamp) head.append(el('time', new Date(m.timestamp).toLocaleTimeString()))
     switch (m.role) {
       case 'system':
         label.textContent = 'System'
-        extra('Instructions', plain(m))
+        extra('System prompt', plain(m))
         if (m.toolsAdded) extra('Tool definitions', m.toolsAdded)
         break
       case 'user':
@@ -61,6 +81,7 @@ function traceRow(event: Entry, number: number) {
         label.textContent = 'Agent'
         head.append(el('span', m.model, 'trace-model'))
         for (const b of m.content) {
+          if (b.type === 'thinking' && b.thinking) extra('Reasoning returned by the model', b.thinking)
           if (b.type === 'text') text(b.text)
           if (b.type === 'toolCall') {
             row.append(el('b', b.name + ' · ' + b.id))
@@ -70,6 +91,8 @@ function traceRow(event: Entry, number: number) {
         if (m.errorMessage) row.append(el('pre', m.errorMessage, 'trace-error'))
         extra('Response details', {
           model: m.model,
+          responseModel: m.responseModel,
+          responseId: m.responseId,
           stopReason: m.stopReason,
           durationMs: m.durationMs,
           usage: m.usage,
@@ -105,12 +128,14 @@ export async function showTrace() {
   root.append(head, log)
   document.body.append(root)
   let last = 0
+  let requests = requestHistory()
   function filter() {
     const q = search.value.toLowerCase().trim()
     let found = 0
     for (const row of log.children) {
       const entry = row as HTMLElement
-      entry.hidden = !!q && !entry.textContent?.toLowerCase().includes(q)
+      entry.hidden =
+        !!q && !entry.textContent?.toLowerCase().includes(q) && !matchesRequest.get(entry)?.(q)
       if (!entry.hidden) found++
     }
     count.textContent = q ? found + ' / ' + log.childElementCount : String(found)
@@ -127,6 +152,7 @@ export async function showTrace() {
     if (clear) {
       log.replaceChildren()
       last = 0
+      requests = requestHistory()
     }
     const tx = db.transaction('chat')
     const range = IDBKeyRange.lowerBound(last, true)
@@ -135,9 +161,10 @@ export async function showTrace() {
       tx.store.openKeyCursor(range, 'prev'),
     ])
     const follow = !search.value && log.scrollHeight - log.scrollTop - log.clientHeight < 80
-    for (const event of events) log.append(traceRow(event, log.childElementCount + 1))
+    for (const event of events) log.append(traceRow(event, log.childElementCount + 1, requests))
     if (cursor) last = cursor.key
-    filter()
+    if (search.value) filter()
+    else count.textContent = String(log.childElementCount)
     if (follow) log.scrollTop = log.scrollHeight
   }
   let reading = read()

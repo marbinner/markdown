@@ -15,11 +15,15 @@ function mockGitHub() {
   const writes: string[] = []
   let status = 200
   let id = metadata.id
+  let remote: string | undefined
   return {
     requests,
     writes,
     respondWith(code: number) {
       status = code
+    },
+    changeRemote(text?: string) {
+      remote = text
     },
     changeIdentity() {
       id++
@@ -37,8 +41,15 @@ function mockGitHub() {
           writes.push(Buffer.from(request.postDataJSON().content, 'base64').toString())
           return route.fulfill({ headers, json: { content: { sha: 'saved' } } })
         }
-        if (path.includes('/git/trees/'))
-          return route.fulfill({ headers, json: { truncated: false, tree: [] } })
+        if (path.includes('/git/trees/')) {
+          const tree = remote ? [{ path: 'Draft.md', mode: '100644', type: 'blob', sha: remote }] : []
+          return route.fulfill({ headers, json: { truncated: false, tree } })
+        }
+        if (path.includes('/git/blobs/'))
+          return route.fulfill({
+            headers,
+            json: { encoding: 'base64', content: Buffer.from(remote!).toString('base64') },
+          })
         return route.fulfill({ headers, json: { ...metadata, id } })
       })
     },
@@ -185,4 +196,75 @@ test('temporary failures keep credentials, a 401 removes them and stops retries'
   await page.reload()
   await expect(page.locator('#status')).toHaveText('Sign in to sync')
   expect(github.requests).toHaveLength(count)
+})
+
+for (const remote of ['Their version', undefined]) {
+  test(
+    'sync keeps the active draft and Vim undo after a remote ' + (remote ? 'edit' : 'deletion'),
+    async ({ page, context }) => {
+      const github = mockGitHub()
+      github.changeRemote('Original')
+      await github.install(context)
+      await page.goto('./')
+      await connect(page)
+      await expect(page.locator('#status')).toHaveText('Local draft')
+      await page.keyboard.press('Control+o')
+      await page.getByRole('combobox').fill('Draft')
+      await page.keyboard.press('Enter')
+      await expect(page.locator('#filename')).toHaveText('Draft.md')
+      await page.keyboard.type('A plus mine')
+      await page.keyboard.press('Escape')
+      const position = await page.locator('#position').innerText()
+      github.changeRemote(remote)
+      await page.keyboard.press('Control+s')
+      await expect(page.locator('#filename')).toHaveText('Draft (local conflict).md')
+      await expect(page.locator('.cm-activeLine')).toHaveText('Original plus mine')
+      await expect(page.locator('#position')).toHaveText(position)
+      await expect.poll(() => github.writes).toEqual(['Original plus mine'])
+      await page.keyboard.type('u')
+      await expect(page.locator('.cm-activeLine')).toHaveText('Original')
+      await page.keyboard.press('Control+o')
+      if (remote) {
+        await page.getByRole('combobox').fill('Draft.md')
+        await expect(page.locator('#excerpt pre')).toContainText(remote)
+      } else {
+        await expect(page.getByRole('option')).toHaveCount(2)
+      }
+    },
+  )
+}
+
+test('Ctrl S retries a failed local save even after changing notes', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type(' n')
+  await page.getByRole('combobox').fill('Retry')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Retry.md')
+  await page.evaluate(() => {
+    const original = IDBDatabase.prototype.transaction
+    IDBDatabase.prototype.transaction = function (stores, mode, options) {
+      if (
+        mode === 'readwrite' &&
+        (typeof stores === 'string' ? [stores] : [...stores]).includes('notes')
+      ) {
+        IDBDatabase.prototype.transaction = original
+        throw new DOMException('Simulated save failure', 'QuotaExceededError')
+      }
+      return original.call(this, stores, mode, options)
+    }
+  })
+  await page.keyboard.type('iRecover me')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#status')).toHaveText('Save failed')
+  await page.keyboard.type(' b')
+  await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
+  await expect(page.locator('#status')).toHaveText('Save failed')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type(' b')
+  await expect(page.locator('#filename')).toHaveText('Retry.md')
+  await expect(page.locator('.cm-activeLine')).toHaveText('Recover me')
 })

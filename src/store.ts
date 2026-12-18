@@ -42,34 +42,58 @@ export async function openStore() {
     notes,
     recent,
     agentBusy: false,
+    clearing: false,
+    failed: new Map<string, Note>(),
+    async clear() {
+      this.clearing = true
+      try {
+        const tx = db.transaction(['notes', 'meta', 'chat'], 'readwrite')
+        await Promise.all([
+          tx.objectStore('notes').clear(),
+          tx.objectStore('meta').clear(),
+          tx.objectStore('chat').clear(),
+          tx.done,
+        ])
+        traceChannel?.postMessage('clear')
+        localStorage.removeItem('lastNote')
+      } catch (error) {
+        this.clearing = false
+        throw error
+      }
+    },
     async opened(path: string) {
       const other = recent.filter((p) => p !== path && notes.has(p) && !notes.get(p)?.deleted)
       recent.splice(0, recent.length, path, ...other.slice(0, 99))
       const tx = db.transaction('meta', 'readwrite')
-      void tx.store.put(recent, 'recent')
+      const request = tx.store.put(recent, 'recent')
       tx.commit?.()
-      await tx.done
+      await Promise.all([request, tx.done])
     },
     apply(...changes: Note[]) {
       return this.commit(undefined, ...changes)
     },
     async commit(entry: Entry | undefined, ...changes: Note[]) {
-      const tx = db.transaction(['notes', 'chat'], 'readwrite')
-      const files = tx.objectStore('notes')
-      if (entry) void tx.objectStore('chat').add(entry)
+      // Update the in-memory notebook synchronously. A failed transaction
+      // stays visible until every affected path has been successfully saved.
       for (const note of changes) {
-        if (note.deleted && !note.dirty) {
-          notes.delete(note.path)
-          void files.delete(note.path)
-        } else {
-          notes.set(note.path, note)
-          void files.put(note)
-        }
+        if (note.deleted && !note.dirty) notes.delete(note.path)
+        else notes.set(note.path, note)
       }
-      // All requests are queued synchronously. Start committing before a
-      // quick reload can discard the transaction with the old page.
-      tx.commit?.()
-      await tx.done
+      try {
+        const tx = db.transaction(entry ? ['notes', 'chat'] : ['notes'], 'readwrite')
+        const files = tx.objectStore('notes')
+        const requests: Promise<unknown>[] = [tx.done]
+        if (entry) requests.push(tx.objectStore('chat').add(entry))
+        for (const note of changes)
+          requests.push(note.deleted && !note.dirty ? files.delete(note.path) : files.put(note))
+        // Start committing before a quick reload can discard the transaction.
+        tx.commit?.()
+        await Promise.all(requests)
+        for (const note of changes) this.failed.delete(note.path)
+      } catch (error) {
+        for (const note of changes) this.failed.set(note.path, note)
+        throw error
+      }
     },
   }
 }

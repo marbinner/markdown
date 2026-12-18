@@ -14,8 +14,10 @@ export function appearance() {
 }
 system.onchange = appearance
 
-export const hint = (name: Command) =>
-  settings.vim && settings.keys[name] ? 'Space ' + settings.keys[name] : undefined
+export function hint(name: Command) {
+  const key = name === 'open' ? settings.keys.find || settings.keys.open : settings.keys[name]
+  return settings.vim && key ? 'Space ' + key : undefined
+}
 
 const clamp = (n: number, [low, high]: readonly [number, number]) =>
   Math.max(low, Math.min(high, Math.round(n)))

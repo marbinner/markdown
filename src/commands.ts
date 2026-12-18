@@ -5,6 +5,7 @@ export const labels: Record<Command, string> = {
   open: 'Find or create a note',
   grepnotes: 'Search note contents',
   notes: 'Toggle file sidebar',
+  outline: 'Toggle document outline',
   new: 'New note',
   rename: 'Rename or move current note',
   remove: 'Delete current note',
@@ -31,12 +32,15 @@ export const shortcuts: Partial<Record<Command, string>> = {
   open: 'Ctrl O',
   grepnotes: 'Ctrl Shift F',
   notes: 'Ctrl B',
+  outline: 'Ctrl Shift O',
   write: 'Ctrl S',
   commands: 'Ctrl P',
   config: 'Ctrl ,',
 }
 export const extras = [
   ['Open agent trace', 'trace', 'Ctrl Shift Enter'],
+  ['Edit agent instructions', 'instructions'],
+  ['Agent token usage and cost', 'usage'],
   ['Show Markdown source', 'source'],
   ['Align editor left', 'left'],
   ['Center editor', 'center'],
@@ -66,6 +70,7 @@ export const vimHelp = [
   ['Go to next or previous word', 'w / b'],
   ['Open or create by path', ':e path.md'],
   ['Open the file picker', ':q'],
+  ['Previous or next heading in outline', 'Alt ↑ / ↓'],
   ['Move through picker results', '↑ ↓ / Ctrl J K'],
   ['Create typed path in file picker', 'Ctrl Enter'],
   ['Accept selection or open note', 'Enter'],
@@ -74,11 +79,14 @@ export const vimHelp = [
 export const shortcutKeys = new Map(
   Object.entries(shortcuts).map(([name, key]) => [key.slice(5).toLowerCase(), name]),
 )
-shortcutKeys.set('shift enter', 'trace')
+for (const [, name, key] of extras) {
+  if (key?.startsWith('Ctrl ')) shortcutKeys.set(key.slice(5).toLowerCase(), name)
+}
 export const exPrefixes: Record<string, string> = { write: 'w', quit: 'q', edit: 'e' }
 export const aliases: Record<string, string> = {
   help: 'commands',
   files: 'open',
+  find: 'open',
   settings: 'config',
   grep: 'grepnotes',
 }

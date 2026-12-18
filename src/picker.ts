@@ -21,6 +21,7 @@ function actions(): Action[] {
   for (const name of Object.keys(labels) as Command[]) {
     const keys = [
       shortcuts[name],
+      name === 'open' && settings.keys.find && 'Space ' + settings.keys.find,
       settings.keys[name] && 'Space ' + settings.keys[name],
       ':' + (exPrefixes[name] ?? name),
     ].filter((s): s is string => !!s)
@@ -33,8 +34,9 @@ function actions(): Action[] {
 }
 
 const keywords: Record<string, string> = {
-  open: 'find files open file telescope search documents switch note open recent files',
+  open: 'find files open file telescope search documents switch note open recent files fuzzy contents',
   grepnotes: 'find text live grep search files',
+  outline: 'table of contents toc headings sections hierarchy outline navigation',
   notes: 'file explorer navigation tree left navbar toggle sidebar',
   numbers: 'absolute relative line numbers off',
   commands: 'run actions commands command palette help search keybindings keys keyboard shortcuts',
@@ -51,7 +53,10 @@ const keywords: Record<string, string> = {
 
 function searchActions(query: string): Row[] {
   const term = query.trim().toLowerCase()
-  const key = term.replace(/\s/g, '').replace(/^(ctrl|cmd|⌘)\+?/, 'ctrl')
+  const key = term
+    .replace(/\s/g, '')
+    .replace(/^(ctrl|cmd|⌘)\+?/, 'ctrl')
+    .replace(/^space\+(?=.)/, 'space')
   return actions()
     .flatMap((action) => {
       const hit = fuzzy(action.label, term)
@@ -62,6 +67,7 @@ function searchActions(query: string): Row[] {
       if (term && words.includes(term)) score = Math.max(score ?? 0, 80)
       if (key && shortcuts.some((s) => s.includes(key))) score = Math.max(score ?? 0, 85)
       if (key && shortcuts.some((s) => s === key || s === 'space' + key)) score = 200
+      if (term && action.execute === term) score = 250
       if (score === undefined) return []
       return [{ label: action.label, action, positions: hit?.positions ?? [], score }]
     })
@@ -91,7 +97,7 @@ export function picker(mode: Mode, opts: Options) {
       ? 'Search in all notes…'
       : creating
         ? 'New path, e.g. Research/Limits.md'
-        : 'Find a file or type a new path…'
+        : 'Search filenames and text or type a new path…'
   modal(
     labels[mode],
     `
@@ -144,12 +150,8 @@ export function picker(mode: Mode, opts: Options) {
       const active = data?.line === i + start + 1
       el.classList.toggle('match', active)
       const from = active ? Math.max(0, (data.column ?? 0) - 50) : 0
-      const column = (data?.column ?? 0) - from
-      mark(
-        el,
-        line.slice(from, from + 300),
-        active ? Array.from({ length: input.value.trim().length }, (_, j) => column + j) : [],
-      )
+      const positions = active ? data.positions.map((pos) => pos + (data.offset ?? 0) - from) : []
+      mark(el, line.slice(from, from + Math.max(300, (positions.at(-1) ?? 0) + 1)), positions)
       pre.append(el)
     })
     pre.scrollTop = 0
@@ -198,7 +200,7 @@ export function picker(mode: Mode, opts: Options) {
       const notes = opts.list()
       if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
       else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
-      const hits = content ? grep(notes, q, limit + 1) : findFiles(notes, q)
+      const hits = content ? grep(notes, q, limit + 1) : findFiles(notes, q, !creating)
       more = hits.length > limit
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
       if (creating && !q) {

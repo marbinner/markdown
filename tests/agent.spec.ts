@@ -11,7 +11,7 @@ type Request = {
 }
 type Call = [string, object]
 
-async function router(page: Page, responses: (string | Call[] | Promise<string>)[]) {
+async function router(page: Page, responses: (string | Call[] | Promise<string>)[], accounting = false) {
   const requests: Request[] = []
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -35,6 +35,9 @@ async function router(page: Page, responses: (string | Call[] | Promise<string>)
     const stream =
       [
         { delta: { role: 'assistant' }, finish_reason: null },
+        ...(accounting
+          ? [{ delta: { reasoning: 'Provider reasoning sample <script>' }, finish_reason: null }]
+          : []),
         { delta, finish_reason: null },
         { delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' },
       ]
@@ -47,6 +50,18 @@ async function router(page: Page, responses: (string | Call[] | Promise<string>)
               model,
               created: 1,
               choices: [{ index: 0, ...c }],
+              usage:
+                accounting && c.finish_reason
+                  ? {
+                      prompt_tokens: 100,
+                      completion_tokens: 20,
+                      total_tokens: 120,
+                      prompt_tokens_details: { cached_tokens: 70 },
+                      completion_tokens_details: { reasoning_tokens: 5 },
+                      cost: 0.00042,
+                      is_byok: false,
+                    }
+                  : undefined,
             }) +
             '\n\n',
         )
@@ -164,6 +179,7 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
   const { requests, errors } = await router(page, [first.promise, 'A short reply.', last.promise])
   await page.keyboard.press('Control+p')
   await page.getByRole('combobox').fill('agent')
+  await expect(page.getByRole('option', { selected: true })).toContainText('Agent chat')
   await page.keyboard.press('Enter')
   await enterKey(page)
   await ask(page, 'Explain.')
@@ -567,5 +583,136 @@ test('repo .env stays out of notes, rotates with the checked tree and is never s
   await page.locator('#account').click()
   await page.locator('#signout').click()
   await expect(page.locator('#chat-key')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('desktop composer stays just below center while the document keeps its full height', async ({
+  page,
+}) => {
+  await router(page, [])
+  await open(page)
+  await enterKey(page)
+  for (const [width, height] of [
+    [1400, 900],
+    [1000, 710],
+    [1920, 1080],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const entry = (await page.locator('.chat-entry').boundingBox())!
+    expect((entry.y + entry.height / 2) / height).toBeCloseTo(0.56, 1)
+    expect((await page.locator('#chat').boundingBox())!.height).toBeLessThan(0.7 * height)
+    expect((await page.locator('#editor').boundingBox())!.height).toBeGreaterThan(0.9 * height)
+  }
+})
+
+test('a reader can scroll back, hide chat and return to the same place through a reply', async ({
+  page,
+}) => {
+  let finish!: (s: string) => void
+  const reply = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const { requests, errors } = await router(page, [
+    Array.from({ length: 50 }, (_, i) => 'Paragraph ' + i).join('\n\n'),
+    reply,
+  ])
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'First long response')
+  const history = page.locator('#chat-history')
+  await expect(history).toContainText('Paragraph 49')
+  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+  await ask(page, 'More')
+  await expect.poll(() => requests.length).toBe(2)
+  await history.evaluate((el) => {
+    el.scrollTop = 85
+  })
+  await close(page)
+  await open(page)
+  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(85)
+  finish('More paragraphs\n\n' + 'A long reply. '.repeat(300))
+  await expect(history.locator('article').last()).toContainText('More paragraphs')
+  expect(await history.evaluate((el) => el.scrollTop)).toBe(85)
+  await page.keyboard.press('Control+f')
+  await page.getByLabel('Search chat').fill('Paragraph 9')
+  await expect(history).toContainText('Paragraph 9')
+  await page.keyboard.press('Escape')
+  expect(await history.evaluate((el) => el.scrollTop)).toBe(85)
+  expect(errors).toEqual([])
+})
+
+test('usage and instructions persist across runs, tool calls, compaction and reload', async ({
+  page,
+}) => {
+  const { requests, errors } = await router(
+    page,
+    [[['read', { path: sample }]], 'Done.', 'A summary.', 'Final reply.'],
+    true,
+  )
+  const preference = 'Answer in one paragraph.\nUse British spelling.'
+  const instructions = page.getByRole('textbox', { name: 'Agent instructions' })
+  const usage = page.locator('#chat-usage')
+  await page.keyboard.press('Control+p')
+  await page.getByRole('combobox').fill('agent instructions')
+  await page.keyboard.press('Enter')
+  await expect(instructions).toBeFocused()
+  await instructions.fill(preference)
+  await page.getByText('Full system prompt').click()
+  await expect(page.locator('#chat-panel pre')).toContainText(preference)
+  await page.keyboard.press('Control+s')
+  await enterKey(page)
+  await expect(usage).toHaveText('0 tokens · $0.00')
+  await ask(page, 'Please read the sample.')
+  await expect(page.locator('#chat-log')).toContainText('Done.')
+  await expect(usage).toHaveText('240 tokens · $0.0008')
+  expect(requests[0].messages[0].role).toBe('system')
+  expect(requests[0].messages[0].content).toContain(preference)
+  await ask(page, '/compact')
+  await expect(page.locator('#chat-log')).toContainText('Earlier context summarized')
+  await expect(usage).toHaveText('360 tokens · $0.0013')
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page)
+  await expect(usage).toHaveText('360 tokens · $0.0013')
+  await usage.click()
+  const panel = page.locator('#chat-panel')
+  await expect(panel).toContainText('300')
+  await expect(panel).toContainText('210')
+  await expect(panel).toContainText('$0.00126')
+  await expect(panel).toContainText('Compactions')
+  await page.keyboard.press('Escape')
+  await enterKey(page)
+  await ask(page, '/instructions')
+  await expect(instructions).toHaveValue(preference)
+  await instructions.fill('Please keep mathematical notation intact.')
+  await page.getByRole('button', { name: 'Save instructions' }).click()
+  await ask(page, 'Follow up.')
+  await expect(page.locator('#chat-log')).toContainText('Final reply.')
+  expect(requests[3].messages[0].content).toContain('Please keep mathematical notation intact.')
+  expect(requests[3].messages[0].content).not.toContain(preference)
+  expect(requests[3].messages[1].content).toContain('A summary.')
+  const popup = page.waitForEvent('popup')
+  await page.keyboard.press('Control+Shift+Enter')
+  const trace = await popup
+  const rows = trace.locator('.trace-log section')
+  await expect(rows.filter({ hasText: 'Model request' })).toHaveCount(3)
+  await expect(rows.filter({ hasText: 'Compaction request' })).toHaveCount(1)
+  await expect(trace.locator('#trace')).toContainText('System prompt')
+  await expect(trace.locator('#trace')).toContainText('Provider reasoning sample <script>')
+  await expect(page.locator('#chat')).not.toContainText('Provider reasoning sample')
+  await expect(trace.locator('#trace script')).toHaveCount(0)
+  const bodies = trace.locator('details').filter({ hasText: 'Request body' })
+  for (let i = 0; i < requests.length; i++) {
+    const content = bodies.nth(i)
+    await content.locator('summary').click()
+    await expect(content.locator('pre')).toBeVisible()
+    expect(JSON.parse(await content.locator('pre').innerText())).toEqual(requests[i])
+  }
+  await expect(trace.locator('#trace')).not.toContainText(key)
+  await trace.close()
+  await ask(page, '/clear yes')
+  await expect(usage).toHaveText('0 tokens · $0.00')
+  await page.getByRole('button', { name: 'Agent instructions' }).click()
+  await expect(instructions).toHaveValue('Please keep mathematical notation intact.')
   expect(errors).toEqual([])
 })
