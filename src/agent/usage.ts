@@ -47,11 +47,14 @@ export function amount(cost: number, full = false) {
     cost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: full ? 10 : 4 })
   )
 }
-export function usageLabel(stats: ReturnType<typeof usageStats>, full = false) {
+export function usageParts(stats: ReturnType<typeof usageStats>, full = false) {
   const { calls, tokens, cost, counted, priced } = stats
   const n = full ? tokens.toLocaleString('en-US') : compactNumber.format(tokens)
   const total = counted === calls ? n : counted ? '≥' + n : '—'
   const price = amount(cost, full)
   const billed = priced === calls ? price : priced ? price + '+' : '—'
-  return total + ' tokens · ' + billed
+  return [total + ' tokens', billed] as const
+}
+export function usageLabel(stats: ReturnType<typeof usageStats>, full = false) {
+  return usageParts(stats, full).join(' · ')
 }

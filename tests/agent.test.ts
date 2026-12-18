@@ -5,10 +5,25 @@ import { usageStats, usageLabel } from '../src/agent/usage.ts'
 import { requestHistory } from '../src/agent/requests.ts'
 import { notebookTools, replaceExact } from '../src/agent/tools.ts'
 import { undoRun, type Entry } from '../src/agent/notebook.ts'
-import { compactionCut, history, plain, user } from '../src/agent/context.ts'
+import { compactionCut, history, plain, reasoning, user } from '../src/agent/context.ts'
 import { openRouterKey } from '../src/github.ts'
 import { parseSettings } from '../src/settings.ts'
 import type { Note } from '../src/notebook.ts'
+
+test('only shared reasoning text is displayable, never redacted blocks or replay signatures', () => {
+  assert.equal(
+    reasoning({
+      content: [
+        { type: 'thinking', thinking: 'First', thinkingSignature: 'opaque' },
+        { type: 'text', text: 'Reply' },
+        { type: 'thinking', thinking: 'Hidden', redacted: true },
+        { type: 'thinking', thinking: '', thinkingSignature: 'ciphertext' },
+        { type: 'thinking', thinking: 'Last' },
+      ],
+    }),
+    'First\nLast',
+  )
+})
 
 function fixture() {
   const notes = new Map<string, Note>()

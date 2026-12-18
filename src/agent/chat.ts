@@ -43,11 +43,14 @@ export async function createChat(host: Host) {
   root.innerHTML = `
     <div id="chat-main"><div class="chat-bar">
       <span id="chat-title">Agent</span>
-      <span id="chat-state" role="status"></span>
-      <button id="chat-usage" aria-label="Chat usage"></button>
+      <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
+        <span id="chat-state" role="status"></span><span id="chat-elapsed" aria-hidden="true"></span>
+      </button>
+      <button id="chat-usage" aria-label="Chat usage"><span></span><span> · </span><span></span></button>
       <button id="chat-instructions" title="Agent instructions · /instructions" aria-label="Agent instructions"></button>
-      <button id="chat-close" title="Close agent · Esc" aria-label="Close agent"></button>
+      <button id="chat-close" title="Close agent · Ctrl K" aria-label="Close agent"></button>
     </div>
+    <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
     <div id="chat-history" tabindex="0" aria-label="Conversation">
       <div id="chat-log"></div>
@@ -81,7 +84,7 @@ export async function createChat(host: Host) {
     send = get<HTMLButtonElement>('#chat-send')
   const statusButton = $('#agent-status')
   const transcript = createTranscript(root, log)
-  const { recorded, toggleSearch, searchBox } = transcript
+  const { recorded, toggleSearch, searchBox, progress } = transcript
   const update = (message?: Message) => transcript.update(message, run?.pending())
   function info(text = '') {
     alert.textContent = text
@@ -92,12 +95,13 @@ export async function createChat(host: Host) {
     get('#chat-note').textContent = lines ? 'selection · ' + lines : ''
   }
   function status(state: string) {
+    if (state && activity === 'Stopping') state = 'Stopping'
     activity = state
     traceChannel?.postMessage({ activity })
     statusButton.textContent = state ? 'Agent · ' + state : ''
     statusButton.hidden = !state || root.isConnected
     get('#chat-title').hidden = !!state
-    get('#chat-state').textContent = state
+    progress.status(state)
     stop.hidden = !state
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
@@ -171,7 +175,7 @@ export async function createChat(host: Host) {
     }
   }
   const help =
-    '/ · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · hide chat     Ctrl C · stop'
+    '/ · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
   get('#chat-close').append(icon('X'))
   get('#chat-close').onclick = close
   function resize() {
@@ -213,7 +217,7 @@ export async function createChat(host: Host) {
       return info('Stop this run before using a command.')
     if (text === '/stop') {
       reset()
-      run?.stop()
+      if (run) stop.click()
       return
     }
     if (text === '/help') {
@@ -288,6 +292,7 @@ export async function createChat(host: Host) {
         capture,
         record,
         status,
+        thinking: progress.thinking,
         update,
       })
       if (text === '/compact') await run.compact()
@@ -333,7 +338,7 @@ export async function createChat(host: Host) {
       e.preventDefault()
       if (!searchBox.hidden) toggleSearch(false)
       else if (!keyForm.hidden && keys.current()) access(false)
-      else close()
+      else host.focusEditor()
       return
     }
     if (
@@ -376,5 +381,5 @@ export async function createChat(host: Host) {
     transcript.open()
     if (panel) panels.show(panel)
   }
-  return { open, note, refreshAccess, configure: transcript.configure }
+  return { open, close, note, refreshAccess, configure: transcript.configure }
 }

@@ -1,4 +1,4 @@
-import type { Message, UserMessage } from '@earendil-works/pi-ai'
+import type { AssistantMessage, Message, UserMessage } from '@earendil-works/pi-ai'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import type { Entry, Summary } from './notebook.ts'
 
@@ -9,6 +9,13 @@ export function user(content: string): UserMessage {
 export function plain(message: Message) {
   if (typeof message.content === 'string') return message.content
   return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
+}
+
+// Only render text the provider explicitly shared. A signature can contain opaque replay data.
+export function reasoning(message: Pick<AssistantMessage, 'content'>) {
+  return message.content
+    .flatMap((b) => (b.type === 'thinking' && !b.redacted && b.thinking ? [b.thinking] : []))
+    .join('\n')
 }
 
 // Count only replayable messages. Snapshots and UI events never leave the device.

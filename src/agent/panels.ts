@@ -3,7 +3,7 @@ import { checkInstructions } from '../settings'
 import { icon, message } from '../ui'
 import { systemPrompt } from './instructions'
 import type { Entry, Notebook } from './notebook'
-import { amount, usageLabel, usageStats } from './usage'
+import { amount, usageLabel, usageParts, usageStats } from './usage'
 
 export type Panel = 'usage' | 'instructions'
 
@@ -32,7 +32,9 @@ export function chatPanels(root: HTMLElement, book: Notebook, log: Entry[]) {
   }
   function refresh() {
     const stats = usageStats(log)
-    usage.textContent = usageLabel(stats)
+    const [tokenLabel, price] = usageParts(stats)
+    usage.firstElementChild!.textContent = tokenLabel
+    usage.lastElementChild!.textContent = price
     usage.title = usageLabel(stats, true) + ' · View usage'
     const details = panel.querySelector('dl')
     if (!details) return

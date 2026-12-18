@@ -81,7 +81,8 @@ function traceRow(event: Entry, number: number, requests: Requests) {
         label.textContent = 'Agent'
         head.append(el('span', m.model, 'trace-model'))
         for (const b of m.content) {
-          if (b.type === 'thinking' && b.thinking) extra('Reasoning returned by the model', b.thinking)
+          if (b.type === 'thinking' && !b.redacted && b.thinking)
+            extra('Reasoning returned by the model', b.thinking)
           if (b.type === 'text') text(b.text)
           if (b.type === 'toolCall') {
             row.append(el('b', b.name + ' · ' + b.id))

@@ -3,7 +3,8 @@ import { icon } from '../ui'
 import { settings } from '../config'
 import { renderer } from '../render'
 import { traceChannel } from '../store'
-import { plain } from './context'
+import { plain, reasoning } from './context'
+import { createProgress } from './progress'
 import type { Entry } from './notebook'
 
 function element(tag: string, text = '', cls = '') {
@@ -13,7 +14,7 @@ function element(tag: string, text = '', cls = '') {
   return el
 }
 
-function detail(label: string, text: string) {
+function detail(label: string, text: string, expanded = false) {
   const el = document.createElement('details')
   const summary = element('summary')
   summary.append(icon('ChevronUp'), element('span', label))
@@ -21,6 +22,10 @@ function detail(label: string, text: string) {
   const refresh = () => {
     el.querySelector('pre')?.remove()
     if (el.open) el.append(element('pre', text))
+  }
+  if (expanded) {
+    el.open = true
+    refresh()
   }
   el.ontoggle = refresh
   return Object.assign(el, {
@@ -74,11 +79,29 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
   function bottom() {
     restore(undefined)
   }
+  const progress = createProgress(root, (change) => {
+    const top = position()
+    change()
+    restore(top)
+  })
   const calls = new Map<string, ReturnType<typeof detail>>()
   const searchBox = get('#chat-search')
   const search = get<HTMLInputElement>('#chat-search input')
-  function drawEntry(entry: ChatEntry) {
-    if (entry.kind === 'summary') return detail('Earlier context summarized', entry.text)
+  function thought(text: string, expanded: boolean, count?: number) {
+    const query = search.value.trim().toLowerCase()
+    const label = count ? 'Reasoning · ' + count.toLocaleString() + ' tokens' : 'Reasoning'
+    const row = detail(label, text, expanded || (!!query && text.toLowerCase().includes(query)))
+    row.className = 'chat-reasoning'
+    return row
+  }
+  function drawEntry(entry: ChatEntry, expanded: boolean) {
+    if (entry.kind === 'summary') {
+      const summary = detail('Earlier context summarized', entry.text)
+      if (!entry.thinking) return summary
+      const row = element('div')
+      row.append(thought(entry.thinking, expanded, entry.usage?.reasoning), summary)
+      return row
+    }
     if (entry.kind === 'undo')
       return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
     const m = entry.message
@@ -96,6 +119,8 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     }
     if (m.role !== 'assistant') return
     const row = element('div', '', 'chat-reply')
+    const thinking = reasoning(m)
+    if (thinking) row.append(thought(thinking, expanded, m.usage?.reasoning))
     const text = plain(m)
     if (text) {
       const article = document.createElement('article')
@@ -124,8 +149,8 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
       row.append(element('div', 'Response limit reached. Send a message to continue.', 'chat-event'))
     return row
   }
-  function append(entry: ChatEntry) {
-    const row = drawEntry(entry)
+  function append(entry: ChatEntry, expanded = false) {
+    const row = drawEntry(entry, expanded)
     if (row) transcript.append(row)
   }
   function draw() {
@@ -139,13 +164,19 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
             const m = e.message
             const text =
               m.role === 'assistant'
-                ? plain(m) + ' ' + JSON.stringify(m.content.filter((b) => b.type === 'toolCall'))
+                ? plain(m) +
+                  ' ' +
+                  reasoning(m) +
+                  ' ' +
+                  JSON.stringify(m.content.filter((b) => b.type === 'toolCall'))
                 : m.role === 'user'
                   ? promptText(m)
                   : plain(m)
             return text.toLowerCase().includes(query)
           }
-          return (e.kind === 'summary' ? e.text : e.paths.join(' ')).toLowerCase().includes(query)
+          return (e.kind === 'summary' ? e.text + ' ' + (e.thinking ?? '') : e.paths.join(' '))
+            .toLowerCase()
+            .includes(query)
         })
       : visible
     if (query && !entries.length) transcript.append(element('p', 'No matches.'))
@@ -184,9 +215,11 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     log.push(entry)
     if (!inChat(entry)) return
     const top = position()
-    if (entry.kind === 'message' && entry.message.role === 'assistant') stream.textContent = ''
+    const assistant = entry.kind === 'message' && entry.message.role === 'assistant'
+    if (assistant) stream.textContent = ''
+    const expanded = (assistant || entry.kind === 'summary') && progress.finish()
     if (search.value) draw()
-    else append(entry)
+    else append(entry, expanded)
     restore(top)
   }
   function showQueue(pending: Message[]) {
@@ -209,6 +242,7 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
   }
   draw()
   return {
+    progress,
     recorded,
     update,
     bottom,

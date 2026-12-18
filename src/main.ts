@@ -442,6 +442,10 @@ async function start() {
       }
       e.preventDefault()
       e.stopPropagation()
+      if (action === 'agent') {
+        if (e.repeat) return
+        if (e.target instanceof Element && e.target.closest('#chat')) return agent?.close()
+      }
       command(action)
     },
     true,

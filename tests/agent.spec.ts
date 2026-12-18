@@ -90,10 +90,13 @@ async function ask(page: Page, text: string) {
   await page.keyboard.press('Enter')
 }
 async function close(page: Page) {
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('#chat')).toHaveCount(0)
   await expect(page.locator('.cm-content')).toBeFocused()
 }
-test('Ctrl K opens and refocuses chat without losing a draft or editor selection', async ({ page }) => {
+test('Esc keeps chat visible, Ctrl K focuses or hides it without losing drafts or editor selections', async ({
+  page,
+}) => {
   const { requests, errors } = await router(page, [])
   const composer = page.getByLabel('Message agent')
   await page.keyboard.type('V')
@@ -102,13 +105,22 @@ test('Ctrl K opens and refocuses chat without losing a draft or editor selection
   await expect(page.locator('#chat-note')).toContainText('selection')
   await enterKey(page)
   await composer.fill('Unsent draft')
-  await close(page)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(composer).toBeVisible()
+  await expect(page.locator('#chat-note')).toContainText('selection')
   await page.keyboard.press('Escape')
   await page.keyboard.type('A more')
   await page.keyboard.press('Control+k')
   await expect(composer).toBeFocused()
   await expect(composer).toHaveValue('Unsent draft')
-  await page.locator('.cm-content').focus()
+  await close(page)
+  await page.keyboard.press('Meta+k')
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('Unsent draft')
+  await page.keyboard.press('Meta+k')
+  await expect(page.locator('#chat')).toHaveCount(0)
+  await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.press('Meta+k')
   await expect(composer).toBeFocused()
   await expect(composer).toHaveValue('Unsent draft')
@@ -210,6 +222,97 @@ test('a direct multi-file edit, cross-note context, restart and undo', async ({ 
   expect(errors).toEqual([])
 })
 
+test('thinking expands live, follows the run, and stays separate from the reply', async ({ page }) => {
+  const { requests, errors } = await router(page, [])
+  // Deliver individual SSE chunks to the real provider adapter, pausing between stages.
+  const stream = await page.evaluateHandle((url) => {
+    const original = window.fetch
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        controller = c
+      },
+    })
+    window.fetch = async (input, init) => {
+      if ((input instanceof Request ? input.url : String(input)) !== url) return original(input, init)
+      return new Response(stream, {
+        headers: { 'content-type': 'text/event-stream' },
+      })
+    }
+    return (data: string) => {
+      controller.enqueue(new TextEncoder().encode(data))
+      if (data.includes('[DONE]')) controller.close()
+    }
+  }, url)
+  function send(delta: object, done = false) {
+    const chunk = {
+      id: 'stream-test',
+      object: 'chat.completion.chunk',
+      model,
+      created: 1,
+      choices: [{ index: 0, delta, finish_reason: done ? 'stop' : null }],
+    }
+    return stream.evaluate(
+      (write, data) => write(data),
+      'data: ' + JSON.stringify(chunk) + '\n\n' + (done ? 'data: [DONE]\n\n' : ''),
+    )
+  }
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Make a plan.')
+  const status = page.locator('#chat-progress')
+  const body = page.locator('#chat-progress-body')
+  const field = page.getByLabel('Message agent')
+  await expect(status).toContainText('Thinking')
+  await expect(status).toHaveAttribute('aria-expanded', 'false')
+  await status.click()
+  await expect(body).toContainText('Waiting for the model')
+  await expect(page.locator('#chat-elapsed')).toHaveText(/[1-9]\d*s/)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(body).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(field).toBeFocused()
+  await status.click()
+  await expect(body).toBeHidden()
+  await send({ role: 'assistant' })
+  await send({ reasoning: 'First step. ' })
+  await close(page)
+  await expect(page.locator('#agent-status')).toContainText('Thinking')
+  await page.keyboard.press('Control+k')
+  await expect(page.locator('#chat-elapsed')).not.toHaveText('0s')
+  await expect(body).toBeEmpty()
+  await status.focus()
+  await page.keyboard.press('Enter')
+  await expect(body).toHaveText('First step.')
+  await send({ reasoning: 'Check <script>.' })
+  await expect(body).toHaveText('First step. Check <script>.')
+  await expect(body.locator('script')).toHaveCount(0)
+  await send({ content: 'My reply.' })
+  await expect(status).toContainText('Writing')
+  await expect(page.locator('#chat-stream')).toHaveText('My reply.')
+  await expect(body).toContainText('First step.')
+  await send({}, true)
+  await expect(status).toBeHidden()
+  await expect(body).toBeEmpty()
+  await expect(field).toBeFocused()
+  const saved = page.locator('#chat-log .chat-reasoning')
+  await expect(saved.locator('pre')).toHaveText('First step. Check <script>.')
+  await expect(page.locator('.chat-reply article')).toHaveText('My reply.')
+  await saved.locator('summary').click()
+  await expect(saved.locator('pre')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page)
+  await expect(saved.locator('pre')).toHaveCount(0)
+  await page.keyboard.press('Control+f')
+  await page.getByLabel('Search chat').fill('First step')
+  await expect(saved.locator('pre')).toHaveText('First step. Check <script>.')
+  await expect(page.locator('#chat script')).toHaveCount(0)
+  expect(requests).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('hide chat during streaming, steer a discussion, preserve editor focus, stop a request', async ({
   page,
 }) => {
@@ -239,10 +342,15 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
   expect(JSON.stringify(requests[1])).toContain('Keep it short.')
   await open(page)
   await expect(page.locator('#chat-log')).toContainText('A short reply.')
+  await expect(page.locator('#chat-log .chat-reasoning')).toHaveCount(0)
   await ask(page, 'Stop me.')
   await expect.poll(() => requests.length).toBe(3)
+  await page.locator('#chat-progress').click()
   await page.keyboard.press('Control+c')
   await expect(page.locator('#chat-stop')).toBeHidden()
+  await expect(page.locator('#chat-progress')).toBeHidden()
+  await expect(page.locator('#chat-progress-body')).toBeHidden()
+  await expect(page.locator('#chat-elapsed')).toBeEmpty()
   last.resolve('No.')
   await expect(page.locator('#chat-log')).toContainText('Stopped')
   expect(errors).toEqual([])
@@ -744,6 +852,12 @@ test('usage and instructions persist across runs, tool calls, compaction and rel
   await expect(trace.locator('#trace')).toContainText('System prompt')
   await expect(trace.locator('#trace')).toContainText('Provider reasoning sample <script>')
   await expect(page.locator('#chat')).not.toContainText('Provider reasoning sample')
+  const thoughts = page.locator('#chat-log .chat-reasoning')
+  await expect(thoughts).toHaveCount(4)
+  await expect(thoughts.first()).toContainText('5 tokens')
+  await thoughts.nth(2).locator('summary').click()
+  await expect(thoughts.nth(2).locator('pre')).toHaveText('Provider reasoning sample <script>')
+  await expect(page.locator('#chat-log script')).toHaveCount(0)
   await expect(trace.locator('#trace script')).toHaveCount(0)
   const bodies = trace.locator('details').filter({ hasText: 'Request body' })
   for (let i = 0; i < requests.length; i++) {

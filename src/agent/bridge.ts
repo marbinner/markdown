@@ -52,6 +52,7 @@ export function connectAgent(view: EditorView, host: EditorHost) {
 
   return {
     open,
+    close: () => panel?.close(),
     trace: openTrace,
     note: () => panel?.note(),
     configure: () => panel?.configure(),

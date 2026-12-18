@@ -2,7 +2,15 @@ import { Agent, type AgentEvent } from '@earendil-works/pi-agent-core'
 import { normalizeContext, type Message, type Model, type UserMessage } from '@earendil-works/pi-ai'
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions'
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate'
-import { compactionCut, history, plain, serializeForSummary, summaryMessage, user } from './context.ts'
+import {
+  compactionCut,
+  history,
+  plain,
+  reasoning,
+  serializeForSummary,
+  summaryMessage,
+  user,
+} from './context.ts'
 import { systemPrompt } from './instructions.ts'
 import type { RequestEntry } from './requests.ts'
 import type { Entry, Notebook, Summary } from './notebook.ts'
@@ -41,6 +49,7 @@ interface Session {
   apiKey: string
   record: (e: Entry) => Promise<void>
   status: (s: string) => void
+  thinking: (text: string) => void
   update: (message?: Message) => void
 }
 
@@ -53,6 +62,7 @@ export function createRun({
   apiKey,
   record,
   status,
+  thinking,
   update,
 }: Session) {
   const model = openRouter(modelId)
@@ -78,14 +88,18 @@ export function createRun({
       return input
     }
     status('Compacting')
-    const result = await streamSimple(
+    const stream = streamSimple(
       model,
       normalizeContext({
         systemPrompt: summarize,
         messages: [user(serializeForSummary([...prefix, ...tail.slice(0, cut)]))],
       }),
       { apiKey, signal, maxTokens: 4096, onPayload: (body) => capture(body, 'compaction', apiKey) },
-    ).result()
+    )
+    for await (const event of stream)
+      if (event.type === 'thinking_delta' || event.type === 'thinking_end')
+        thinking(reasoning(event.partial))
+    const result = await stream.result()
     if (signal?.aborted || result.stopReason !== 'stop' || !plain(result).trim()) {
       await record({ kind: 'failedSummary', usage: result.usage })
       signal?.throwIfAborted()
@@ -96,10 +110,7 @@ export function createRun({
       count: previous + skipped + cut,
       text: plain(result),
       usage: result.usage,
-      thinking: result.content
-        .filter((b) => b.type === 'thinking')
-        .map((b) => b.thinking)
-        .join('\n'),
+      thinking: reasoning(result),
     }
     await record(next)
     current = next
@@ -137,9 +148,16 @@ export function createRun({
       case 'tool_execution_start':
         status('Running ' + event.toolName)
         break
-      case 'message_update':
-        if (event.assistantMessageEvent.type === 'text_delta') update(event.message)
+      case 'message_update': {
+        const part = event.assistantMessageEvent
+        if (part.type === 'thinking_start') status('Thinking')
+        if (part.type === 'thinking_delta' || part.type === 'thinking_end')
+          thinking(reasoning(part.partial))
+        if (part.type === 'text_start') status('Writing')
+        if (part.type === 'text_delta') update(event.message)
+        if (part.type === 'toolcall_start') status('Preparing tool')
         break
+      }
       case 'message_end': {
         if (event.message.role === 'system') return
         const m = event.message
