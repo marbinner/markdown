@@ -13,6 +13,10 @@ export function visible(note?: Note) {
   return note && !note.deleted ? note : undefined
 }
 
+export function visibleNotes(notes: ReadonlyMap<string, Note>) {
+  return [...notes.values()].filter((note) => !note.deleted)
+}
+
 export const lineFeeds = (text: string) => text.replace(/\r\n?/g, '\n')
 
 const pathLimit = 512

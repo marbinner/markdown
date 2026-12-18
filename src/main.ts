@@ -11,7 +11,7 @@ import { fileActions } from './fileActions'
 import { showStatus, backupDetails } from './status'
 import { files } from './files'
 import { documentOutline } from './outline'
-import { availableName, lineFeeds, noteName, visible, type Note } from './notebook'
+import { availableName, lineFeeds, noteName, visible, visibleNotes, type Note } from './notebook'
 import { preview } from './preview'
 import { openStore } from './store'
 import { autosave } from './autosave'
@@ -28,7 +28,7 @@ appearance()
 async function start() {
   const store = await openStore()
   const { notes } = store
-  const list = () => [...notes.values()].filter((n) => !n.deleted)
+  const list = () => visibleNotes(notes)
   function firstNote() {
     for (const note of notes.values()) if (!note.deleted) return note.path
     const path = availableName('Untitled.md', notes)
@@ -311,7 +311,7 @@ async function start() {
       case 'new':
       case 'grepnotes':
       case 'commands':
-        return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
+        return picker(name, { notes, selected, recent: store.recent, run: command, open: openNote })
       case 'repo': {
         const url = repositoryUrl(sync.repo)
         if (!url) return account(sync, store)

@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { defaults, migrate, parseSettings } from '../src/settings.ts'
-import { findFiles, grep } from '../src/search.ts'
+import { findFiles, grep, noteIndex } from '../src/search.ts'
+import { commandSearch } from '../src/commands.ts'
 
 test('existing preferences migrate without including credentials or app state', () => {
   const storage: Record<string, string> = {
@@ -69,6 +70,33 @@ test('file search ranks basenames and grep keeps individual line matches', () =>
     ],
   )
   assert.equal(grep(notes, '').length, 0)
+})
+
+test('command search understands modifier separators and the literal plus binding', () => {
+  const search = commandSearch(defaults(false).keys)
+  for (const [key, action] of [
+    ['Ctrl+Shift+Enter', 'trace'],
+    ['cmd + shift + f', 'grepnotes'],
+    ['⌘Shift+O', 'outline'],
+    ['Space +', 'larger'],
+    ['space+s', 'open'],
+    ['ctrl+k', 'agent'],
+  ])
+    assert.equal(search(key)[0]?.action.execute, action, key)
+})
+
+test('file search keeps original column offsets and invalidates edits and replacements', () => {
+  const read = noteIndex()
+  const note = { path: 'Topic.md', cursor: 0, text: 'Heading\rİstanbul answer' }
+  const indexed = read(note)
+  assert.equal(findFiles([note], 'answer', true, read)[0].column, 9)
+  assert.equal(grep([note], 'answer', 20, read)[0].line, 2)
+  assert.equal(read(note), indexed)
+  note.text = 'Other idea'
+  assert.equal(findFiles([note], 'answer', true, read).length, 0)
+  assert.equal(grep([note], 'idea', 20, read)[0].column, 6)
+  const replacement = { ...note, text: 'New answer' }
+  assert.equal(findFiles([replacement], 'answer', true, read)[0].column, 4)
 })
 
 test('existing layouts and custom bindings survive new live and picker defaults', () => {

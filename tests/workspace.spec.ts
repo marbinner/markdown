@@ -394,6 +394,8 @@ test('Ctrl P searches commands and Vim keys, Ctrl O opens notes and both switch 
     )
     await query.fill('ciw')
     await expect(selected).toContainText('Change inside word')
+    await query.fill('Ctrl+Shift+O')
+    await expect(selected).toContainText('Toggle document outline')
     await query.fill('Ctrl+O')
     await expect(selected).toContainText('Find or create a note')
     await page.keyboard.press(modifier + '+o')

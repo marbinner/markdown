@@ -12,6 +12,37 @@ export type Hit = {
   offset?: number
 }
 
+// Lowercasing a dotted capital I normally inserts an extra combining mark.
+// Keep offsets aligned with the original text for highlighting and jumps.
+function fold(text: string) {
+  const lower = text.toLowerCase()
+  return lower.length === text.length ? lower : text.replaceAll('İ', 'I').toLowerCase()
+}
+
+// Scope the cache to an open picker. An edit can mutate an existing Note,
+// while sync can replace it altogether. In either case read the latest text.
+export function noteIndex() {
+  type Indexed = { source: string; lines: string[]; lower: string[] }
+  const cache = new WeakMap<Note, Indexed>()
+  return (note: Note) => {
+    const cached = cache.get(note)
+    if (cached?.source === note.text) return cached
+    const lines = note.text.split(/\r\n?|\n/)
+    let lower: string[] | undefined
+    const indexed = {
+      source: note.text,
+      lines,
+      // Browsing recent files only needs the original preview lines.
+      get lower() {
+        lower ??= lines.map(fold)
+        return lower
+      },
+    }
+    cache.set(note, indexed)
+    return indexed
+  }
+}
+
 // Positions are UTF-16 offsets, as used by CodeMirror and String.slice.
 function match(lower: string, needle: string, maxGap = Infinity): Match | undefined {
   if (!needle) return { score: 0, positions: [] }
@@ -51,8 +82,8 @@ function match(lower: string, needle: string, maxGap = Infinity): Match | undefi
 
 // Prefer short basenames over directory matches.
 export function fuzzy(label: string, term: string) {
-  const lower = label.toLowerCase()
-  const needle = term.toLowerCase().trim()
+  const lower = fold(label)
+  const needle = fold(term).trim()
   const hit = match(lower, needle)
   if (!hit || !needle) return hit
   const start = lower.lastIndexOf('/') + 1
@@ -77,18 +108,19 @@ function snippet(path: string, text: string, line: number, positions: number[]):
 }
 
 // Keep one row per note. Literal paths win, but an exact line can beat a loose path match.
-export function findFiles(notes: Note[], query: string, contents = true): Hit[] {
-  const needle = query.trim().toLowerCase()
+export function findFiles(notes: Note[], query: string, contents = true, read = noteIndex()): Hit[] {
+  const needle = fold(query.trim())
   if (!needle) return notes.map(({ path }) => ({ path, label: path, positions: [] }))
   const hits: RankedHit[] = []
   const maxGap = Math.max(8, needle.length * 3)
-  for (const { path, text } of notes) {
+  for (const note of notes) {
+    const { path } = note
     const name = fuzzy(path, needle)
     let best: RankedHit | undefined = name && { ...name, label: path, path }
-    if (contents && !path.toLowerCase().includes(needle)) {
-      const lines = text.split(/\r?\n/)
+    if (contents && !fold(path).includes(needle)) {
+      const { lines, lower } = read(note)
       for (let i = 0; i < lines.length; i++) {
-        const hit = match(lines[i].toLowerCase(), needle, maxGap)
+        const hit = match(lower[i], needle, maxGap)
         if (!hit) continue
         const score = hit.score - Math.min(10, lines[i].length / 100)
         if (!best || score > best.score)
@@ -100,21 +132,20 @@ export function findFiles(notes: Note[], query: string, contents = true): Hit[] 
   return hits.sort((a, b) => b.score - a.score)
 }
 
-export function grep(notes: Note[], query: string, limit = 200): Hit[] {
-  const needle = query.toLowerCase().trim()
+export function grep(notes: Note[], query: string, limit = 200, read = noteIndex()): Hit[] {
+  const needle = fold(query.trim())
   const hits: Hit[] = []
   if (!needle) return hits
   for (const note of notes) {
-    let line = 0
-    for (const text of note.text.split(/\r?\n/)) {
-      line++
-      const column = text.toLowerCase().indexOf(needle)
+    const { lines, lower } = read(note)
+    for (let i = 0; i < lines.length; i++) {
+      const column = lower[i].indexOf(needle)
       if (column < 0) continue
       hits.push(
         snippet(
           note.path,
-          text,
-          line,
+          lines[i],
+          i + 1,
           Array.from({ length: needle.length }, (_, i) => column + i),
         ),
       )

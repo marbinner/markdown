@@ -1,78 +1,17 @@
 import { $, dialog, icon, modal } from './ui'
-import { findFiles, fuzzy, grep, type Hit } from './search'
-import { noteName, type Note } from './notebook'
+import { findFiles, noteIndex, grep, type Hit } from './search'
+import { noteName, visible, visibleNotes, type Note } from './notebook'
 import { settings } from './config'
-import type { Command } from './settings'
-import { labels, shortcuts, extras, vimHelp, exPrefixes } from './commands'
+import { labels, commandSearch, type PaletteAction } from './commands'
 
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands'
-type Action = { label: string; execute?: string; keys: string[] }
-type Row = { label: string; positions: number[]; hit?: Hit; action?: Action; create?: string }
+type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
 type Options = {
-  list: () => Note[]
+  notes: ReadonlyMap<string, Note>
   selected: string
   recent: string[]
   run: (name: string, arg?: string) => void
   open: (path: string, line?: number, column?: number) => void
-}
-
-function actions(): Action[] {
-  const rows: Action[] = []
-  for (const name of Object.keys(labels) as Command[]) {
-    const keys = [
-      shortcuts[name],
-      name === 'open' && settings.keys.find && 'Space ' + settings.keys.find,
-      settings.keys[name] && 'Space ' + settings.keys[name],
-      ':' + (exPrefixes[name] ?? name),
-    ].filter((s): s is string => !!s)
-    rows.push({ label: labels[name], execute: name, keys })
-  }
-  for (const [label, execute, key] of extras)
-    rows.push({ label, execute, keys: [key, ':' + execute].filter(Boolean) })
-  for (const [label, key] of vimHelp) rows.push({ label, keys: [key] })
-  return rows
-}
-
-const keywords: Record<string, string> = {
-  open: 'find files open file telescope search documents switch note open recent files fuzzy contents',
-  grepnotes: 'find text live grep search files',
-  outline: 'table of contents toc headings sections hierarchy outline navigation',
-  notes: 'file explorer navigation tree left navbar toggle sidebar',
-  numbers: 'absolute relative line numbers off',
-  commands: 'run actions commands command palette help search keybindings keys keyboard shortcuts',
-  narrower: 'narrower reduce shrink width',
-  wider: 'wider expand width',
-  larger: 'increase font size zoom in',
-  smaller: 'decrease font size zoom out',
-  config: 'preferences settings keymap config.json',
-  remove: 'delete file remove file',
-  rename: 'rename file move file',
-  new: 'new file create note',
-  account: 'login logout sign out git backup',
-  repo: 'github repo private repository open synced notes on github',
-}
-
-function searchActions(query: string): Row[] {
-  const term = query.trim().toLowerCase()
-  const key = term
-    .replace(/\s/g, '')
-    .replace(/^(ctrl|cmd|⌘)\+?/, 'ctrl')
-    .replace(/^space\+(?=.)/, 'space')
-  return actions()
-    .flatMap((action) => {
-      const hit = fuzzy(action.label, term)
-      const shortcuts = action.keys.map((s) => s.toLowerCase().replaceAll(' ', ''))
-      const words = keywords[action.execute ?? ''] ?? ''
-      let score = hit?.score
-      if (term && action.label.toLowerCase().startsWith(term)) score = (score ?? 0) + 15
-      if (term && words.includes(term)) score = Math.max(score ?? 0, 80)
-      if (key && shortcuts.some((s) => s.includes(key))) score = Math.max(score ?? 0, 85)
-      if (key && shortcuts.some((s) => s === key || s === 'space' + key)) score = 200
-      if (term && action.execute === term) score = 250
-      if (score === undefined) return []
-      return [{ label: action.label, action, positions: hit?.positions ?? [], score }]
-    })
-    .sort((a, b) => b.score - a.score)
 }
 
 function mark(target: HTMLElement, text: string, positions: number[]) {
@@ -89,7 +28,8 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 }
 
 export function picker(mode: Mode, opts: Options) {
-  const palette = mode === 'commands'
+  const palette = mode === 'commands' ? commandSearch(settings.keys) : undefined
+  const read = noteIndex()
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
   const placeholder = palette
@@ -132,7 +72,7 @@ export function picker(mode: Mode, opts: Options) {
     if (palette || !$('#excerpt').clientWidth) return
     const row = rows[index]
     const data = row?.hit
-    const note = data && opts.list().find((n) => n.path === data.path)
+    const note = data && visible(opts.notes.get(data.path))
     $('#excerpt b').textContent = data?.path || row?.create || ''
     const pre = $('#excerpt pre')
     pre.replaceChildren()
@@ -140,7 +80,7 @@ export function picker(mode: Mode, opts: Options) {
       pre.textContent = row?.create ? 'New note' : ''
       return
     }
-    const lines = note.text.split(/\r?\n/)
+    const { lines } = read(note)
     const focus = data?.line ?? 1
     const start = Math.max(0, focus - 7)
     lines.slice(start, start + 40).forEach((line, i) => {
@@ -196,12 +136,12 @@ export function picker(mode: Mode, opts: Options) {
   function draw() {
     const q = input.value.trim()
     let empty = content && !q ? 'Type to search the text of every note.' : 'No matches'
-    if (palette) rows = searchActions(q)
+    if (palette) rows = palette(q)
     else {
-      const notes = opts.list()
+      const notes = visibleNotes(opts.notes)
       if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
       else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
-      const hits = content ? grep(notes, q, limit + 1) : findFiles(notes, q, !creating)
+      const hits = content ? grep(notes, q, limit + 1, read) : findFiles(notes, q, !creating, read)
       more = hits.length > limit
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
       if (creating && !q) {
