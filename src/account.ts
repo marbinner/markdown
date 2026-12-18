@@ -17,7 +17,7 @@ export function account(sync: Sync, store: Store) {
        <button class="wide outline" id="signout">Sign out and keep local notes</button>`
     : ''
   const connect = `<p>Sync this device’s notes with a private GitHub repository. Local copies stay in this browser.</p>
-    ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p>Choose a repository after sign-in. This browser will stay signed in, so use a trusted device.</p>' : ''}
+    ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p id="login-info">Choose a repository after sign-in. This browser will stay signed in, so use a trusted device.</p>' : ''}
     ${configured ? '<details><summary>Use a personal access token</summary>' : ''}
     <form>
       <p>Initialize a <a href="https://github.com/new" target="_blank" rel="noreferrer">private repository</a> with a README. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> with Contents read and write access for only that repository.</p>
@@ -62,7 +62,14 @@ export function account(sync: Sync, store: Store) {
       $<HTMLInputElement>('[name=remember]').disabled = true
       $('#remember-info').textContent = 'This browser can only keep your token until reload.'
     }
-    if (configured) $('#login').onclick = () => void login()
+    if (configured) {
+      const info = $('#login-info')
+      $('#login').onclick = () =>
+        void login().catch(() => {
+          info.textContent =
+            'Could not start GitHub sign-in. Check browser storage or use a personal access token.'
+        })
+    }
     submit((data) =>
       sync.connect(
         { repo: String(data.get('repo')).trim(), token: String(data.get('token')).trim() },

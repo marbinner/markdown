@@ -1,15 +1,25 @@
 import { defaults, migrate, parseSettings, type Settings } from './settings'
-import { $, body, dialog, message, modal, notify, submit } from './ui'
+import { $, body, message, modal, notify, submit } from './ui'
 import { download } from './export'
 
 const key = 'folio:' + import.meta.env.BASE_URL + 'config.json'
 const touch = matchMedia('(pointer:coarse)').matches
+function persist(text: string) {
+  try {
+    localStorage.setItem(key, text)
+    return true
+  } catch {
+    // Keep navigation and editing available even when storage is full.
+    queueMicrotask(() => notify('Could not save preferences. Changes last until you reload.'))
+    return false
+  }
+}
 function load() {
   try {
     const saved = localStorage.getItem(key)
     const config = saved === null ? migrate(localStorage, touch) : parseSettings(saved, touch)
     const normalized = JSON.stringify(config)
-    if (saved !== normalized) localStorage.setItem(key, normalized)
+    if (saved !== normalized) persist(normalized)
     return config
   } catch {
     notify('Could not read preferences. Using defaults for now.')
@@ -19,12 +29,11 @@ function load() {
 export const settings = load()
 
 export function saveSettings(patch: Partial<Settings>) {
-  const next = { ...settings, ...patch }
-  localStorage.setItem(key, JSON.stringify(next))
   Object.assign(settings, patch)
+  return persist(JSON.stringify(settings))
 }
 
-export function editConfig(apply: (config: Settings) => void) {
+export function editConfig(apply: (config: Settings) => boolean) {
   modal(
     'config.json',
     `
@@ -94,8 +103,6 @@ export function editConfig(apply: (config: Settings) => void) {
   }
   submit(() => {
     const next = parseSettings(field.value, touch)
-    apply(next)
-    dialog.close()
-    notify('Settings saved in this browser')
+    if (apply(next)) notify('Settings saved in this browser')
   })
 }

@@ -71,6 +71,26 @@ async function signIn(page: Page) {
   await expect(page.locator('#title')).toHaveText('Choose a repository')
 }
 
+test('blocked session storage leaves sign-in on the page with a usable fallback', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError')
+      },
+    })
+  })
+  await page.goto(root)
+  await page.locator('#account').click()
+  await page.locator('#login').click()
+  await expect(page.locator('#login-info')).toContainText('Check browser storage')
+  await page.locator('dialog summary').click()
+  await expect(page.locator('[name=repo]')).toBeEditable()
+  await expect(page).toHaveURL(root)
+  expect(errors).toEqual([])
+})
+
 test('OAuth with PKCE waits for a selection, renews, remembers the chosen repo and clears the device', async ({
   page,
 }) => {

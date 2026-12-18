@@ -35,7 +35,7 @@ async function start() {
     notes.set(path, { path, cursor: 0, text: '', example: true })
     return path
   }
-  const last = store.recent[0] ?? localStorage.lastNote
+  const last = store.recent[0]
   let selected = visible(notes.get(last))?.path ?? firstNote()
   const current = () => notes.get(selected)!
   let statsTimer = 0
@@ -266,7 +266,7 @@ async function start() {
   }
   function configure(patch: Partial<Settings>) {
     const macros = settings.macros.join('\n')
-    saveSettings(patch)
+    const saved = saveSettings(patch)
     appearance()
     cm.reconfigure()
     agent?.configure()
@@ -274,6 +274,7 @@ async function start() {
     layout.update()
     if (macros !== settings.macros.join('\n')) render()
     layout.focus()
+    return saved
   }
   async function save() {
     const path = selected
@@ -343,11 +344,13 @@ async function start() {
       case 'config':
         return editConfig(configure)
       case 'theme':
-        return configure({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' })
+        return void configure({
+          theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
+        })
       case 'togglevim':
-        return configure({ vim: !settings.vim })
+        return void configure({ vim: !settings.vim })
       case 'togglewrap':
-        return configure({ wrap: !settings.wrap })
+        return void configure({ wrap: !settings.wrap })
       case 'numbers': {
         const next = { absolute: 'relative', relative: 'off', off: 'absolute' } as const
         configure({ lineNumbers: next[settings.lineNumbers] })

@@ -32,6 +32,14 @@ export async function openStore() {
   const history = await db.get('meta', 'recent')
   const recent = Array.isArray(history) ? history.filter((path) => typeof path === 'string') : []
   const notes = new Map(all.map((n) => [n.path, n]))
+  if (history === undefined && all.length) {
+    try {
+      const last = localStorage.getItem('lastNote')
+      if (last && notes.has(last)) recent.push(last)
+    } catch {
+      // Legacy selection is optional. The notes themselves are in IndexedDB.
+    }
+  }
   // An initialized but empty notebook means the user deleted the last note.
   if (!all.length && history === undefined) {
     const note = { path: 'Gaussian integral.md', text: sample, cursor: 0, example: true }
@@ -56,10 +64,14 @@ export async function openStore() {
           tx.done,
         ])
         traceChannel?.postMessage('clear')
-        localStorage.removeItem('lastNote')
       } catch (error) {
         this.clearing = false
         throw error
+      }
+      try {
+        localStorage.removeItem('lastNote')
+      } catch {
+        // A blocked legacy store cannot undo a committed database clear.
       }
     },
     async opened(path: string) {

@@ -234,6 +234,37 @@ for (const remote of ['Their version', undefined]) {
   )
 }
 
+test('blocked preferences do not block notes, keyboard navigation or saves', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage disabled', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('./')
+  const editor = page.locator('.cm-content')
+  await expect(editor).toBeFocused()
+  await page.keyboard.press('Control+b')
+  await expect(page.locator('#files')).toBeVisible()
+  await expect(page.locator('#toast')).toContainText('Could not save preferences')
+  await page.keyboard.press('Control+b')
+  await page.keyboard.press('Control+,')
+  await page.getByRole('textbox', { name: 'config.json' }).fill('{"theme":"dark"}')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('#toast')).toContainText('Changes last until you reload')
+  await expect(editor).toBeFocused()
+  await page.keyboard.type('A changed')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.reload()
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral changed')
+  expect(errors).toEqual([])
+})
+
 test('Ctrl S retries a failed local save even after changing notes', async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
