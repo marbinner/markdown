@@ -1,27 +1,26 @@
 import { $, icon } from './ui'
-import { fuzzy } from './search'
 import { saveSettings, settings } from './config'
 import type { Note } from './notebook'
 
-export function files(list: () => Note[], current: () => string, select: (path: string) => void) {
+export function files(
+  list: () => Note[],
+  current: () => string,
+  select: (path: string) => void,
+  focusEditor: () => void,
+) {
   const sidebar = $('aside'),
-    root = $('#files'),
-    input = $<HTMLInputElement>('#find input')
+    root = $('#files')
   function draw() {
     if (sidebar.hidden) return
     root.replaceChildren()
-    const term = input.value.toLowerCase()
     const folders = new Map<string, HTMLElement>()
-    const matches = list()
-      .map((note) => ({ note, score: fuzzy(note.path, term)?.score }))
-      .filter(({ score }) => score !== undefined)
-      .sort((a, b) => b.score! - a.score! || a.note.path.localeCompare(b.note.path))
-    for (const { note } of matches) {
+    const notes = list().sort((a, b) => a.path.localeCompare(b.path))
+    for (const note of notes) {
       const parts = note.path.split('/')
       const file = parts.pop()!
       let parent = root,
         path = ''
-      for (const part of term ? [] : parts) {
+      for (const part of parts) {
         path += part + '/'
         if (!folders.has(path)) {
           const group = document.createElement('details'),
@@ -39,46 +38,39 @@ export function files(list: () => Note[], current: () => string, select: (path: 
       }
       const el = document.createElement('button')
       const label = document.createElement('span')
-      label.textContent = term ? note.path : file
+      label.textContent = file
       el.className = note.path === current() ? 'current' : ''
       el.title = note.path
       el.append(icon(note.conflict ? 'TriangleAlert' : 'FileText'), label)
-      el.onclick = () => {
-        if (window.innerWidth <= 1100) show(false)
-        select(note.path)
-      }
+      el.onclick = () => select(note.path)
       parent.append(el)
     }
-    if (!matches.length) root.textContent = 'No matching notes'
+    if (!notes.length) root.textContent = 'No notes'
   }
   function show(on = !!sidebar.hidden, focus = true) {
     if (settings.sidebar !== on) saveSettings({ sidebar: on })
     sidebar.hidden = !on
     $('#sidebar').setAttribute('aria-expanded', String(on))
-    if (on) {
-      input.value = ''
-      draw()
-      if (focus) input.focus()
-    } else if (focus) {
-      $('.cm-content').focus()
-    }
+    if (on) draw()
+    if (focus) focusEditor()
   }
-  input.oninput = draw
   sidebar.onkeydown = (e) => {
-    const buttons = [...root.querySelectorAll('button')].filter((el) => el.getClientRects().length)
-    if (e.key === 'Enter' && document.activeElement === input) buttons[0]?.click()
     if (e.key === 'Escape') {
       e.preventDefault()
       show(false)
     }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const buttons = [...root.querySelectorAll<HTMLElement>('button, summary')].filter(
+        (el) => el.getClientRects().length,
+      )
+      const at = buttons.indexOf(document.activeElement as HTMLElement)
       const next = at + (e.key === 'ArrowDown' ? 1 : -1)
-      if (next < 0) input.focus()
-      else buttons[next]?.focus()
+      buttons[next]?.focus()
     }
   }
+  // Keep the selection and Vim mode intact through pointer toggles too.
+  for (const button of [$('#sidebar'), $('#close')]) button.onmousedown = (e) => e.preventDefault()
   $('#sidebar').onclick = () => show()
   $('#close').onclick = () => show(false)
   show(settings.sidebar, false)

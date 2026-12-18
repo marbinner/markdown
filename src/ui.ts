@@ -3,7 +3,6 @@ import {
   type IconNode,
   PanelLeft,
   ChevronUp,
-  Rows2,
   RotateCcw,
   AlignCenter,
   UserRound,
@@ -37,7 +36,6 @@ import {
 const icons = {
   PanelLeft,
   ChevronUp,
-  Rows2,
   RotateCcw,
   AlignCenter,
   UserRound,

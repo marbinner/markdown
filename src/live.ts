@@ -50,7 +50,7 @@ class RenderedBlock extends WidgetType {
   toDOM(view: EditorView) {
     const el = document.createElement('div')
     el.className = 'live-block'
-    // Same restricted Markdown/KaTeX output used by the preview and export.
+    // Same restricted Markdown/KaTeX output used for export.
     el.innerHTML = this.html
     for (const node of el.querySelectorAll('[id]')) node.removeAttribute('id')
     for (const link of el.querySelectorAll('a')) link.removeAttribute('href')

@@ -1,6 +1,5 @@
 // Only editor preferences belong here. This file can be shared independently of a notebook.
 export const bindings = {
-  findnote: 'ff',
   open: 'o',
   grepnotes: 'fg',
   notes: 'e',
@@ -12,12 +11,9 @@ export const bindings = {
   import: 'i',
   previous: 'b',
   versions: 'h',
-  commands: 'a',
+  commands: '?',
   config: 'c',
-  shortcuts: '?',
-  zen: 'z',
   live: 'vl',
-  stack: 'vb',
   narrower: '[',
   wider: ']',
   smaller: '-',
@@ -35,14 +31,11 @@ export type Settings = {
   theme: 'system' | 'dark' | 'light'
   vim: boolean
   wrap: boolean
-  lineNumbers: boolean
-  relativeNumbers: boolean
+  lineNumbers: 'absolute' | 'relative' | 'off'
   fontSize: number
   editorWidth: number
   alignment: 'left' | 'center' | 'right'
-  layout: 'live' | 'editor' | 'stack'
-  stackPercent: number
-  scrollSync: boolean
+  layout: 'live' | 'editor'
   sidebar: boolean
   macros: string[]
   keys: typeof bindings
@@ -57,13 +50,10 @@ export function defaults(touch: boolean): Settings {
     theme: 'system',
     vim: !touch,
     wrap: true,
-    lineNumbers: true,
-    relativeNumbers: false,
+    lineNumbers: 'absolute',
     ...defaultSize,
     alignment: 'center',
     layout: 'live',
-    stackPercent: 58,
-    scrollSync: true,
     sidebar: false,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
@@ -81,9 +71,26 @@ export function parseSettings(text: string, touch: boolean): Settings {
   const base = defaults(touch)
   const obj = JSON.parse(text)
   // Upgrade both saved preferences and config files from the old preview layouts.
-  if (obj?.layout === 'split' || obj?.preview === true) obj.layout = 'live'
-  for (const old of ['preview', 'previewSide', 'splitPercent']) delete obj?.[old]
-  for (const old of ['preview', 'split', 'flip']) delete obj?.keys?.[old]
+  if (obj?.layout === 'split' || obj?.layout === 'stack' || obj?.preview === true) obj.layout = 'live'
+  for (const old of ['preview', 'previewSide', 'splitPercent', 'stackPercent', 'scrollSync'])
+    delete obj?.[old]
+  for (const old of ['preview', 'split', 'flip', 'stack', 'zen']) delete obj?.keys?.[old]
+  if (
+    typeof obj?.lineNumbers === 'boolean' ||
+    (obj?.lineNumbers === undefined && obj?.relativeNumbers === true)
+  ) {
+    obj.lineNumbers = obj.lineNumbers === false ? 'off' : obj.relativeNumbers ? 'relative' : 'absolute'
+  }
+  delete obj?.relativeNumbers
+  // Prefer a custom binding over the previous default for the same picker.
+  const keys = obj?.keys
+  if (keys && typeof keys === 'object') {
+    if (keys.findnote && keys.findnote !== 'ff' && (!keys.open || keys.open === 'o'))
+      keys.open = keys.findnote
+    if (keys.shortcuts && (!keys.commands || keys.commands === 'a')) keys.commands = keys.shortcuts
+    delete keys.findnote
+    delete keys.shortcuts
+  }
   checkFields(obj, base, 'config')
   const config: Settings = { ...base, ...obj }
   for (const k of Object.keys(base) as (keyof Settings)[]) {
@@ -92,7 +99,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
   for (const [key, options] of [
     ['theme', ['system', 'light', 'dark']],
     ['alignment', ['left', 'center', 'right']],
-    ['layout', ['live', 'editor', 'stack']],
+    ['layout', ['live', 'editor']],
+    ['lineNumbers', ['absolute', 'relative', 'off']],
   ] as const) {
     if (!options.some((v) => v === config[key]))
       throw new Error(key + ' must be one of ' + options.join(', ') + '.')
@@ -100,7 +108,6 @@ export function parseSettings(text: string, touch: boolean): Settings {
   for (const [key, min, max] of [
     ['fontSize', ...fontRange],
     ['editorWidth', ...widthRange],
-    ['stackPercent', 25, 75],
   ] as const) {
     const value = config[key]
     if (!Number.isInteger(value) || value < min || value > max)
@@ -117,7 +124,16 @@ export function parseSettings(text: string, touch: boolean): Settings {
   const supplied = config.keys
   config.keys = { ...bindings, ...supplied }
   // A newly introduced default must not invalidate an existing custom mapping.
-  for (const name of ['open', 'live', 'narrower', 'wider', 'smaller', 'larger', 'resetsize'] as const) {
+  for (const name of [
+    'open',
+    'commands',
+    'live',
+    'narrower',
+    'wider',
+    'smaller',
+    'larger',
+    'resetsize',
+  ] as const) {
     const key = bindings[name]
     if (
       !Object.hasOwn(supplied, name) &&
@@ -148,8 +164,7 @@ export function migrate(storage: Pick<Storage, 'getItem'>, touch: boolean) {
   if (get('layout') === 'editor') config.layout = 'editor'
   if (get('vim') !== null) config.vim = get('vim') !== 'off'
   config.wrap = get('wrap') !== 'off'
-  config.relativeNumbers = get('relative') === 'on'
-  config.scrollSync = get('scrollSync') !== 'off'
+  if (get('relative') === 'on') config.lineNumbers = 'relative'
   const size = Number(get('size'))
   if (size >= 11 && size <= 28) config.fontSize = Math.round(size)
   const macros = get('macros')

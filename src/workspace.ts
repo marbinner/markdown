@@ -20,28 +20,19 @@ export const hint = (name: Command) =>
 const clamp = (n: number, [low, high]: readonly [number, number]) =>
   Math.max(low, Math.min(high, Math.round(n)))
 
-export function workspace(view: EditorView, reveal: () => Promise<void>) {
+export function workspace(view: EditorView) {
   const app = $('#app')
-  const divider = $('#resize')
   const layoutButton = $('#layout')
-  const icons = { live: 'NotebookPen', editor: 'SquarePen', stack: 'Rows2' } as const
-  let writing: 'editor' | 'live' = 'live'
+  const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
   const focus = () => view.focus()
   const maxWidth = () => clamp($('#source').clientWidth, widthRange)
 
-  function dividerHeight(value: number) {
-    app.style.setProperty('--editor-height', value + '%')
-    divider.setAttribute('aria-valuenow', String(value))
-    divider.setAttribute('aria-valuetext', value + '% editor')
-    view.requestMeasure()
-  }
   function update() {
-    const { layout, alignment, stackPercent } = settings
-    if (layout !== 'stack') writing = layout
+    const { layout, alignment } = settings
     const before = app.dataset.layout
     app.dataset.layout = layout
     app.dataset.align = alignment
-    dividerHeight(stackPercent)
+    view.requestMeasure()
     setIcon(layoutButton, icons[layout])
     if (before !== layout) {
       view.dispatch({
@@ -50,7 +41,6 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
           EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }),
         ],
       })
-      if (layout === 'stack') requestAnimationFrame(() => void reveal())
     }
   }
   function change(patch: Partial<Settings>) {
@@ -67,20 +57,11 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
   }
   function command(name: string) {
     switch (name) {
-      case 'resize':
-        if (settings.layout !== 'stack') change({ layout: 'stack' })
-        divider.focus()
-        notify('Resize with ↑ ↓ · Esc to finish')
-        break
       case 'live':
         change({ layout: settings.layout === 'live' ? 'editor' : 'live' })
         break
       case 'source':
         change({ layout: 'editor' })
-        break
-      case 'zen':
-      case 'stack':
-        change({ layout: settings.layout === 'stack' ? writing : 'stack' })
         break
       case 'position': {
         const positions = ['left', 'center', 'right'] as const
@@ -162,7 +143,6 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
           layout === 'live',
         ],
         ['SquarePen', 'Markdown source', () => command('source'), ':source', layout === 'editor'],
-        ['Rows2', 'Preview below', () => change({ layout: 'stack' }), hint('stack'), layout === 'stack'],
         null,
         [
           'AlignCenter',
@@ -185,29 +165,6 @@ export function workspace(view: EditorView, reveal: () => Promise<void>) {
     )
   }
 
-  function resize(value: number) {
-    const stackPercent = clamp(value, [25, 75])
-    saveSettings({ stackPercent })
-    dividerHeight(stackPercent)
-  }
-  divider.onpointerdown = (e) => {
-    e.preventDefault()
-    const box = $('.panes').getBoundingClientRect()
-    divider.setPointerCapture(e.pointerId)
-    divider.onpointermove = (e) =>
-      dividerHeight(clamp((100 * (e.clientY - box.top)) / box.height, [25, 75]))
-    divider.onlostpointercapture = () => {
-      divider.onpointermove = null
-      resize(Number(divider.getAttribute('aria-valuenow')))
-    }
-  }
-  divider.ondblclick = () => resize(50)
-  divider.onkeydown = (e) => {
-    if (e.key === 'Escape') return focus()
-    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return
-    e.preventDefault()
-    resize(settings.stackPercent + (e.key === 'ArrowUp' ? -2 : 2))
-  }
   update()
   return { command, focus, update }
 }

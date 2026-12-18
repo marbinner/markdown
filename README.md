@@ -85,8 +85,8 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
-| Search commands and shortcuts | Space ? or Space a | Ctrl P |
-| Find or create a note | Space o or Space ff | Ctrl O |
+| Search commands and shortcuts | Space ? | Ctrl P |
+| Find or create a note | Space o | Ctrl O |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |
 | New note, previous note | Space n, Space b | |
@@ -95,14 +95,13 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | Import, export, copy Markdown | Space i, Space x, Space y | |
 | GitHub account, version history | Space g, Space h | |
 | Live preview or plain Markdown | Space vl | Layout menu |
-| Show or hide preview below | Space vb or Space z | |
 | Cycle alignment | Space va | |
 | Narrower, wider | Space [ and Space ] | Layout menu |
 | Zoom out, zoom in | Space - and Space + | Layout menu |
 | Reset width and text size | Space 0 | Layout menu |
 | Change theme, edit config | Space t, Space c | Ctrl , for config |
 
-Open the picker with **Space o** and press **Enter** to return to the last other note. With an empty search, the picker shows recent files first and the current note last. It remembers up to 100 opened paths in this browser. Previewing a row leaves that history unchanged. Once you type, the picker ranks matches by the letters in your query, including folder names. Move with the arrow keys or **Ctrl J/K**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
+Use **Space e** or **Ctrl B** to toggle the file sidebar while keeping the cursor in the editor. Open the picker with **Space o** and press **Enter** to return to the last other note. With an empty search, the picker shows recent files first and the current note last. It remembers up to 100 opened paths in this browser. Previewing a row leaves that history unchanged. Once you type, the picker ranks matches by the letters in your query, including folder names. Move with the arrow keys or **Ctrl J/K**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
 
 ![Fuzzy file picker with a preview of the matching note](docs/picker.png)
 
@@ -112,14 +111,13 @@ The layout button in the bottom bar opens sliders for editor width and text size
 
 ![Editor with the layout menu and width and text size controls](docs/editor.png)
 
-Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus, keyboard commands and the divider in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
+Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus and keyboard commands in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
 
 - Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
-- Set `layout` to `live` for inline preview, `editor` for plain Markdown or `stack` for preview below. Live view is the default. Use `:live` to toggle or `:source` to show plain Markdown. In the stacked view, drag the divider, double-click it for 50/50, or type `:resize` and use the up and down arrows. Esc returns to writing.
-- In `keys`, set the letters after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
+- Set `layout` to `live` for inline rendering or `editor` for plain Markdown. Use `:live` to toggle or `:source` to show plain Markdown. Saved layouts with a separate preview automatically switch to live view.
+- Choose `absolute`, `relative` or `off` for `lineNumbers`. Use `:numbers` to cycle through them.
+- In `keys`, set the keys after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
-
-![Centered editor with the preview docked below](docs/stack.png)
 
 ## Editing and exporting
 
@@ -143,4 +141,4 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Browser tests use simulated API responses for authentication and sync, including a Chromium restart with a saved credential and a pending offline edit. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. To measure 600-formula editing latency, run `npm run benchmark` with the production preview running on port 4173. The benchmark measures DOM updates, excluding screen paint time.
+Browser tests use simulated API responses for authentication and sync, including a Chromium restart with a saved credential and a pending offline edit. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. To measure 600-formula editing latency, run `npm run benchmark` with the production preview running on port 4173. It measures input and inline rendering after moving off the edited heading, excluding screen paint time.

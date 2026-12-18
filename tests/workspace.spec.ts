@@ -18,7 +18,7 @@ async function leader(page: Page, keys: string) {
 
 test('picker creates notes, previews matches, jumps to lines and switches back', async ({ page }) => {
   const query = page.getByRole('combobox')
-  await leader(page, 'ff')
+  await leader(page, 'o')
   await expect(query).toBeFocused()
   await query.fill('Drafts/Ideas')
   await expect(page.getByRole('option', { selected: true })).toContainText('Create Drafts/Ideas.md')
@@ -64,7 +64,7 @@ test('keyboard help searches keys and actions, rename and delete require deliber
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Move/Example.md')
   await expect(page.locator('.cm-content')).toBeFocused()
-  await page.keyboard.press('Control+/')
+  await page.keyboard.press('Control+p')
   await query.fill('delete')
   await page.keyboard.press('Enter')
   await expect(page.locator('#cancel-delete')).toBeFocused()
@@ -75,7 +75,7 @@ test('keyboard help searches keys and actions, rename and delete require deliber
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Untitled.md')
-  await page.keyboard.press('Control+k')
+  await page.keyboard.press('Control+p')
   await query.fill('new')
   await page.keyboard.press('Enter')
   await expect(page.locator('#title')).toHaveText('New note')
@@ -89,14 +89,14 @@ test('browser config validates, downloads, imports and remaps keys immediately a
   const config = page.locator('[name=config]')
   await leader(page, 'c')
   const prefs = JSON.parse(await config.inputValue())
-  prefs.keys.notes = 'ff'
+  prefs.keys.notes = 'o'
   await config.fill(JSON.stringify(prefs))
   await page.keyboard.press('Control+s')
   await expect(page.locator('.error')).toContainText('conflicts')
   prefs.keys.notes = 'l'
   prefs.editorWidth = 610
   prefs.alignment = 'right'
-  prefs.lineNumbers = false
+  prefs.lineNumbers = 'off'
   await config.fill(JSON.stringify(prefs))
   const done = page.waitForEvent('download')
   await page.locator('#save-config').click()
@@ -123,37 +123,32 @@ test('browser config validates, downloads, imports and remaps keys immediately a
   expect(JSON.parse(await config.inputValue())).toEqual(prefs)
 })
 
-test('centered writing and the resizable preview below persist on desktop and mobile', async ({
+test('one full-height editor with inline or plain Markdown persists on desktop and mobile', async ({
   page,
 }) => {
   const app = page.locator('#app')
-  await expect(page.locator('header')).toHaveCount(0)
-  const editor = await page.locator('#editor').boundingBox()
-  expect(editor!.x + editor!.width / 2).toBe(700)
-  await leader(page, 'vb')
-  await expect(app).toHaveAttribute('data-layout', 'stack')
-  await expect(page.locator('article')).toBeVisible()
-  const divider = page.getByRole('separator')
-  await divider.focus()
-  await page.keyboard.press('ArrowDown')
-  await expect(divider).toHaveAttribute('aria-valuenow', '60')
-  await page.keyboard.press('Escape')
-  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal')
-  await expect(page.locator('.cm-content')).toBeFocused()
-  await leader(page, 'z')
-  await expect(app).toHaveAttribute('data-layout', 'live')
-  await leader(page, 'vb')
+  await expect(page.locator('header, #output, #paper, #resize, article')).toHaveCount(0)
+  const editor = page.locator('#editor')
+  const box = await editor.boundingBox()
+  expect(box!.x + box!.width / 2).toBe(700)
+  expect(box!.height).toBe((await page.locator('main').boundingBox())!.height)
+  await leader(page, 'vl')
+  await expect(app).toHaveAttribute('data-layout', 'editor')
   await page.setViewportSize({ width: 390, height: 720 })
-  await expect(app).toHaveAttribute('data-layout', 'stack')
-  await expect(divider).toHaveAttribute('aria-valuenow', '60')
   await page.reload()
-  await expect(app).toHaveAttribute('data-layout', 'stack')
+  await expect(app).toHaveAttribute('data-layout', 'editor')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  expect((await editor.boundingBox())!.height).toBe((await page.locator('main').boundingBox())!.height)
+  await leader(page, 'vl')
+  await expect(app).toHaveAttribute('data-layout', 'live')
+  await expect(page.locator('.live-block').first()).toBeVisible()
+  await expect(page.locator('#output, #paper, #resize, article')).toHaveCount(0)
   await page.setViewportSize({ width: 1400, height: 900 })
-  await expect(app).toHaveAttribute('data-layout', 'stack')
-  await expect(divider).toHaveAttribute('aria-valuenow', '60')
   await page.keyboard.press('Control+b')
-  await expect(page.locator('#find input')).toBeFocused()
-  await page.keyboard.press('Escape')
+  await expect(page.locator('aside')).toBeVisible()
+  await expect(page.locator('aside input')).toHaveCount(0)
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.press('Control+b')
   await expect(page.locator('aside')).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
 })
@@ -177,25 +172,22 @@ test('old settings survive migration and commands change layout without losing u
   await leader(page, 't')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.keyboard.type('u')
-  await expect(page.locator('article h1')).toHaveText('The Gaussian integral')
-  await page.keyboard.press('Control+k')
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
+  await page.keyboard.press('Control+p')
   await page.getByRole('combobox').fill('center editor')
   await page.keyboard.press('Enter')
   await expect(page.locator('#app')).toHaveAttribute('data-align', 'center')
   await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
   await page.keyboard.type(':help')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#title')).toHaveText('Keyboard shortcuts')
+  await expect(page.locator('#title')).toHaveText('Commands and shortcuts')
   await page.getByRole('combobox').fill('open file')
   await page.keyboard.press('Enter')
   await expect(page.locator('#title')).toHaveText('Find or create a note')
   await page.keyboard.press('Escape')
-  await page.keyboard.type(':resize')
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('separator')).toBeFocused()
 })
 
-test('preview opens near the cursor and the picker treats note data as text', async ({ page }) => {
+test('inline rendering follows the cursor and the picker treats note data as text', async ({ page }) => {
   const text = Array.from(
     { length: 100 },
     (_, i) => '## Heading ' + i + '\n\nNote <strong>example</strong>\n',
@@ -206,9 +198,8 @@ test('preview opens near the cursor and the picker treats note data as text', as
   await expect(page.locator('#filename')).toHaveText('Demo.md')
   await page.locator('.cm-content').focus()
   await page.keyboard.type('G')
-  await leader(page, 'vb')
-  await expect(page.locator('article h2').last()).toBeInViewport()
-  await leader(page, 'vb')
+  await expect(page.locator('.live-block h2').filter({ hasText: 'Heading 99' })).toBeInViewport()
+  await expect(page.locator('article')).toHaveCount(0)
   await page.keyboard.press('Control+Shift+f')
   await page.getByRole('combobox').fill('example')
   await expect(page.locator('#excerpt')).toContainText('<strong>example</strong>')
@@ -254,7 +245,7 @@ test('Space o picks recent files first until a query is entered, including after
   await expect(paths).toHaveText(expected)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Escape')
-  await leader(page, 'ff')
+  await leader(page, 'o')
   await expect(paths).toHaveText(expected)
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Older ideas.md')
@@ -368,7 +359,9 @@ test('Ctrl P searches commands and Vim keys, Ctrl O opens notes and both switch 
     await page.keyboard.press(modifier + '+p')
     await expect(page.locator('#title')).toHaveText('Commands and shortcuts')
     await expect(query).toBeFocused()
-    await expect(page.locator('#results')).not.toContainText(/side.by.side|full preview|swap sides/i)
+    await expect(page.locator('#results')).not.toContainText(
+      /side.by.side|full preview|swap sides|preview (below|above)|divider|synchronized scrolling|:stack|:zen|:resize/i,
+    )
     await query.fill('ciw')
     await expect(selected).toContainText('Change inside word')
     await query.fill('Ctrl+O')
@@ -399,10 +392,12 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await leader(page, '+')
   await expect(editor).toHaveCSS('font-size', '15px')
   await page.keyboard.type('u')
-  await expect(page.locator('article h1')).toHaveText('The Gaussian integral')
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
   await page.locator('#layout').click()
   const menu = page.locator('#menu')
-  await expect(menu).not.toContainText(/side.by.side|full preview|swap sides/i)
+  await expect(menu).not.toContainText(
+    /side.by.side|full preview|swap sides|preview (below|above)|divider|synchronized scrolling|:stack|:zen|:resize/i,
+  )
   await expect(menu.getByRole('button', { pressed: true })).toContainText('Live preview')
   const width = page.getByRole('slider', { name: 'Editor width' })
   const zoom = page.getByRole('slider', { name: 'Text size' })
@@ -425,9 +420,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(editor).toHaveCSS('font-size', '15px')
 })
 
-test('saved full preview and side-by-side settings upgrade to live and clean up config.json', async ({
-  page,
-}) => {
+test('saved stacked preview settings upgrade to live and clean up config.json', async ({ page }) => {
   await page.evaluate(() => {
     const key = 'folio:/markdown/config.json'
     const prefs = JSON.parse(localStorage.getItem(key)!)
@@ -435,12 +428,13 @@ test('saved full preview and side-by-side settings upgrade to live and clean up 
       key,
       JSON.stringify({
         ...prefs,
-        layout: 'split',
-        preview: true,
+        layout: 'stack',
+        stackPercent: 50,
+        scrollSync: true,
         previewSide: 'left',
         splitPercent: 46,
         fontSize: 18,
-        keys: { ...prefs.keys, split: 'vs', preview: 'p', flip: 'vf' },
+        keys: { ...prefs.keys, stack: 'vb', zen: 'z', split: 'vs', preview: 'p', flip: 'vf' },
       }),
     )
   })
@@ -451,6 +445,39 @@ test('saved full preview and side-by-side settings upgrade to live and clean up 
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem('folio:/markdown/config.json')!),
   )
-  for (const key of ['preview', 'previewSide', 'splitPercent']) expect(saved).not.toHaveProperty(key)
-  for (const key of ['preview', 'split', 'flip']) expect(saved.keys).not.toHaveProperty(key)
+  for (const key of ['preview', 'previewSide', 'splitPercent', 'stackPercent', 'scrollSync'])
+    expect(saved).not.toHaveProperty(key)
+  for (const key of ['preview', 'split', 'flip', 'stack', 'zen'])
+    expect(saved.keys).not.toHaveProperty(key)
+})
+
+test('file sidebar toggles preserve insert mode, cursor and editor focus', async ({ page }) => {
+  const editor = page.locator('.cm-content')
+  const sidebar = page.locator('aside')
+  await page.keyboard.type('A first')
+  const position = await page.locator('#position').innerText()
+  await page.keyboard.press('Control+b')
+  await expect(sidebar).toBeVisible()
+  await expect(sidebar.locator('input')).toHaveCount(0)
+  await expect(editor).toBeFocused()
+  await expect(page.locator('#position')).toHaveText(position)
+  await page.keyboard.type(' second')
+  await page.locator('#close').click()
+  await expect(sidebar).toBeHidden()
+  await expect(editor).toBeFocused()
+  await page.locator('#sidebar').click()
+  await expect(sidebar).toBeVisible()
+  await expect(editor).toBeFocused()
+  await page.locator('#sidebar').click()
+  await expect(sidebar).toBeHidden()
+  await expect(editor).toBeFocused()
+  await expect(page.locator('#mode')).toHaveText('INSERT')
+  await page.keyboard.type(' third')
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral first second third')
+  for (const visible of ['true', 'false']) {
+    await leader(page, 'e')
+    await expect(page.locator('#sidebar')).toHaveAttribute('aria-expanded', visible)
+    await expect(editor).toBeFocused()
+    await expect(page.locator('#mode')).toHaveText('NORMAL')
+  }
 })

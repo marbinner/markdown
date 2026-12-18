@@ -31,30 +31,11 @@
               <button id="close" aria-label="Close sidebar" title="Close sidebar" data-icon="X"></button>
             </div>
           </div>
-          <label id="find"
-            ><i data-icon="Search"></i
-            ><input type="search" placeholder="Find notes" aria-label="Find notes" autocomplete="off"
-          /></label>
           <div id="files"></div>
         </aside>
-        <div class="panes">
-          <section id="source" aria-label="Markdown source">
-            <div id="editor"></div>
-          </section>
-          <div
-            id="resize"
-            role="separator"
-            tabindex="0"
-            aria-label="Resize preview below editor"
-            aria-valuemin="25"
-            aria-valuemax="75"
-            aria-orientation="horizontal"
-            title="Drag or use arrows to resize · Double click to reset"
-          ></div>
-          <section id="output" aria-label="Rendered preview">
-            <div id="paper" tabindex="0"><article></article></div>
-          </section>
-        </div>
+        <section id="source" aria-label="Markdown editor">
+          <div id="editor"></div>
+        </section>
       </main>
       <footer>
         <div class="group start">

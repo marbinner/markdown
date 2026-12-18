@@ -21,8 +21,7 @@ test('existing preferences migrate without including credentials or app state', 
   assert.deepEqual(config, {
     ...defaults(false),
     vim: false,
-    relativeNumbers: true,
-    scrollSync: false,
+    lineNumbers: 'relative',
     theme: 'dark',
     layout: 'live',
     fontSize: 17,
@@ -34,11 +33,12 @@ test('existing preferences migrate without including credentials or app state', 
 
 test('the config accepts partial settings and rejects unknown or unsafe inputs', () => {
   assert.equal(parseSettings('{}', true).vim, false)
-  assert.equal(parseSettings('{"keys":{"notes":"l"}}', false).keys.findnote, 'ff')
+  assert.equal(parseSettings('{"keys":{"notes":"l"}}', false).keys.open, 'o')
   for (const value of [
     { token: 'x' },
     { keys: { new: 'f' } },
-    { keys: { new: 'ff' } },
+    { keys: { new: 'fg' } },
+    { lineNumbers: 'invalid' },
     { keys: { notes: '<CR>' } },
     { keys: { typo: 'u' } },
     { fontSize: 4 },
@@ -47,7 +47,6 @@ test('the config accepts partial settings and rejects unknown or unsafe inputs',
     { wrap: 'false' },
     { alignment: 'middle' },
     { editorWidth: 50000 },
-    { stackPercent: 80 },
     { keys: null },
   ])
     assert.throws(() => parseSettings(JSON.stringify(value), false))
@@ -86,11 +85,14 @@ test('existing layouts and custom bindings survive new live and picker defaults'
   assert.equal(saved.keys.new, 'vlm')
   assert.equal(saved.keys.open, '')
   assert.equal(saved.keys.live, '')
-  assert.equal(saved.keys.findnote, 'ff')
 })
 
 test('old preview configurations migrate without losing other settings or custom bindings', () => {
-  for (const layout of [{ layout: 'split' }, { layout: 'editor', preview: true }]) {
+  for (const layout of [
+    { layout: 'split' },
+    { layout: 'editor', preview: true },
+    { layout: 'stack', stackPercent: 58, scrollSync: false },
+  ]) {
     const parsed = parseSettings(
       JSON.stringify({
         ...layout,
@@ -98,7 +100,15 @@ test('old preview configurations migrate without losing other settings or custom
         splitPercent: 52,
         editorWidth: 1040,
         fontSize: 20,
-        keys: { preview: 'p', split: 'vs', flip: 'vf', notes: '0', findnote: 'f1' },
+        keys: {
+          stack: 'vb',
+          zen: 'z',
+          preview: 'p',
+          split: 'vs',
+          flip: 'vf',
+          notes: '0',
+          findnote: 'f1',
+        },
       }),
       false,
     )
@@ -107,8 +117,36 @@ test('old preview configurations migrate without losing other settings or custom
       layout: 'live',
       editorWidth: 1040,
       fontSize: 20,
-      keys: { ...defaults(false).keys, notes: '0', findnote: 'f1', resetsize: '' },
+      keys: { ...defaults(false).keys, notes: '0', open: 'f1', resetsize: '' },
     })
   }
-  assert.equal(parseSettings('{"layout":"stack","preview":false}', false).layout, 'stack')
+  assert.equal(
+    parseSettings('{"layout":"editor","scrollSync":true,"stackPercent":54}', false).layout,
+    'editor',
+  )
+})
+
+test('old picker shortcuts merge into a single binding and line number preferences survive', () => {
+  const saved = parseSettings(
+    JSON.stringify({
+      keys: { open: 'o', findnote: 'ff', commands: 'a', shortcuts: '?' },
+      lineNumbers: true,
+      relativeNumbers: false,
+    }),
+    false,
+  )
+  assert.deepEqual(saved, defaults(false))
+  const custom = parseSettings(
+    JSON.stringify({
+      keys: { open: 'o', findnote: 'fc', commands: 'a', shortcuts: 'xk', export: 'm' },
+      lineNumbers: true,
+      relativeNumbers: true,
+    }),
+    false,
+  )
+  assert.equal(custom.keys.open, 'fc')
+  assert.equal(custom.keys.commands, 'xk')
+  assert.equal(custom.lineNumbers, 'relative')
+  assert.equal(parseSettings('{"lineNumbers":false,"relativeNumbers":true}', false).lineNumbers, 'off')
+  assert.deepEqual(parseSettings(JSON.stringify(custom), false), custom)
 })

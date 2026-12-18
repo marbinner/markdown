@@ -72,8 +72,8 @@ async function start() {
     },
   })
   const { view } = cm
-  const live = preview($('article'), view, notify)
-  const layout = workspace(view, live.reveal)
+  const live = preview(view, notify)
+  const layout = workspace(view)
   dialog.addEventListener('close', () => {
     if (
       !dialog.open &&
@@ -87,6 +87,7 @@ async function start() {
     list,
     () => selected,
     (path) => openNote(path),
+    layout.focus,
   )
   function schedule() {
     unsaved = true
@@ -178,7 +179,6 @@ async function start() {
     title()
     render()
     status()
-    $('#paper').scrollTop = 0
   }
   function openNote(path: string, line?: number, column = 0) {
     if (!notes.has(path) || notes.get(path)?.deleted) return notify('Note no longer available')
@@ -279,7 +279,7 @@ async function start() {
   }
   $('#mode').onclick = () => command('togglevim')
   $('#new').onclick = () => command('new')
-  $('#finder').onclick = () => command('findnote')
+  $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
   $('#settings').onclick = () => command('config')
   $('#import').onclick = () => $('#upload').click()
@@ -309,8 +309,7 @@ async function start() {
   )
   async function output(format: string) {
     try {
-      await live.ready()
-      await exportNote(format, current(), list(), $('article'))
+      await exportNote(format, current(), list(), live.html)
     } catch (e) {
       notify(message(e))
     }
@@ -335,7 +334,7 @@ async function start() {
   $('#file').onclick = () => {
     const menu: Item[] = [
       ['FilePlus2', 'New note', () => command('new'), hint('new')],
-      ['FolderOpen', 'Find or create a note', () => command('findnote'), hint('findnote')],
+      ['FolderOpen', 'Find or create a note', () => command('open'), hint('open')],
       ['Search', 'Search note contents', () => command('grepnotes'), hint('grepnotes')],
       ['Upload', 'Import Markdown', () => upload.click(), hint('import')],
       ['Download', 'Export', exportsMenu, hint('export')],
@@ -400,14 +399,6 @@ async function start() {
       notify('Invalid file name')
     }
   }
-  $('article').onclick = (e) => {
-    const anchor = (e.target as Element).closest('a')
-    const href = anchor?.getAttribute('href')
-    if (href && !/^(?:[a-z]+:|#|\/\/)/i.test(href)) {
-      e.preventDefault()
-      follow(href)
-    }
-  }
   function command(name: string, arg?: string): void {
     if (layout.command(name)) return
     switch (name) {
@@ -415,14 +406,12 @@ async function start() {
         return void save()
       case 'wq':
         void save()
-        return command('findnote')
-      case 'open':
+        return command('open')
       case 'quit':
-        return command('findnote')
-      case 'findnote':
+        return command('open')
+      case 'open':
       case 'new':
       case 'grepnotes':
-      case 'shortcuts':
       case 'commands':
         return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
       case 'notes':
@@ -450,10 +439,11 @@ async function start() {
         return configure({ vim: !settings.vim })
       case 'togglewrap':
         return configure({ wrap: !settings.wrap })
-      case 'togglerelative':
-        return configure({ lineNumbers: true, relativeNumbers: !settings.relativeNumbers })
-      case 'togglescroll':
-        return configure({ scrollSync: !settings.scrollSync })
+      case 'numbers': {
+        const next = { absolute: 'relative', relative: 'off', off: 'absolute' } as const
+        configure({ lineNumbers: next[settings.lineNumbers] })
+        return notify('Line numbers · ' + settings.lineNumbers)
+      }
       case 'account':
         return account(sync, store)
       case 'sync':
@@ -466,7 +456,7 @@ async function start() {
       case 'versions':
         return timeline()
       case 'edit': {
-        if (!arg) return command('findnote')
+        if (!arg) return command('open')
         try {
           const path = noteName(arg)
           if (notes.get(path)?.deleted) return notify('This file has a pending deletion')

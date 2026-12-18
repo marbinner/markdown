@@ -8,7 +8,6 @@
 }
 :root {
   --bg: #fff;
-  --page: #fff;
   --soft: #f6f8f9;
   --editor: #f9fafb;
   --border: #dfe4e6;
@@ -37,7 +36,6 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
   --bg: #20252b;
-  --page: #1d2227;
   --soft: #292f37;
   --editor: #191e23;
   --border: #343c44;
@@ -95,7 +93,6 @@ button:disabled {
 button svg,
 .group svg,
 b svg,
-#find svg,
 summary svg {
   height: 17px;
   width: 17px;
@@ -198,18 +195,13 @@ summary span,
 .danger {
   color: var(--danger);
 }
-main,
-.panes {
+main {
   display: flex;
   min-height: 0;
   min-width: 0;
   position: relative;
 }
-.panes {
-  flex: 1;
-  flex-direction: column;
-}
-section,
+#source,
 aside {
   min-width: 0;
   display: flex;
@@ -227,48 +219,6 @@ aside {
 }
 [data-align='right'] #source {
   align-items: end;
-}
-[data-layout='stack'] #source {
-  flex: 0 0 var(--editor-height);
-}
-#output {
-  min-height: 0;
-  flex: 1;
-  background: var(--page);
-}
-#resize {
-  position: relative;
-  height: 1px;
-  background: var(--border);
-  cursor: row-resize;
-  z-index: 3;
-  touch-action: none;
-}
-#resize:before {
-  content: '';
-  position: absolute;
-  inset: -5px 0;
-}
-#resize:after {
-  content: '';
-  position: absolute;
-  top: -1px;
-  height: 3px;
-  left: calc(50% - 16px);
-  width: 32px;
-  background: var(--border);
-  border-radius: 10px;
-}
-#resize:hover,
-#resize:active,
-#resize:hover:after {
-  background: var(--accent);
-}
-#resize:focus-visible {
-  outline: 2px solid var(--accent);
-}
-#app:not([data-layout='stack']) :is(#output, #resize) {
-  display: none;
 }
 .bar {
   padding: 0 9px 0 20px;
@@ -291,18 +241,9 @@ aside {
   width: 16px;
   height: 16px;
 }
-#editor,
-#paper {
+#editor {
   flex: 1;
   min-height: 0;
-}
-#paper {
-  position: relative;
-  overflow: auto;
-  outline: none;
-  padding: clamp(24px, 2.45vw, 42px) clamp(24px, 4.1vw, 82px) 15vh;
-}
-#editor {
   width: min(100%, var(--measure));
   font: 400 var(--size, 15px)/1.78 var(--mono);
   color: var(--text);
@@ -321,17 +262,11 @@ aside {
   padding-top: clamp(32px, 7vh, 90px);
   padding-bottom: 15vh;
 }
-[data-layout='stack'] #editor .cm-content {
-  padding-top: clamp(24px, 2.45vw, 42px);
-}
 #editor .cm-line {
   padding: 0 18px;
 }
-#editor .live-block,
-#paper {
-  --prose: calc(var(--size, 15px) * 1.2);
-}
 #editor .live-block {
+  --prose: calc(var(--size, 15px) * 1.2);
   margin: 0;
   padding: 0 18px;
   max-width: none;
@@ -431,7 +366,6 @@ aside {
 #editor .cm-searchMatch {
   background: #e9bd6555;
 }
-#paper,
 #editor .cm-scroller,
 #files {
   scrollbar-width: thin;
@@ -509,7 +443,7 @@ aside {
 #files {
   flex: 1;
   overflow: auto;
-  padding: 0 10px 20px;
+  padding: 9px 10px 20px;
 }
 #files button,
 summary {
@@ -542,26 +476,6 @@ summary {
 }
 summary::-webkit-details-marker {
   display: none;
-}
-#find {
-  display: flex;
-  align-items: center;
-  margin: 15px 14px;
-  padding: 6px 9px;
-  border-radius: 7px;
-  background: var(--soft);
-  color: var(--muted);
-  gap: 7px;
-}
-#find input {
-  border: none;
-  min-width: 0;
-  flex: 1;
-  background: none;
-  padding: 0;
-  outline: 0;
-  font-size: 13px;
-  color: var(--text);
 }
 #menu,
 dialog {
@@ -989,9 +903,6 @@ dialog:has(#config-form) {
   #editor .cm-line {
     padding-inline: 12px;
   }
-  #paper {
-    padding-inline: 28px;
-  }
 }
 @media (max-width: 880px) {
   #words {
@@ -1009,15 +920,8 @@ dialog:has(#config-form) {
     height: 42px;
     padding: 0 12px 0 18px;
   }
-  #editor .cm-content,
-  [data-layout='stack'] #editor .cm-content {
+  #editor .cm-content {
     padding-top: 20px;
-  }
-  #paper {
-    padding: 22px 21px 14vh;
-  }
-  article h1 {
-    font-size: 1.83em;
   }
   footer {
     padding-inline: 6px;
@@ -1090,7 +994,6 @@ dialog:has(#config-form) {
 @media print {
   :root {
     color-scheme: light;
-    --page: white;
     --bg: white;
     --text: #263037;
     --heading: #152329;
@@ -1099,24 +1002,15 @@ dialog:has(#config-form) {
     --tint: #eef8f5;
     --border: #dee4e5;
   }
-  footer,
-  aside,
-  #resize,
-  #source,
-  .bar,
+  #app,
   #menu,
   dialog,
   #toast {
     display: none !important;
   }
-  #app,
-  main,
-  .panes,
-  #app #output,
-  #paper {
-    display: block !important;
-    overflow: visible;
-    height: auto;
-    padding: 0;
+}
+@media screen {
+  body > article {
+    display: none;
   }
 }

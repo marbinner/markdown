@@ -34,8 +34,7 @@ export function editConfig(apply: (config: Settings) => void) {
         <div class="reference">
           <strong>Writing</strong>
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
-          <strong>Preview</strong>
-          <p><code>layout</code> live, editor, stack<br><code>stackPercent</code> 25–75% for the editor with preview below</p>
+          <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative, off</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
           <strong>Vim keys</strong>

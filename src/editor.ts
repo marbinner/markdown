@@ -74,10 +74,10 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   let enabled = settings.vim
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
-    if (!settings.lineNumbers) return []
+    if (settings.lineNumbers === 'off') return []
     function formatNumber(n: number, state: EditorState) {
       const current = state.doc.lineAt(state.selection.main.head).number
-      return String(settings.relativeNumbers && n !== current ? Math.abs(n - current) : n)
+      return String(settings.lineNumbers === 'relative' && n !== current ? Math.abs(n - current) : n)
     }
     return [
       lineNumberWidgetMarker.of(

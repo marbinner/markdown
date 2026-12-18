@@ -5,7 +5,7 @@ import { settings } from './config'
 import type { Command } from './settings'
 import { labels, shortcuts, extras, vimHelp, exPrefixes } from './commands'
 
-type Mode = 'findnote' | 'grepnotes' | 'new' | 'commands' | 'shortcuts'
+type Mode = 'open' | 'grepnotes' | 'new' | 'commands'
 type Action = { label: string; execute?: string; keys: string[] }
 type Row = { label: string; positions: number[]; hit?: Hit; action?: Action; create?: string }
 type Options = {
@@ -17,21 +17,10 @@ type Options = {
 }
 
 function actions(): Action[] {
-  // Alternate bindings should not duplicate a command in the palette.
-  const alternate: Partial<Record<Command, Command>> = {
-    findnote: 'open',
-    stack: 'zen',
-    commands: 'shortcuts',
-  }
-  const aliases = Object.values(alternate)
   const rows: Action[] = []
   for (const name of Object.keys(labels) as Command[]) {
-    if (aliases.includes(name)) continue
-    const alias = alternate[name]
     const keys = [
       shortcuts[name],
-      alias && shortcuts[alias],
-      alias && settings.keys[alias] && 'Space ' + settings.keys[alias],
       settings.keys[name] && 'Space ' + settings.keys[name],
       ':' + (exPrefixes[name] ?? name),
     ].filter((s): s is string => !!s)
@@ -44,9 +33,10 @@ function actions(): Action[] {
 }
 
 const keywords: Record<string, string> = {
-  findnote: 'find files open file telescope search documents switch note open recent files',
+  open: 'find files open file telescope search documents switch note open recent files',
   grepnotes: 'find text live grep search files',
   notes: 'file explorer navigation tree left navbar toggle sidebar',
+  numbers: 'absolute relative line numbers off',
   commands: 'run actions commands command palette help search keybindings keys keyboard shortcuts',
   narrower: 'narrower reduce shrink width',
   wider: 'wider expand width',
@@ -57,7 +47,6 @@ const keywords: Record<string, string> = {
   rename: 'rename file move file',
   new: 'new file create note',
   account: 'login logout sign out git backup',
-  stack: 'preview bottom focus mode hide preview',
 }
 
 function searchActions(query: string): Row[] {
@@ -93,7 +82,7 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 }
 
 export function picker(mode: Mode, opts: Options) {
-  const palette = mode === 'commands' || mode === 'shortcuts'
+  const palette = mode === 'commands'
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
   const placeholder = palette
@@ -289,7 +278,7 @@ export function picker(mode: Mode, opts: Options) {
       return
     }
     const key = e.key
-    if (key === 'ArrowDown' || (e.ctrlKey && ['n', 'j'].includes(key))) select(index + 1)
+    if (key === 'ArrowDown' || (e.ctrlKey && key === 'j')) select(index + 1)
     else if (key === 'ArrowUp' || (e.ctrlKey && key === 'k')) select(index - 1)
     else return
     e.preventDefault()

@@ -38,7 +38,12 @@ async function inlineStyles() {
   return css
 }
 
-export async function exportNote(format: string, note: Note, notes: Note[], article: HTMLElement) {
+export async function exportNote(
+  format: string,
+  note: Note,
+  notes: Note[],
+  render: () => Promise<string>,
+) {
   const filename = note.path.split('/').pop()!
   if (format === 'md') return download(new Blob([note.text], { type: 'text/markdown' }), filename)
   if (format === 'zip') {
@@ -54,12 +59,13 @@ export async function exportNote(format: string, note: Note, notes: Note[], arti
     }
     return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
   }
+  if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
+  const html = await render()
   if (format === 'pdf') {
     await document.fonts.ready
     window.print()
     return
   }
-  if (format !== 'html') throw new Error('Choose html, pdf, md or zip')
   const doc = document.implementation.createHTMLDocument(filename.replace(/\.md$/i, ''))
   doc.head.insertAdjacentHTML(
     'afterbegin',
@@ -68,7 +74,8 @@ export async function exportNote(format: string, note: Note, notes: Note[], arti
   const style = doc.createElement('style')
   style.textContent = (await inlineStyles()) + '\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
   doc.head.append(style)
-  const copy = article.cloneNode(true) as HTMLElement
+  const copy = doc.createElement('article')
+  copy.innerHTML = html
   for (const img of copy.querySelectorAll('img[src="gaussian.svg"]'))
     img.setAttribute('src', await embed('gaussian.svg'))
   doc.body.append(copy)
