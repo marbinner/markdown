@@ -33,16 +33,22 @@ export default {
       params.set('code_verifier', data.code_verifier)
       params.set('redirect_uri', callback)
     } else return invalid()
-    const result = await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: params,
-      redirect: 'error',
-    })
-    if (result.status >= 500) return new Response(null, { status: 502, headers })
-    const token = (await result.json()) as { access_token?: string; error?: string }
-    if (token.error === 'bad_refresh_token') return new Response(null, { status: 401, headers })
-    if (!result.ok || !token.access_token) return invalid()
-    return Response.json(token, { headers })
+    const unavailable = () => new Response(null, { status: 502, headers })
+    try {
+      const result = await fetch('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'User-Agent': 'markdown-auth' },
+        body: params,
+        // Workers supports manual redirects at our compatibility date. Never forward secrets.
+        redirect: 'manual',
+      })
+      if (result.status >= 500 || (result.status >= 300 && result.status < 400)) return unavailable()
+      const token = (await result.json()) as { access_token?: string; error?: string }
+      if (token.error === 'bad_refresh_token') return new Response(null, { status: 401, headers })
+      if (!result.ok || !token.access_token) return invalid()
+      return Response.json(token, { headers })
+    } catch {
+      return unavailable()
+    }
   },
 }

@@ -126,6 +126,7 @@ test('Worker enforces origin, PKCE and fixed callback and exchanges refresh toke
   const calls: URLSearchParams[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, 'https://github.com/login/oauth/access_token')
+    assert.equal(init.redirect, 'manual')
     calls.push(init.body as URLSearchParams)
     return Response.json({ access_token: 'ok' })
   })
@@ -185,6 +186,13 @@ test('Worker distinguishes invalid refresh credentials from a transient GitHub f
   t.mock.method(globalThis, 'fetch', async () => upstream)
   assert.equal((await refresh()).status, 401)
   upstream = Response.json({ error: 'unavailable' }, { status: 503 })
+  assert.equal((await refresh()).status, 502)
+  upstream = Response.redirect('https://example.net/', 307)
+  const redirected = await refresh()
+  assert.equal(redirected.status, 502)
+  assert.equal(redirected.headers.get('Location'), null)
+  assert.equal(redirected.headers.get('Access-Control-Allow-Origin'), 'https://example.org')
+  upstream = new Response('Temporarily unavailable')
   assert.equal((await refresh()).status, 502)
 })
 
