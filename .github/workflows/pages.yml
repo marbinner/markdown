@@ -1,4 +1,4 @@
-name: Publish Folio
+name: Publish Markdown editor
 on:
   push:
     branches: [main]

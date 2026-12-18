@@ -1,4 +1,4 @@
-name = "folio-auth"
+name = "markdown-auth"
 main = "index.ts"
 compatibility_date = "2026-01-01"
 

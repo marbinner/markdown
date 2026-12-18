@@ -172,7 +172,7 @@ async function start() {
   function title() {
     $('#filename').textContent = selected
     $('#file').title = selected + ' · Note actions'
-    document.title = selected + ' — Folio'
+    document.title = selected
     localStorage.lastNote = selected
     tree.draw()
   }
@@ -271,16 +271,12 @@ async function start() {
     for (const el of document.querySelectorAll<HTMLButtonElement>('button[data-layout]'))
       el.setAttribute('aria-pressed', String(el.dataset.layout === value))
     const full = value === 'preview'
-    setIcon($('#expand'), full ? 'Minimize2' : 'Maximize2')
-    $('#expand').title = full ? 'Return to editor' : 'Expand preview'
-    $('#expand').setAttribute('aria-label', $('#expand').title)
     view.requestMeasure()
     if (!full && !small.matches) view.focus()
   }
   for (const el of document.querySelectorAll<HTMLButtonElement>('button[data-layout]'))
     el.onclick = () => layout(el.dataset.layout!)
   small.onchange = () => layout(small.matches ? 'editor' : localStorage.layout || 'split')
-  $('#expand').onclick = () => layout(app.dataset.layout === 'preview' ? 'split' : 'preview')
   const resize = $('#resize')
   resize.onpointerdown = (e) => {
     resize.setPointerCapture(e.pointerId)
@@ -296,21 +292,7 @@ async function start() {
     localStorage.split = '50'
     sizing()
   }
-  function indicators() {
-    $('#wrap').setAttribute('aria-pressed', String(localStorage.wrap !== 'off'))
-    $('#link').setAttribute('aria-pressed', String(live.enabled))
-    setIcon($('#link'), live.enabled ? 'Link2' : 'Link2Off')
-  }
-  $('#link').onclick = () => {
-    live.toggle()
-    indicators()
-  }
-  $('#wrap').onclick = () => {
-    localStorage.wrap = localStorage.wrap === 'off' ? 'on' : 'off'
-    cm.reconfigure()
-    indicators()
-  }
-  $('#copy').onclick = async () => {
+  async function copyMarkdown() {
     try {
       await navigator.clipboard.writeText(current().text)
       notify('Markdown copied')
@@ -355,6 +337,8 @@ async function start() {
   }
   $('#export').onclick = () =>
     dropdown($('#export'), [
+      ['Copy', 'Copy Markdown', copyMarkdown],
+      null,
       ['FileCode2', 'Standalone HTML', () => output('html'), '.html'],
       ['FileDown', 'Print / Save as PDF', () => output('pdf'), '.pdf'],
       ['FileText', 'Markdown', () => output('md'), '.md'],
@@ -378,7 +362,7 @@ async function start() {
       null,
       ['Trash2', 'Delete note', remove],
     ]
-    if (install) menu.push(null, ['ArrowDownToLine', 'Install Folio', () => install?.prompt()])
+    if (install) menu.push(null, ['ArrowDownToLine', 'Install editor', () => install?.prompt()])
     dropdown($('#file'), menu)
   }
   $('#account').onclick = () => account(sync, store)
@@ -432,6 +416,8 @@ async function start() {
       String.raw`<form>
       <label class="row">Vim bindings<input type="checkbox" name="vim"></label>
       <label class="row">Relative line numbers<input type="checkbox" name="relative"></label>
+      <label class="row">Wrap long lines<input type="checkbox" name="wrap"></label>
+      <label class="row">Sync scrolling<input type="checkbox" name="scrollSync"></label>
       <label class="row">Dark mode<input type="checkbox" name="dark"></label>
       <label>Editor font size<input type="number" min="11" max="28" required name="size"></label>
       <label>Math macros<textarea rows="5" name="macros" autocapitalize="off" spellcheck="false"></textarea></label>
@@ -440,6 +426,8 @@ async function start() {
     )
     $<HTMLInputElement>('[name=vim]').checked = localStorage.vim !== 'off'
     $<HTMLInputElement>('[name=relative]').checked = localStorage.relative === 'on'
+    $<HTMLInputElement>('[name=wrap]').checked = localStorage.wrap !== 'off'
+    $<HTMLInputElement>('[name=scrollSync]').checked = live.enabled
     $<HTMLInputElement>('[name=dark]').checked = root.dataset.theme === 'dark'
     $<HTMLInputElement>('[name=size]').value = String(
       parseFloat(getComputedStyle($('#editor')).fontSize),
@@ -452,6 +440,8 @@ async function start() {
       localStorage.macros = macros = value
       if (data.has('vim') !== (localStorage.vim !== 'off')) cm.toggle()
       localStorage.relative = data.has('relative') ? 'on' : 'off'
+      localStorage.wrap = data.has('wrap') ? 'on' : 'off'
+      if (data.has('scrollSync') !== live.enabled) live.toggle()
       localStorage.size = String(data.get('size'))
       if (data.has('dark') !== (root.dataset.theme === 'dark')) $('#theme').click()
       sizing()
@@ -574,7 +564,6 @@ async function start() {
     }
   })
   layout(small.matches ? 'editor' : localStorage.layout || 'split')
-  indicators()
   title()
   render()
   status()
@@ -614,7 +603,9 @@ async function boot() {
     { ifAvailable: true },
     async (lock) => {
       if (!lock)
-        return blocked('Folio is already open in this browser. Close the other tab to edit here safely.')
+        return blocked(
+          'This notebook is already open in this browser. Close the other tab to edit here safely.',
+        )
       await start()
       await new Promise<void>((resolve) =>
         window.addEventListener('pagehide', () => resolve(), { once: true }),

@@ -1,8 +1,8 @@
-# Folio
+# Markdown editor
 
 A split-pane Markdown editor with Vim keybindings, live KaTeX math, offline drafts, and optional versioned backups in a private GitHub repository. The public site works without an account. Only a confirmed GitHub write counts as a remote save.
 
-![Folio showing Markdown and a rendered Gaussian integral side by side](docs/folio.png)
+![Markdown and a rendered Gaussian integral side by side](docs/editor.png)
 
 ## Run locally
 
@@ -19,13 +19,13 @@ Open [the local notebook](http://localhost:4173/markdown/). After the first succ
 
 1. In [Pages settings](https://github.com/marbinner/markdown/settings/pages), select **GitHub Actions** as the publishing source.
 2. Push the included workflow and source to `main`. For this checkout, use `git push -u origin main` with an authenticated Git account.
-3. Check [Publish Folio](https://github.com/marbinner/markdown/actions/workflows/pages.yml). After a successful deployment the default URL is [marbinner.github.io/markdown/](https://marbinner.github.io/markdown/). The workflow uses the site's Pages base path and publishes only `dist/`. You can also run the workflow manually.
+3. Check [Publish Markdown editor](https://github.com/marbinner/markdown/actions/workflows/pages.yml). After a successful deployment the default URL is [marbinner.github.io/markdown/](https://marbinner.github.io/markdown/). The workflow uses the site's Pages base path and publishes only `dist/`. You can also run the workflow manually.
 
 Use a dedicated hostname for the notebook if you host any untrusted scripts on other Pages sites under the same hostname. [Browser storage is shared across paths on one origin](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy#cross-origin_data_storage_access). Use a trusted device or a private browser window. Anyone with access to your unlocked profile can open cached notes.
 
 ## Connect private backups
 
-Create a **separate [private repository](https://github.com/new)** for notes. Initialize it with a README so the default branch exists. Folio synchronizes ordinary UTF-8 `.md` files there, including the README. Use a dedicated, non-fork repository with a writable default branch. Keep it private. Files and history are readable by anyone who has access to that repository.
+Create a **separate [private repository](https://github.com/new)** for notes. Initialize it with a README so the default branch exists. The editor synchronizes ordinary UTF-8 `.md` files there, including the README. Use a dedicated, non-fork repository with a writable default branch. Keep it private. Files and history are readable by anyone who has access to that repository.
 
 ### Temporary access
 
@@ -50,7 +50,7 @@ npx wrangler secret put CLIENT_SECRET
 
 | Variable | Value |
 | --- | --- |
-| `VITE_AUTH_URL` | Worker origin, e.g. `https://folio-auth.example.workers.dev`, without `/token` |
+| `VITE_AUTH_URL` | Worker origin, e.g. `https://markdown-auth.example.workers.dev`, without `/token` |
 | `VITE_CLIENT_ID` | Same GitHub App client ID as the Worker |
 | `VITE_NOTES_REPO` | `owner/notes` (the repository name will appear in the client bundle) |
 
@@ -62,9 +62,9 @@ For local OAuth development use a separate registration, match the callback and 
 
 - Open the notes panel to import Markdown or search your notebook. Click the filename for rename, move, delete, history, and install options. Use paths like `Research/Integrals.md` to create folders.
 - Vim is on by default with a desktop pointer. On touch-first devices, tap the mode badge to enable it. Press **Esc** to enter normal mode. Click the keyboard icon for shortcuts. Use **Space ff** to find files, **Space fg** to search across notes, **Space n** for a new note, **Space z** for editor focus, and **Space p** for preview. **Esc** leaves full preview.
-- Drag the split divider to resize or double-click to center it. Toggle scroll sync in the preview toolbar. Settings include relative numbers, font size, theme, and per-browser KaTeX macros.
+- Drag the split divider to resize or double-click to center it. Use Settings for scroll sync, line wrapping, relative numbers, font size, theme, and per-browser KaTeX macros.
 - Write inline math with `$...$` or `\\(...\\)` and display math with `$$...$$` or `\\[...\\]`. Tables, footnotes and fenced code are supported. Raw HTML is escaped. Paste PNG, JPEG, GIF or WebP images to embed them. External and arbitrary relative images show a placeholder to avoid contacting other sites. The bundled Gaussian diagram works offline.
-- Export with `:export html` for a standalone file with embedded fonts, rendered math, and supported images. `:export pdf` opens the print dialog with an A4 stylesheet. Choose **Save as PDF** in the browser. `:export md` saves the original source. `:export zip` downloads all current notes, folders and the bundled example image if referenced. Keep a separate ZIP or Git clone if you need an independent backup.
+- Use **Export → Copy Markdown** for the clipboard. Export with `:export html` for a standalone file with embedded fonts, rendered math, and supported images. `:export pdf` opens the print dialog with an A4 stylesheet. Choose **Save as PDF** in the browser. `:export md` saves the original source. `:export zip` downloads all current notes, folders and the bundled example image if referenced. Keep a separate ZIP or Git clone if you need an independent backup.
 
 ## Save and recovery behavior
 

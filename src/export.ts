@@ -52,7 +52,7 @@ export async function exportNote(format: string, note: Note, notes: Note[], arti
         )
       }
     }
-    return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'Folio.zip')
+    return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
   }
   if (format === 'pdf') {
     await document.fonts.ready
