@@ -1,0 +1,80 @@
+import MarkdownIt from 'markdown-it'
+import footnote from 'markdown-it-footnote'
+import { tex } from '@mdit/plugin-tex'
+import katex from 'katex'
+
+export type Block = { line: number; html: string }
+export function parseMacros(input: string) {
+  const entries = input
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => {
+      const match = line.match(/^\s*(\\[a-zA-Z]+)\s*=\s*(.+)$/)
+      if (!match) throw new Error('Use one macro per line, e.g. \\R = \\mathbb{R}')
+      return [match[1], match[2]]
+    })
+  return Object.fromEntries(entries)
+}
+
+export function renderer(input: string) {
+  const macros = parseMacros(input)
+  const cache = new Map<string, string>()
+  const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote).use(tex, {
+    delimiters: 'all',
+    mathFence: true,
+    render(content: string, displayMode: boolean) {
+      const key = Number(displayMode) + content
+      const cached = cache.get(key)
+      if (cached) return cached
+      let result: string
+      try {
+        result = katex.renderToString(content, {
+          macros: { ...macros },
+          displayMode,
+          trust: false,
+          strict: 'ignore',
+          maxSize: 50,
+          maxExpand: 500,
+          output: 'htmlAndMathml',
+        })
+      } catch {
+        // Preserve the source while a command is still being typed.
+        result = '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
+      }
+      if (cache.size >= 1200) cache.delete(cache.keys().next().value!)
+      cache.set(key, result)
+      return result
+    },
+  })
+
+  // Never contact a third party or send private paths while previewing a note.
+  md.renderer.rules.image = (tokens, i) => {
+    const src = String(tokens[i].attrGet('src') || '')
+    const alt = md.utils.escapeHtml(tokens[i].content)
+    if (src === 'gaussian.svg' || /^data:image\/(png|gif|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src))
+      return '<img src="' + src + '" alt="' + alt + '">'
+    return '<span class="image-placeholder">[Image: ' + alt + ']</span>'
+  }
+  md.renderer.rules.link_open = (tokens, i, opts, _env, self) => {
+    if (!String(tokens[i].attrGet('href')).startsWith('#')) {
+      tokens[i].attrSet('rel', 'noopener noreferrer')
+      tokens[i].attrSet('target', '_blank')
+    }
+    return self.renderToken(tokens, i, opts)
+  }
+  return (source: string): Block[] => {
+    const env = {}
+    const tokens = md.parse(source, env)
+    const blocks: Block[] = []
+    let start = 0
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i]
+      if (t.level !== 0 || t.nesting === 1) continue
+      const line = tokens[start].map?.[0] ?? blocks.at(-1)?.line ?? 0
+      const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
+      blocks.push({ line, html })
+      start = i + 1
+    }
+    return blocks
+  }
+}

@@ -1,0 +1,30 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderer } from '../src/render.ts'
+import { sample } from '../src/sample.ts'
+
+const render = renderer('\\R = \\mathbb{R}')
+const html = (s: string) =>
+  render(s)
+    .map((t) => t.html)
+    .join('')
+test('renders equations, macros, tables and footnotes', () => {
+  assert.equal(render(sample).filter((t) => t.html.includes('katex-display')).length, 3)
+  assert.doesNotMatch(html(sample), /math-error/)
+  const output = html('Test $x$ and \\(y\\) [^1]\n\n| a | b |\n| - | - |\n| 2 | 3 |\n\n[^1]: note')
+  assert.equal(output.match(/class="katex"/g)?.length, 2)
+  assert.match(output, /<table>/)
+  assert.match(output, /footnote-ref/)
+})
+test('private note markup cannot load external images or inject active content', () => {
+  const result = html(
+    '<script>alert(1)</script>\n\n![x](https://outside.test/a.png)\n\n[x](javascript:alert(1))\n\n$\\htmlClass{foo}{x}$',
+  )
+  assert.doesNotMatch(result, /<script|<img|href="javascript|class="foo"/)
+  assert.match(result, /Image: x/)
+})
+test('a half-written formula preserves surrounding paragraphs', () => {
+  const result = html('top\n\n$\\frac{x}{$\n\nbottom')
+  assert.match(result, /math-error/)
+  assert.match(result, /bottom/)
+})

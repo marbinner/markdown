@@ -1,0 +1,93 @@
+export interface Note {
+  path: string
+  text: string
+  cursor: number
+  base?: string
+  dirty?: boolean
+  deleted?: boolean
+  example?: boolean
+  conflict?: boolean
+}
+
+export const isNote = (path: string) =>
+  /\.md$/i.test(path) &&
+  path.length <= 512 &&
+  !/[\\\u0000-\u001f\u007f]/.test(path) &&
+  path.split('/').every((p) => p.trim() === p && p.length > 0 && !p.startsWith('.'))
+
+export function noteName(value: string) {
+  const trimmed = value.trim()
+  const name = /\.md$/i.test(trimmed) ? trimmed : trimmed + '.md'
+  if (!isNote(name)) throw new Error('Use a file name like Calculus/Limits.md, without hidden folders.')
+  return name
+}
+
+export function availableName(path: string, used: Set<string>) {
+  let name = path
+  for (let i = 2; used.has(name); i++) name = path.slice(0, -3) + ' ' + i + '.md'
+  return name
+}
+
+export function pending(notes: Map<string, Note>) {
+  // Save destinations before processing the source deletion of a rename.
+  return Array.from(notes.values())
+    .filter((n) => n.dirty)
+    .sort((a, b) => Number(!!a.deleted) - Number(!!b.deleted))
+}
+
+export interface Remote {
+  tree(): Promise<Map<string, string>>
+  read(sha: string): Promise<string>
+  write(note: Note): Promise<string | undefined>
+}
+
+type Apply = (...changes: Note[]) => Promise<void>
+// A deleted note with no base and no dirty flag can be forgotten.
+function removed(path: string): Note {
+  return { path, text: '', cursor: 0, deleted: true }
+}
+
+// Inspect live entries again after network waits. The user may be typing while
+// a read is in flight, or immediately after a PUT but before its response.
+export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Apply) {
+  const tree = await api.tree()
+  const used = new Set([...notes.keys(), ...tree.keys()])
+  for (const path of used) {
+    const sha = tree.get(path)
+    const before = notes.get(path)
+    if (before?.base === sha) continue
+    const text = sha ? await api.read(sha) : ''
+    const local = notes.get(path)
+    const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
+    if (local?.dirty && !local.deleted && (!sha || local.text !== text)) {
+      const copy = availableName(
+        path.slice(0, -3) + ' (local conflict).md',
+        new Set([...used, ...notes.keys()]),
+      )
+      // Keep both versions even when the other device deleted the original.
+      await apply({ ...local, path: copy, base: undefined, conflict: true }, remote)
+    } else if (local?.deleted && sha) {
+      await apply({ ...remote, conflict: true })
+    } else {
+      await apply(remote)
+    }
+  }
+}
+
+export async function uploadOne(
+  notes: Map<string, Note>,
+  api: Remote,
+  apply: Apply,
+  preferred?: string,
+) {
+  const queue = pending(notes)
+  const next = queue.find((n) => n.path === preferred && !n.deleted) ?? queue[0]
+  if (!next) return
+  const sent = { ...next }
+  if (sent.deleted && !sent.base) return apply(removed(sent.path))
+  const sha = await api.write(sent)
+  const current = notes.get(sent.path)
+  if (!current || (current.deleted && sent.deleted)) return apply(removed(sent.path))
+  const changed = sent.text !== current.text || !!sent.deleted !== !!current.deleted
+  await apply({ ...current, base: sha, dirty: changed })
+}

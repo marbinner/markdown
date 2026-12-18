@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#116f62" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="A local-first Markdown notebook with Vim controls and live mathematics."
+    />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./folio.svg" />
+    <link rel="apple-touch-icon" href="./folio-192.png" />
+    <title>Folio — Markdown notebook</title>
+  </head>
+  <body>
+    <div id="app" data-layout="split">
+      <header>
+        <div class="group start">
+          <div class="brand"><img src="./folio.svg" alt="" width="30" height="30" />Folio</div>
+          <span class="divider"></span>
+          <button
+            id="sidebar"
+            class="icon"
+            title="Notes (Space e)"
+            aria-label="Notes"
+            data-icon="PanelLeft"
+          ></button>
+          <button id="file" title="Note actions">
+            <span id="filename"></span><i data-icon="ChevronDown"></i>
+          </button>
+        </div>
+        <div class="switch" aria-label="Layout" role="group">
+          <button data-layout="editor" title="Editor only" aria-label="Editor" data-icon="SquarePen">
+            <span>Editor</span>
+          </button>
+          <button data-layout="split" title="Split panes" aria-label="Split" data-icon="Columns2">
+            <span>Split</span>
+          </button>
+          <button data-layout="preview" title="Preview only" aria-label="Preview" data-icon="BookOpen">
+            <span>Preview</span>
+          </button>
+        </div>
+        <div class="group end">
+          <button
+            id="theme"
+            class="icon"
+            title="Toggle theme"
+            aria-label="Toggle theme"
+            data-icon="Moon"
+          ></button>
+          <button id="export" aria-label="Export" class="outline" data-icon="Download">
+            <span>Export</span><i data-icon="ChevronDown"></i>
+          </button>
+          <button id="account" class="primary" aria-label="Sign in with GitHub">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path
+                d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.82-.26.82-.58v-2.23c-3.35.73-4.05-1.42-4.05-1.42-.55-1.4-1.34-1.76-1.34-1.76-1.09-.75.09-.73.09-.73 1.2.09 1.84 1.25 1.84 1.25 1.08 1.84 2.82 1.31 3.5 1 .1-.78.42-1.31.77-1.61-2.67-.3-5.47-1.34-5.47-5.94 0-1.32.47-2.4 1.24-3.24-.12-.3-.54-1.53.12-3.19 0 0 1.01-.32 3.31 1.24a11.5 11.5 0 0 1 6.03 0c2.29-1.56 3.3-1.24 3.3-1.24.66 1.66.24 2.89.12 3.19.78.84 1.24 1.92 1.24 3.24 0 4.62-2.81 5.63-5.49 5.93.43.37.82 1.1.82 2.23v3.28c0 .32.22.69.83.57A12 12 0 0 0 12 .3Z"
+              />
+            </svg>
+            <span>Sign in</span>
+          </button>
+        </div>
+      </header>
+      <main>
+        <aside hidden>
+          <div class="bar">
+            <b>Notes</b>
+            <div class="group">
+              <button id="new" title="New note" aria-label="New note" data-icon="FilePlus2"></button>
+              <button
+                id="import"
+                title="Import Markdown"
+                aria-label="Import Markdown"
+                data-icon="Upload"
+              ></button>
+              <button id="close" aria-label="Close sidebar" title="Close sidebar" data-icon="X"></button>
+            </div>
+          </div>
+          <label id="find"
+            ><i data-icon="Search"></i
+            ><input type="search" placeholder="Find notes" aria-label="Find notes" autocomplete="off"
+          /></label>
+          <div id="files"></div>
+        </aside>
+        <div class="panes">
+          <section id="source">
+            <div class="bar">
+              <b data-icon="CodeXml">Markdown</b>
+              <div class="group">
+                <button
+                  id="wrap"
+                  title="Wrap long lines"
+                  aria-label="Wrap long lines"
+                  data-icon="WrapText"
+                ></button>
+                <button
+                  id="copy"
+                  title="Copy Markdown"
+                  aria-label="Copy Markdown"
+                  data-icon="Copy"
+                ></button>
+              </div>
+            </div>
+            <div id="editor"></div>
+          </section>
+          <div
+            id="resize"
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize · Double click to center"
+          ></div>
+          <section id="output">
+            <div class="bar">
+              <b data-icon="Eye">Preview</b>
+              <div class="group">
+                <button
+                  id="link"
+                  title="Sync scrolling"
+                  aria-label="Sync scrolling"
+                  data-icon="Link2"
+                ></button>
+                <button
+                  id="expand"
+                  title="Expand preview"
+                  aria-label="Expand preview"
+                  data-icon="Maximize2"
+                ></button>
+              </div>
+            </div>
+            <div id="paper" tabindex="0"><article></article></div>
+          </section>
+        </div>
+      </main>
+      <footer>
+        <div class="group">
+          <button id="mode" title="Toggle Vim bindings">NORMAL</button>
+          <span id="position">Ln 1, Col 1</span>
+          <span class="divider"></span>
+          <span id="words"></span>
+        </div>
+        <div class="group">
+          <button id="status" title="Backup details"></button>
+          <span class="divider"></span>
+          <button
+            id="keys"
+            data-icon="Keyboard"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts"
+          ></button>
+          <button id="settings" data-icon="Settings" aria-label="Settings" title="Settings"></button>
+        </div>
+      </footer>
+    </div>
+    <input id="upload" type="file" multiple hidden accept=".md,.markdown,.txt" />
+    <div id="menu" popover></div>
+    <dialog aria-labelledby="title">
+      <div class="dialog-head">
+        <h2 id="title"></h2>
+        <button aria-label="Close" data-icon="X"></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,7 @@
+name = "folio-auth"
+main = "index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+APP_URL = "https://marbinner.github.io/markdown/"
+CLIENT_ID = "replace-with-github-app-client-id"
