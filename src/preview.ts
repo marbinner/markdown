@@ -1,59 +1,51 @@
 import { liveBlocks, rendered } from './live'
-import type { Block } from './render'
+import type { Block, documentRenderer, RenderInput } from './render'
 import { EditorView } from '@codemirror/view'
+
+// Only one render is in flight. A blocked or failed worker falls back to
+// the same parser the chat uses, without interrupting editing or export.
+function backgroundRenderer() {
+  let worker: Worker | undefined
+  let fallback: ReturnType<typeof documentRenderer> | undefined
+  return async (input: RenderInput) => {
+    if (!fallback) {
+      try {
+        worker ??= new Worker(new URL('./render.worker.ts', import.meta.url), {
+          type: 'module',
+        })
+        const current = worker
+        return await new Promise<Block[] | null>((resolve, reject) => {
+          current.onmessage = ({ data }) => resolve(data)
+          current.onmessageerror = reject
+          current.onerror = (event) => {
+            event.preventDefault()
+            reject(event)
+          }
+          current.postMessage(input)
+        })
+      } catch {
+        worker?.terminate()
+        worker = undefined
+        fallback = (await import('./render')).documentRenderer()
+      }
+    }
+    return fallback(input)
+  }
+}
 
 export function preview(
   view: EditorView,
   error: (msg: string) => void,
   outline: (blocks: Block[]) => void,
 ) {
-  const worker = new Worker(new URL('./render.worker.ts', import.meta.url), { type: 'module' })
-  let serial = 0,
-    busy = false,
-    timer = 0,
-    last: Block[] | undefined
-  let queued: { id: number; text: string; macros: string } | undefined
-  let waiting: { ok: () => void; fail: (e: Error) => void }[] = []
-  function run() {
-    if (!queued || busy) return
-    busy = true
-    worker.postMessage(queued)
-    queued = undefined
-  }
-  function update(text: string, macros: string) {
-    last = undefined
-    queued = { text, macros, id: ++serial }
-    if (!timer)
-      timer = window.setTimeout(() => {
-        timer = 0
-        run()
-      }, 30)
-  }
-  function ready(): Promise<void> {
-    if (!queued && !busy) return Promise.resolve()
-    run()
-    return new Promise((ok, fail) => waiting.push({ ok, fail }))
-  }
-  function fail(message: string) {
-    busy = false
-    view.dispatch({ effects: rendered.of([]) })
-    outline([])
-    error(message)
-    waiting.splice(0).forEach((w) => w.fail(new Error(message)))
-  }
-  worker.onerror = () => fail('Could not load preview. Reload when connected.')
-  worker.onmessage = ({ data }) => {
-    busy = false
-    if (data.id !== serial) {
-      run()
-      return
-    }
-    if (data.error) {
-      fail(data.error)
-      return
-    }
-    const next: Block[] = data.blocks
-    last = next
+  const render = backgroundRenderer()
+  let pending: RenderInput | undefined
+  let running: Promise<void> | undefined
+  let last: Block[] | undefined
+  let timer = 0
+  let revision = 0
+
+  function display(next: Block[]) {
     outline(next)
     // The first inline render changes the height of the whole document.
     // Reapply the restored cursor once, without moving the view as edits arrive.
@@ -65,7 +57,31 @@ export function preview(
           ? [rendered.of(next), EditorView.scrollIntoView(head, { y: 'center' })]
           : rendered.of(next),
     })
-    waiting.splice(0).forEach((w) => w.ok())
+  }
+  async function drain() {
+    while (pending) {
+      const request = pending
+      pending = undefined
+      const blocks = await render(request).catch(() => null)
+      if (pending) continue // Never replace newer edits with a stale render.
+      last = blocks ?? undefined
+      display(blocks ?? [])
+      if (!blocks) error('Preview unavailable. Markdown source is preserved.')
+    }
+  }
+  function ready() {
+    clearTimeout(timer)
+    timer = 0
+    running ??= drain().finally(() => {
+      running = undefined
+    })
+    return running
+  }
+  function update(text: string, macros: string) {
+    last = undefined
+    revision++
+    pending = { text, macros }
+    if (!timer && !running) timer = window.setTimeout(ready, 30)
   }
 
   // Only build the full document for export or printing. The editor itself
@@ -74,9 +90,9 @@ export function preview(
     return last?.map((block) => block.html).join('')
   }
   async function html() {
-    const requested = serial
+    const requested = revision
     await ready()
-    if (requested !== serial) throw new Error('Note changed during rendering. Try exporting again.')
+    if (requested !== revision) throw new Error('Note changed during rendering. Try exporting again.')
     const result = markup()
     if (result === undefined) throw new Error('Could not render this note. Try exporting Markdown.')
     return result

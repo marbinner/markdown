@@ -1,5 +1,3 @@
-import documentCss from './document.css?inline'
-import mathCss from 'katex/dist/katex.min.css?inline'
 import type { Note } from './notebook'
 
 export function download(binary: Blob, name: string) {
@@ -24,6 +22,10 @@ async function embed(url: string) {
   return dataUrl(await res.blob())
 }
 async function inlineStyles() {
+  const [{ default: mathCss }, { default: documentCss }] = await Promise.all([
+    import('katex/dist/katex.min.css?inline'),
+    import('./document.css?inline'),
+  ])
   let css = mathCss + '\n' + documentCss
   // Keep the WOFF2 source only. The app precaches it for offline export.
   css = css.replace(/,\s*url\([^)]*\)\s*format\(["']?(?:woff|truetype)["']?\)/g, '')

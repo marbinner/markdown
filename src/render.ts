@@ -7,6 +7,21 @@ export type Heading = { level: number; title: string; line: number }
 
 // Zero-based, half-open source lines. Generated footnotes have no editable range.
 export type Block = { line: number; endLine?: number; html: string; heading?: Heading }
+export type RenderInput = { text: string; macros: string }
+
+// Reuse the parser and its formula cache until the macro definitions change.
+export function documentRenderer() {
+  let macros: string
+  let render: ReturnType<typeof renderer>
+  return (input: RenderInput) => {
+    if (!render || macros !== input.macros) {
+      render = renderer(input.macros)
+      macros = input.macros
+    }
+    return render(input.text)
+  }
+}
+
 export function parseMacros(input: string) {
   const entries = input
     .split('\n')

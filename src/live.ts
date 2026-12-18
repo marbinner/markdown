@@ -102,8 +102,21 @@ export const liveBlocks = StateField.define<LiveState>({
   update(value, tr) {
     let { enabled, all } = value
     if (tr.docChanged && all) {
-      // Keep unaffected blocks in place while the worker parses the new text.
-      all = all.update({ filter: (start, end) => !tr.changes.touchesRange(start, end) }).map(tr.changes)
+      // Only check blocks near the edit. CodeMirror can shift the rest of the
+      // rendered document without visiting every block on each keystroke.
+      let first = tr.startState.doc.length,
+        last = 0
+      tr.changes.iterChangedRanges((from, to) => {
+        first = Math.min(first, from)
+        last = to
+      })
+      all = all
+        .update({
+          filterFrom: first,
+          filterTo: last,
+          filter: (start, end) => !tr.changes.touchesRange(start, end),
+        })
+        .map(tr.changes)
     }
     for (const effect of tr.effects) {
       if (effect.is(rendered)) all = replacements(tr.newDoc, effect.value)

@@ -265,13 +265,14 @@ async function start() {
     void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
   function configure(patch: Partial<Settings>) {
+    const macros = settings.macros.join('\n')
     saveSettings(patch)
     appearance()
     cm.reconfigure()
     agent?.configure()
     tree.show(settings.sidebar, false)
     layout.update()
-    render()
+    if (macros !== settings.macros.join('\n')) render()
     layout.focus()
   }
   async function save() {

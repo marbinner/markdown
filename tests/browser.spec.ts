@@ -77,6 +77,30 @@ test('Vim edits, undo, leader, file creation, cursor and local recovery', async 
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
 })
+test('editing, live math, outline and export survive a blocked rendering worker', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'Worker', {
+      value: class {
+        constructor() {
+          throw new DOMException('Workers unavailable', 'SecurityError')
+        }
+      },
+    })
+  })
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
+  await page.keyboard.press('Control+Shift+o')
+  await page.keyboard.type('A revisited')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#outline .section-link').first()).toHaveText(
+    'The Gaussian integral revisited',
+  )
+  const html = (await file(page, 'html')).toString()
+  expect(html).toContain('The Gaussian integral revisited')
+  expect(html).toContain('katex-display')
+})
+
 test('PWA can reload and export offline, self contained HTML, Markdown and ZIP', async ({
   page,
   context,
