@@ -1,0 +1,88 @@
+#trace {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--editor);
+  color: var(--text);
+  font-size: 13px;
+}
+#trace header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+#trace > header {
+  padding: 10px 18px;
+  background: var(--bg);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+#trace header strong {
+  color: var(--heading);
+  font:
+    600 13px Inter,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+#trace input {
+  padding: 6px 9px;
+  margin-left: auto;
+  width: min(32vw, 245px);
+  min-width: 0;
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+#trace .trace-log {
+  overflow: auto;
+  flex: 1;
+}
+#trace .trace-log:empty::after {
+  content: 'No agent activity yet.';
+  display: block;
+  color: var(--muted);
+  padding: 20px;
+}
+#trace section {
+  padding: 14px 18px;
+  max-width: 960px;
+  margin: auto;
+  border-bottom: 1px solid var(--border);
+}
+#trace .trace-model {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: auto;
+}
+#trace b {
+  display: block;
+  font: 11px var(--mono);
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+#trace pre {
+  margin: 7px 0 0;
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#trace summary {
+  display: list-item;
+  margin-top: 6px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#trace details pre {
+  max-height: 52vh;
+  overflow: auto;
+  background: var(--bg);
+  padding: 10px;
+}
+#trace .trace-error {
+  color: var(--danger);
+}

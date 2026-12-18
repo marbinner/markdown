@@ -4,6 +4,7 @@ import type { AssistantMessage, ToolResultMessage } from '@earendil-works/pi-ai'
 import { notebookTools, replaceExact } from '../src/agent/tools.ts'
 import { undoRun, type Entry } from '../src/agent/notebook.ts'
 import { compactionCut, history, plain, user } from '../src/agent/context.ts'
+import { openRouterKey } from '../src/github.ts'
 import { parseSettings } from '../src/settings.ts'
 import type { Note } from '../src/notebook.ts'
 
@@ -119,4 +120,25 @@ test('settings migrate Space a conflicts without clobbering shortcuts or accepti
   assert.equal(config.keys.copy, 'a')
   assert.equal(config.keys.agent, '')
   assert.throws(() => parseSettings('{"agent":{"model":"x/y","key":"oops"}}', false))
+})
+
+test('only explicit OpenRouter keys in .env are used, without shell expansion', () => {
+  const value = 'sk-or-v1-test'
+  for (const text of [
+    'OPENROUTER_API_KEY=' + value,
+    'export OPENROUTER_API_KEY = "' + value + '" # ok',
+    "OPENROUTER_API_KEY='" + value + "'",
+  ]) {
+    assert.equal(openRouterKey('OTHER=secret\r\n' + text + '\r\n'), value)
+  }
+  for (const text of [
+    '# OPENROUTER_API_KEY=' + value,
+    'OTHER_OPENROUTER_API_KEY=' + value,
+    'OPENROUTER_API_KEY=$SECRET',
+    'OPENROUTER_API_KEY=$(run)',
+    'OPENROUTER_API_KEY=github_pat_abc',
+    'OPENROUTER_API_KEY=' + value + ' && next',
+  ]) {
+    assert.equal(openRouterKey(text), undefined)
+  }
 })

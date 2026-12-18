@@ -52,6 +52,8 @@ async function start() {
     statsTimer = 0
   const sync = new Sync(store, { status, changed, message: notify })
   await sync.init()
+  let refreshAgentAccess: (() => void) | undefined
+  let updateAgentSelection: (() => void) | undefined
   const cm = editor($('#editor'), current(), {
     command,
     mode(mode) {
@@ -59,6 +61,7 @@ async function start() {
       $('#mode').classList.toggle('insert', mode === 'insert')
     },
     cursor(head, line, column) {
+      updateAgentSelection?.()
       $('#position').textContent = 'Ln ' + line + ', Col ' + column
       if (head !== current().cursor) {
         current().cursor = head
@@ -128,6 +131,7 @@ async function start() {
     }, 180)
   }
   function status() {
+    refreshAgentAccess?.()
     const el = $('#status')
     let name: Icon = 'HardDrive',
       label = 'Saved locally'
@@ -256,6 +260,16 @@ async function start() {
     }
   }
 
+  let traceWindow: Window | null = null
+  function openTrace() {
+    if (traceWindow && !traceWindow.closed) {
+      traceWindow.focus()
+      return
+    }
+    traceWindow = window.open(new URL('./?trace', location.href), '_blank', 'popup,width=820,height=850')
+    if (!traceWindow) notify('Allow pop-ups for this site to open the agent trace.')
+    else traceWindow.opener = null
+  }
   let chat: ReturnType<typeof import('./agent/chat').createChat> | undefined
   async function openAgent() {
     try {
@@ -264,7 +278,9 @@ async function start() {
           store,
           notes,
           commit: agentCommit,
-          repo: () => sync.repo,
+          focusEditor: layout.focus,
+          trace: openTrace,
+          repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
           context() {
             const { doc, selection } = view.state
             const { from, to, head, empty } = selection.main
@@ -281,6 +297,8 @@ async function start() {
         }),
       )
       const panel = await chat
+      updateAgentSelection = panel.note
+      refreshAgentAccess = panel.refreshAccess
       if (!dialog.open) panel.open()
     } catch (e) {
       chat = undefined
@@ -489,6 +507,8 @@ async function start() {
       case 'grepnotes':
       case 'commands':
         return picker(name, { list, selected, recent: store.recent, run: command, open: openNote })
+      case 'trace':
+        return openTrace()
       case 'agent':
         return void openAgent()
       case 'notes':
@@ -623,6 +643,11 @@ function blocked(reason: string) {
   $('#retry').onclick = () => location.reload()
 }
 async function boot() {
+  if (location.search === '?trace') {
+    app.hidden = true
+    const { showTrace } = await import('./agent/trace')
+    return showTrace()
+  }
   if (!navigator.locks) return start()
   await navigator.locks.request(
     'folio:' + import.meta.env.BASE_URL,

@@ -1,63 +1,75 @@
-dialog:has(#chat) {
-  width: min(700px, 95vw);
-  padding: 0;
-  overflow: hidden;
-}
-dialog:has(#chat) .dialog-head {
-  margin: 0;
-  padding: 15px 18px 0 22px;
-}
-dialog:has(#chat) h2 {
-  font-size: 17px;
+/* The agent uses the right margin first, then shares the available width.
+   The editor keeps its configured measure and alignment when chat closes. */
+@media (min-width: 721px) {
+  #source:has(> #chat) {
+    --rail: clamp(264px, 21vw, 316px);
+    flex-direction: row;
+    align-items: stretch;
+  }
+  #source:has(> #chat) #editor {
+    flex: 0 1 var(--measure);
+    min-width: 0;
+  }
+  [data-align='center'] #source:has(> #chat) #editor {
+    margin-left: clamp(0px, (100% - var(--measure)) / 2, 100% - var(--measure) - var(--rail));
+  }
+  [data-align='right'] #source:has(> #chat) #editor {
+    margin-left: auto;
+  }
+  #chat {
+    flex: 0 0 var(--rail);
+    border-left: 1px solid var(--border);
+  }
 }
 #chat {
   display: flex;
   flex-direction: column;
-  height: min(72dvh, 690px);
-  font-size: 14px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  --pad: 14px;
 }
 .chat-bar,
 .chat-entry,
-.chat-context,
+#chat-search,
 #chat-key > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 .chat-bar {
-  padding: 0 20px 10px 22px;
+  padding: 10px 8px 4px var(--pad);
   color: var(--muted);
-  border-bottom: 1px solid var(--border);
-  gap: 3px;
+  font-size: 12px;
 }
-#chat-model {
-  font: 11px var(--mono);
-  flex: 1;
-}
-.chat-bar button {
-  height: 26px;
-  width: 26px;
+#chat-title {
   font-weight: 600;
 }
-.chat-bar svg {
-  height: 14px;
+#chat-state {
+  margin-left: auto;
+  font-size: 11px;
+}
+#chat button {
+  padding: 5px;
+  border-radius: 5px;
+}
+#chat button svg {
+  width: 15px;
+  height: 15px;
+}
+#chat button:focus-visible {
+  outline-offset: 0;
 }
 #chat-history {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 16px 22px;
+  padding: 6px var(--pad);
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   overscroll-behavior: contain;
-}
-#chat-history h3 {
-  font-size: 16px;
-  letter-spacing: -0.3px;
-  margin: 12px 0 6px;
-}
-#chat-history p {
-  max-width: 50ch;
 }
 .chat-user,
 #chat-stream,
@@ -66,98 +78,125 @@ dialog:has(#chat) h2 {
   white-space: pre-wrap;
 }
 .chat-user {
-  margin: 14px 0 16px auto;
-  max-width: 88%;
+  margin: 10px 0 10px auto;
+  max-width: 95%;
   width: fit-content;
-  padding: 10px 14px;
+  padding: 6px 9px;
   background: var(--tint);
-  border-radius: 13px 13px 3px 13px;
+  border-radius: 9px 9px 2px 9px;
 }
 .chat-reply article {
   font: inherit;
-  line-height: 1.6;
+  line-height: 1.55;
   max-width: none;
-  margin: 8px 0 13px;
+  margin: 7px 0 12px;
 }
-.chat-reply article p {
-  color: inherit;
-  font: inherit;
-  margin: 8px 0;
+.chat-reply article :is(p, ol, ul) {
+  margin: 6px 0;
 }
-#chat-history article p {
-  max-width: none;
+.chat-reply article :is(ol, ul) {
+  padding-left: 1.4em;
+}
+.chat-reply article :is(h1, h2, h3, h4) {
+  font-size: 1.08em;
 }
 #chat-history pre {
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--soft);
-  font: 12px/1.6 var(--mono);
-  padding: 11px 14px;
-  max-height: 240px;
-  border-radius: 7px;
+  background: var(--bg);
+  font: 11px/1.5 var(--mono);
+  padding: 8px;
+  max-height: 220px;
+  border-radius: 5px;
   margin: 4px 0;
 }
 #chat-history summary,
 .chat-event,
 #chat-queue,
-#chat-alert {
-  font-size: 12px;
+#chat-alert,
+#chat-note,
+#chat-key small {
+  font-size: 11px;
   color: var(--muted);
 }
 #chat-history summary {
   font-family: var(--mono);
-  gap: 6px;
+  padding: 2px 0;
+  gap: 4px;
 }
 #chat-history summary svg {
   transform: rotate(90deg);
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
 }
 #chat-history details[open] svg {
   transform: rotate(180deg);
 }
-#chat-history .error summary {
+#chat .error,
+#chat-history .error summary,
+#chat-stop {
   color: var(--danger);
 }
-.chat-event {
-  padding: 4px 0;
-  color: var(--accent);
-}
 #chat-alert:not(:empty) {
-  padding: 9px 22px;
-  background: var(--soft);
+  padding: 6px var(--pad);
   overflow-wrap: anywhere;
+  max-height: 25%;
+  overflow: auto;
 }
-#chat-key {
-  padding: 14px 22px 2px;
-  border-top: 1px solid var(--border);
-  gap: 9px;
-}
-#chat-key p {
+#chat-key,
+#chat-search {
+  padding: 6px var(--pad);
   font-size: 12px;
 }
-#chat-key input {
-  height: 35px;
+#chat-key small {
+  display: block;
+  margin-top: 5px;
 }
-#chat-key .key-help {
-  font-size: 11px;
-  justify-content: space-between;
-  color: var(--muted);
-  flex-wrap: wrap;
-}
-#chat-compose {
-  padding: 12px 20px 20px;
-}
-.chat-context {
-  justify-content: space-between;
-  padding: 0 2px 7px;
-  color: var(--muted);
-  font: 11px var(--mono);
-}
+#chat-key button,
+#chat-send,
 #chat-state,
 #agent-status {
   color: var(--accent);
+}
+#chat input,
+.chat-entry {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 5px 8px;
+  min-width: 0;
+  width: 100%;
+}
+#chat input:focus,
+.chat-entry:focus-within {
+  border-color: var(--accent);
+  outline: none;
+}
+#chat-compose {
+  padding: 6px 11px 12px;
+}
+#chat-note:not(:empty) {
+  font-family: var(--mono);
+  margin: 0 3px 4px;
+}
+.chat-entry {
+  align-items: end;
+  padding: 5px 5px 5px 9px;
+}
+#chat textarea {
+  font: inherit;
+  resize: none;
+  outline: 0;
+  border: 0;
+  padding: 3px 0;
+  min-height: 26px;
+  min-width: 0;
+  max-height: 16dvh;
+  background: transparent;
+}
+#chat-send:disabled {
+  display: none;
 }
 #agent-status::before {
   content: '';
@@ -166,75 +205,87 @@ dialog:has(#chat) h2 {
   background: currentColor;
   border-radius: 50%;
 }
-.chat-entry {
-  padding: 7px 9px 7px 12px;
-  background: var(--soft);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  align-items: end;
-}
-.chat-entry:focus-within {
-  border-color: var(--accent);
-}
-#chat textarea {
-  font:
-    14px/1.5 Inter,
-    sans-serif;
-  resize: none;
-  outline: 0;
-  border: 0;
-  padding: 5px 0;
-  min-height: 32px;
-  max-height: 20dvh;
-}
-.chat-entry button {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-}
-#chat-send {
-  background: var(--accent);
-  color: var(--bg);
-}
-#chat-stop {
-  color: var(--danger);
-}
-@media (max-width: 650px), (max-height: 550px) {
+@media (max-width: 720px) {
   #chat {
-    height: calc(90dvh - 45px);
+    width: min(100%, var(--measure));
+    flex: 0 0 min(43%, 340px);
+    border-top: 1px solid var(--border);
+    --pad: 12px;
+    overflow: auto;
   }
-  #chat-compose,
-  #chat-key,
-  #chat-history,
   .chat-bar {
-    padding-inline: 13px;
+    padding-block: 3px 0;
+  }
+  #chat-history {
+    padding-block: 0;
+  }
+  #chat-history:has(#chat-log:not(:empty)) {
+    min-height: 60px;
   }
   #chat-compose {
-    padding-block: 8px 12px;
+    padding: 4px 10px 8px;
   }
   #chat textarea,
-  #chat-key input {
+  #chat input {
     font-size: 16px;
   }
-  footer:has(#agent-status:not([hidden])) #position,
-  footer:has(#agent-status:not([hidden])) #words {
-    display: none;
+  #chat textarea {
+    max-height: 10dvh;
   }
 }
-#chat-search {
-  display: flex;
-  padding: 8px 20px;
-  gap: 4px;
+.chat-entry {
+  position: relative;
 }
-#chat-search button {
+#chat-commands {
+  position: absolute;
+  bottom: calc(100% + 5px);
+  left: -1px;
+  right: -1px;
+  max-height: min(225px, 30dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 3px;
+  box-shadow: var(--shadow);
+  z-index: 1;
+}
+#chat-commands button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  text-align: left;
+  padding: 6px 9px;
+  font-weight: 400;
   font-size: 12px;
   color: var(--muted);
 }
-@media (max-height: 420px) {
-  #chat {
-    overflow-y: auto;
-  }
-  #chat-history {
-    min-height: 105px;
-  }
+#chat-commands code {
+  font: 12px var(--mono);
+  color: var(--text);
+}
+#chat-commands [aria-selected='true'] {
+  background: var(--tint);
+}
+#chat-commands [aria-selected='true'],
+#chat-commands [aria-selected='true'] code {
+  color: var(--accent);
+}
+#chat-key > div {
+  margin-top: 4px;
+  gap: 5px;
+}
+#chat-key a {
+  margin-right: auto;
+}
+#chat-key #chat-once {
+  order: 0;
+  color: var(--muted);
+}
+#chat-key #chat-save-key {
+  order: 1;
+  background: var(--tint);
+  padding-inline: 8px;
 }

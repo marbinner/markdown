@@ -1,7 +1,7 @@
 import { configured, login } from './auth'
 import { repositories, type Access } from './github'
 import type { Sync } from './sync'
-import type { Store } from './store'
+import { traceChannel, type Store } from './store'
 import { $, modal, body, dialog, submit, message, notify } from './ui'
 
 export function account(sync: Sync, store: Store) {
@@ -93,6 +93,7 @@ export function account(sync: Sync, store: Store) {
         void tx.objectStore('meta').clear()
         void tx.objectStore('chat').clear()
         await tx.done
+        traceChannel?.postMessage('clear')
         localStorage.removeItem('lastNote')
         location.reload()
       }

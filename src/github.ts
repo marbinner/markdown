@@ -124,9 +124,34 @@ function validName(name: string) {
   return /^[\w-]+\/[\w-][\w.-]*$/.test(name)
 }
 
+// Parse just the requested variable. Never evaluate shell syntax or expand
+// references to other secrets in the file.
+export function openRouterKey(env: string) {
+  for (const line of env.split(/\r?\n/)) {
+    const match = line
+      .trim()
+      .match(/^(?:export\s+)?OPENROUTER_API_KEY\s*=\s*(["']?)(sk-or-[\w.-]+)\1\s*(?:#.*)?$/)
+    if (match) return match[2]
+  }
+}
+
 export class GitHub {
   session: Session
   private branch = ''
+  private envSha?: string
+  repositoryKey?: () => Promise<string | undefined>
+  private environment(sha?: string) {
+    if (sha === this.envSha) return
+    this.envSha = sha
+    this.repositoryKey = sha
+      ? async () => {
+          // Fetch only when the agent needs a key. Read by immutable blob ID,
+          // never through a symlink, download URL or the Markdown sync queue.
+          const value = openRouterKey(await this.read(sha))
+          return sha === this.envSha ? value : undefined
+        }
+      : undefined
+  }
   constructor(session: Session) {
     if (!validName(session.repo)) throw new Error('Enter the repository as owner/name.')
     this.session = session
@@ -149,10 +174,20 @@ export class GitHub {
     if (result.truncated || !Array.isArray(result.tree))
       throw new Error('Incomplete file list. Backup paused to protect local files.')
     const files = new Map<string, string>()
+    let envSha: string | undefined
     for (const item of result.tree) {
+      if (
+        item.path === '.env' &&
+        item.type === 'blob' &&
+        /^100(644|755)$/.test(item.mode) &&
+        /^[a-z0-9_-]+$/i.test(item.sha) &&
+        (item.size ?? 0) <= 65536
+      )
+        envSha = item.sha
       if (item.type === 'blob' && /^100/.test(item.mode) && isNote(item.path))
         files.set(item.path, item.sha)
     }
+    this.environment(envSha)
     return files
   }
   async read(sha: string) {

@@ -1,17 +1,22 @@
 import { openDB, type DBSchema } from 'idb'
 import type { Note } from './notebook'
-import type { StoredSession } from './session'
+import type { Encrypted, StoredSession } from './session'
 import type { Entry } from './agent/notebook'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
   chat: { key: number; value: Entry }
   notes: { key: string; value: Note }
-  meta: { key: 'session' | 'recent'; value: StoredSession | string[] }
+  meta: { key: 'session' | 'recent' | 'openrouter'; value: StoredSession | string[] | Encrypted }
 }
 
-export async function openStore() {
-  const db = await openDB<Schema>('folio:' + import.meta.env.BASE_URL, 2, {
+const dbName = 'folio:' + import.meta.env.BASE_URL
+// Notify the read-only trace window after a commit. Note contents and
+// credentials never travel on this channel.
+export const traceChannel =
+  typeof BroadcastChannel === 'function' ? new BroadcastChannel(dbName + ':trace') : undefined
+export function openDatabase() {
+  return openDB<Schema>(dbName, 2, {
     upgrade(db, old) {
       db.createObjectStore('chat', { autoIncrement: true })
       if (old >= 1) return
@@ -19,6 +24,10 @@ export async function openStore() {
       db.createObjectStore('meta')
     },
   })
+}
+
+export async function openStore() {
+  const db = await openDatabase()
   const all = await db.getAll('notes')
   const history = await db.get('meta', 'recent')
   const recent = Array.isArray(history) ? history.filter((path) => typeof path === 'string') : []

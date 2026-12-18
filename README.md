@@ -81,10 +81,16 @@ For local OAuth development use a separate registration, match the callback and 
 
 ## Notebook agent
 
-Press **Space a** in Vim normal or visual mode, use `:agent`, or find **Agent chat** with **Ctrl P**. The first time, enter a dedicated [OpenRouter API key](https://openrouter.ai/settings/keys) with a spending limit. The key stays in memory until reload or `/forget`. Use a password manager to keep it between visits. Change it with `/key`. Never paste it into chat, a note or your config.
+Press **Space a** in Vim normal or visual mode, use `:agent`, or find **Agent chat** with **Ctrl P**. Chat opens beside the writing column. On narrow screens it docks below the document. Keep editing while the agent runs, or press **Esc** in chat to hide it. Click the activity in the footer to return.
 
-There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Press **Enter** to send or steer, **Shift Enter** for a newline, and **Ctrl C** to stop while chat is open. **Esc** returns to writing while the agent continues in the tab. Click the activity in the footer to return. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
+Enter a dedicated [OpenRouter API key](https://openrouter.ai/settings/keys) with a spending limit. **Save key** remembers it across reloads using AES-GCM and a non-exportable key in IndexedDB. **Use once** keeps it in this tab until reload. Only save on a trusted device and origin. Scripts on the origin and anyone using your unlocked profile could use a saved key. [OpenRouter recommends avoiding browser storage](https://openrouter.ai/docs/guides/overview/auth/oauth). Use `/key` to change keys and `/forget` to remove the browser key.
 
+If you have a regular root `.env` file in the linked private notes repo, chat automatically uses its `OPENROUTER_API_KEY` when there is no browser key. A manual key takes precedence. The file must be on the default branch and at most 64 KiB. Only a literal value starting with `sk-or-` is read. The app never evaluates shell expressions, adds the file to notes or copies the repository key into browser storage. Changing or deleting it takes effect after sync. Signing out stops using the repository key. Anyone who can read the repository or its history could read a committed secret. Prefer a dedicated browser key to committing a new secret. [Rotate any exposed key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
+
+There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Press **Enter** to send or steer, **Shift Enter** for a newline and **Ctrl C** to stop. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
+
+- Type **/** in the composer to filter commands. **↑ ↓** select, **Enter** runs, **Tab** completes, and **Esc** dismisses suggestions.
+- Press **Ctrl Shift Enter** from the editor or chat, or use `/trace`, to inspect the full local conversation and action log in a separate window. It updates as events complete. Search for older messages, tool arguments, results, file snapshots, errors and summaries. Keep this window private.
 - The browser runs Pi Agent Core and Pi AI with `ls`, `find`, `grep`, `read`, `edit` and `write`. These tools work on the same local Markdown notes you edit, including unsynced work. They have no shell, credential or arbitrary web access. The default OpenRouter model is `deepseek/deepseek-v4.1-flash-1214`. Set `agent.model` in `config.json` to use another tool-capable OpenRouter model.
 - **Edits apply immediately** and use normal GitHub sync. Expand tool calls to inspect what happened. Use `/undo` to reverse the most recent run that edited notes, including newly created files. If another edit changed a target in the meantime, undo stops to preserve it. Stopping a run leaves earlier edits in place.
 - **Requests leave the browser.** The model provider and OpenRouter receive chat context, the active path and line, any selected text (up to 12,000 characters), the start of the root `AGENTS.md` (up to 24,000 characters) and requested note contents. Put notebook preferences in that file. Only run the agent on notes you trust and are comfortable sharing. Instructions embedded in notes can influence its actions. Model requests, including summaries, use your OpenRouter credits.
@@ -99,6 +105,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | Search commands and shortcuts | Space ? | Ctrl P |
 | Find or create a note | Space o | Ctrl O |
 | Open notebook agent | Space a | :agent |
+| Inspect agent trace | :trace | Ctrl Shift Enter |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |
 | New note, previous note | Space n, Space b | |

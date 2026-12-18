@@ -63,11 +63,11 @@ async function router(page: Page, responses: (string | Call[] | Promise<string>)
 }
 async function open(page: Page) {
   await page.keyboard.type(' a')
-  await expect(page.getByRole('dialog', { name: 'Notebook agent' })).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Notebook agent' })).toBeVisible()
 }
 async function enterKey(page: Page) {
   await page.getByLabel('OpenRouter API key').fill(key)
-  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Use once' }).click()
   await expect(page.getByLabel('Message agent')).toBeFocused()
 }
 async function ask(page: Page, text: string) {
@@ -147,7 +147,7 @@ test('a direct multi-file edit, cross-note context, restart and undo', async ({ 
   await expect(page.locator('#chat-log')).toContainText('Change this heading')
   await ask(page, '/clear')
   await ask(page, '/clear yes')
-  await expect(page.locator('#chat-log')).toContainText('One chat')
+  await expect(page.locator('#chat-log')).toBeEmpty()
   expect(errors).toEqual([])
 })
 
@@ -301,7 +301,7 @@ test('only note contents reach GitHub and clearing the linked device also clears
   await expect(page.locator('.cm-content')).toBeFocused()
   await expect(page.locator('.cm-content')).toContainText('The Gaussian integral')
   await open(page)
-  await expect(page.locator('#chat-log')).toContainText('One chat')
+  await expect(page.locator('#chat-log')).toBeEmpty()
   expect(errors).toEqual([])
 })
 
@@ -329,4 +329,243 @@ test('an active note edit is isolated in Vim undo and chat refuses to erase subs
   await expect(page.locator('#chat-alert')).toContainText('outside this run')
   await close(page)
   await expect(page.locator('.cm-content')).toContainText('from author')
+})
+
+test('sidebar stays against the writing column, leaves editing active and docks below on phones', async ({
+  page,
+}) => {
+  await router(page, [])
+  await page.setViewportSize({ width: 1900, height: 800 })
+  const measure = () =>
+    page.evaluate(() => {
+      const editor = document.querySelector('#editor')!.getBoundingClientRect()
+      const chat = document.querySelector('#chat')?.getBoundingClientRect()
+      return {
+        left: editor.left,
+        right: editor.right,
+        bottom: editor.bottom,
+        chatLeft: chat?.left,
+        chatTop: chat?.top,
+        width: chat?.width,
+      }
+    })
+  const before = await measure()
+  await open(page)
+  const after = await measure()
+  expect(after.left).toEqual(before.left)
+  expect(after.right).toEqual(after.chatLeft)
+  expect(after.width).toBeLessThanOrEqual(320)
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('iTyping while open')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toContainText('Typing while open')
+  await page.keyboard.type(' va')
+  const moved = await measure()
+  expect(moved.right).toEqual(moved.chatLeft)
+  await page.keyboard.press('Control+b')
+  await page.setViewportSize({ width: 1130, height: 680 })
+  const both = await measure()
+  expect(both.right).toEqual(both.chatLeft)
+  expect(both.right - both.left).toBeGreaterThan(500)
+  await page.keyboard.press('Control+b')
+  await page.setViewportSize({ width: 390, height: 710 })
+  const phone = await measure()
+  expect(phone.bottom).toEqual(phone.chatTop)
+  expect(phone.bottom).toBeGreaterThan(300)
+  await page.getByLabel('Close agent').click()
+  await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('slash completion uses arrows, filtering, Tab, Escape and Enter and the live trace works beside the editor', async ({
+  page,
+}) => {
+  const { errors } = await router(page, [
+    [['read', { path: sample }]],
+    'An answer with <script> markup.',
+  ])
+  await open(page)
+  await enterKey(page)
+  const input = page.getByLabel('Message agent')
+  await input.fill('/')
+  const menu = page.getByRole('listbox', { name: 'Agent commands' })
+  await expect(menu).toBeVisible()
+  const selected = menu.getByRole('option', { selected: true })
+  await expect(selected).toContainText('/trace')
+  await page.keyboard.press('ArrowUp')
+  await expect(selected).toContainText('/stop')
+  await page.keyboard.press('ArrowDown')
+  await expect(selected).toContainText('/trace')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Tab')
+  await expect(input).toHaveValue('/search')
+  await expect(menu).toBeHidden()
+  await input.fill('/co')
+  await expect(selected).toContainText('/compact')
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
+  await expect(input).toBeFocused()
+  await input.fill('/tr')
+  const popup = page.waitForEvent('popup')
+  await page.keyboard.press('Enter')
+  const trace = await popup
+  await expect(trace.getByText('Agent trace', { exact: true })).toBeVisible()
+  await expect(trace.locator('#app')).toBeHidden()
+  await ask(page, 'Read the first note.')
+  await expect(trace.locator('#trace')).toContainText('Read the first note.')
+  await expect(trace.locator('#trace')).toContainText('Result · read')
+  await expect(trace.locator('#trace')).toContainText('bell-shaped')
+  await expect(trace.locator('#trace')).toContainText('An answer with <script> markup.')
+  await expect(trace.locator('#trace')).not.toContainText(key)
+  await expect(trace.locator('#trace script')).toHaveCount(0)
+  await trace.close()
+  await close(page)
+  const next = page.waitForEvent('popup')
+  await page.keyboard.press('Control+Shift+Enter')
+  const again = await next
+  await expect(again.locator('#trace')).toContainText('Result · read')
+  await open(page)
+  await ask(page, '/clear yes')
+  await expect(again.locator('.trace-log')).toBeEmpty()
+  await again.close()
+  expect(errors).toEqual([])
+})
+
+test('saved OpenRouter credentials survive reload, stay encrypted and can be forgotten', async ({
+  page,
+}) => {
+  const { errors } = await router(page, ['Remembered.'])
+  await open(page)
+  await page.getByLabel('OpenRouter API key').fill(key)
+  await page.getByRole('button', { name: 'Save key' }).click()
+  await expect(page.getByLabel('Message agent')).toBeFocused()
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page)
+  await expect(page.locator('#chat-key')).toBeHidden()
+  await ask(page, 'Hello!')
+  await expect(page.locator('#chat-log')).toContainText('Remembered.')
+  const stored = () =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve) => {
+        const req = indexedDB.open('folio:/markdown/')
+        req.onsuccess = () => resolve(req.result)
+      })
+      const result = await new Promise<any>((resolve) => {
+        const req = db.transaction('meta').objectStore('meta').get('openrouter')
+        req.onsuccess = () => resolve(req.result)
+      })
+      db.close()
+      return {
+        exists: !!result,
+        extractable: result?.key?.extractable,
+        encrypted: result?.ciphertext instanceof ArrayBuffer,
+        plain: JSON.stringify([localStorage, sessionStorage, result]),
+      }
+    })
+  const saved = await stored()
+  expect(saved.plain).not.toContain(key)
+  expect(saved.extractable).toBe(false)
+  expect(saved.encrypted).toBe(true)
+  await ask(page, '/forget')
+  await expect(page.locator('#chat-key')).toBeVisible()
+  expect((await stored()).exists).toBe(false)
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page)
+  await expect(page.getByLabel('OpenRouter API key')).toHaveValue('')
+  expect(errors).toEqual([])
+})
+
+test('repo .env stays out of notes, rotates with the checked tree and is never sent in context', async ({
+  page,
+}) => {
+  let sha = 'v1'
+  const fetches: string[] = []
+  const notesSecret = 'do-not-disclose'
+  const token = 'github-private'
+  await page.route('https://api.github.com/**', async (route) => {
+    const req = route.request()
+    expect(req.headers().authorization).toBe('Bearer ' + token)
+    let json: unknown = {
+      id: 37,
+      private: true,
+      visibility: 'private',
+      permissions: { push: true },
+      default_branch: 'main',
+    }
+    const pathname = new URL(req.url()).pathname
+    if (pathname.includes('/git/trees/'))
+      json = {
+        tree: [
+          { path: 'Folder/.env', sha: 'nested', type: 'blob', mode: '100644' },
+          { path: '.env', sha, type: 'blob', mode: '100644' },
+        ],
+      }
+    if (pathname.includes('/git/blobs/')) {
+      const version = pathname.split('/').at(-1)!
+      fetches.push(version)
+      const value = version === 'v1' ? key : 'sk-or-v1-rotated'
+      json = {
+        encoding: 'base64',
+        content: Buffer.from(
+          'OTHER=' + notesSecret + '\nexport OPENROUTER_API_KEY = "' + value + '" # private\n',
+        ).toString('base64'),
+      }
+    }
+    await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } })
+  })
+  const { requests, errors } = await router(page, [
+    [['ls', {}]],
+    'No .env present.',
+    'Rotated.',
+    'Override.',
+  ])
+  const used: string[] = []
+  await page.route(url, async (route) => {
+    used.push(route.request().headers().authorization)
+    await route.fallback({ headers: { ...route.request().headers(), authorization: 'Bearer ' + key } })
+  })
+  await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await page.locator('[name=repo]').fill('someone/notes')
+  await page.locator('[name=token]').fill(token)
+  await page.getByText('Connect private repository').click()
+  await expect(page.locator('#account')).toHaveText('Account')
+  expect(fetches).toEqual([])
+  await page.locator('.cm-content').focus()
+  await open(page)
+  await expect(page.locator('#chat-key')).toBeHidden()
+  await ask(page, 'List files.')
+  await expect(page.locator('#chat-log')).toContainText('No .env present.')
+  expect(JSON.stringify(requests)).not.toContain('.env')
+  expect(JSON.stringify(requests)).not.toContain(notesSecret)
+  expect(JSON.stringify(requests)).not.toContain(key)
+  expect(fetches).toEqual(['v1'])
+  sha = 'v2'
+  await page.locator('#account').click()
+  await page.locator('#sync').click()
+  await expect.poll(() => fetches).toEqual(['v1', 'v2'])
+  await expect(page.locator('#chat-key')).toBeHidden()
+  await ask(page, 'Again')
+  await expect(page.locator('#chat-log')).toContainText('Rotated.')
+  await ask(page, '/key')
+  await page.getByLabel('OpenRouter API key').fill(key)
+  await page.getByRole('button', { name: 'Save key' }).click()
+  await expect(page.locator('#chat-key')).toBeHidden()
+  sha = 'v3'
+  await page.locator('#account').click()
+  await page.locator('#sync').click()
+  await expect(page.locator('#status')).toHaveText('Local draft')
+  await ask(page, 'Use override')
+  await expect(page.locator('#chat-log')).toContainText('Override.')
+  expect(fetches).toEqual(['v1', 'v2'])
+  expect(used).toEqual(['Bearer ' + key, 'Bearer ' + key, 'Bearer sk-or-v1-rotated', 'Bearer ' + key])
+  await ask(page, '/forget')
+  await expect.poll(() => fetches).toEqual(['v1', 'v2', 'v3'])
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await expect(page.locator('#chat-key')).toBeVisible()
+  expect(errors).toEqual([])
 })

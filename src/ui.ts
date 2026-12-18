@@ -3,7 +3,6 @@ import {
   type IconNode,
   ArrowUp,
   Square,
-  KeyRound,
   PanelLeft,
   ChevronUp,
   RotateCcw,
@@ -39,7 +38,6 @@ import {
 const icons = {
   ArrowUp,
   Square,
-  KeyRound,
   PanelLeft,
   ChevronUp,
   RotateCcw,

@@ -66,7 +66,7 @@ export class Sync {
   }
   async init() {
     const record = await this.store.db.get('meta', 'session')
-    if (!record || Array.isArray(record)) return
+    if (!record || !('repo' in record)) return
     this.bound = binding(record)
     try {
       const session = await restore(record)

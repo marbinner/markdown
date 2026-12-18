@@ -104,6 +104,10 @@ export function createRun({ book, log, modelId, apiKey, record, status, update }
   })
   agent.subscribe(async (event: AgentEvent) => {
     switch (event.type) {
+      case 'agent_start':
+        // Save Pi's replayable instructions and tool schemas, never transport options.
+        await record({ kind: 'message', message: agent.state.messages[0] })
+        break
       case 'turn_start':
         status('Thinking')
         break

@@ -1,17 +1,21 @@
 import type { Message, UserMessage } from '@earendil-works/pi-ai'
-import { $, body, dialog, icon, modal, notify, message } from '../ui'
+import { $, icon, notify, message } from '../ui'
 import { settings } from '../config'
 import { renderer } from '../render'
-import type { Store } from '../store'
+import { traceChannel, type Store } from '../store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { plain } from './context'
 import { createRun } from './runtime'
+import { credentials, type RepoKey } from './access'
+import { slashMenu } from './slash'
 import './chat.css'
 
 type Host = Notebook & {
   store: Store
   context: () => { path: string; line: number; selection?: string; lines?: string }
-  repo: () => string | undefined
+  focusEditor: () => void
+  trace: () => void
+  repositoryKey: () => RepoKey | undefined
 }
 
 function element(tag: string, text = '', cls = '') {
@@ -62,20 +66,22 @@ function promptText(m: Message) {
 export async function createChat(host: Host) {
   const { store } = host
   const log = await store.db.getAll('chat')
-  let apiKey = '',
-    activity = '',
+  const keys = await credentials(store, host.repositoryKey)
+  let activity = '',
     shown = 80
   let run: ReturnType<typeof createRun> | undefined
   let render = renderer(settings.macros.join('\n'))
   const root = element('section')
   root.id = 'chat'
+  root.setAttribute('role', 'complementary')
+  root.setAttribute('aria-label', 'Notebook agent')
   root.innerHTML = `
     <div class="chat-bar">
-      <span id="chat-model" class="truncate"></span>
-      <button id="chat-access" title="OpenRouter key · /key" aria-label="Manage OpenRouter key"></button>
-      <button id="chat-help" title="Agent commands" aria-label="Agent commands">?</button>
+      <span id="chat-title">Agent</span>
+      <span id="chat-state" role="status"></span>
+      <button id="chat-close" title="Close agent · Esc" aria-label="Close agent"></button>
     </div>
-    <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search messages and tool calls…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
+    <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
     <div id="chat-history" tabindex="0" aria-label="Conversation">
       <div id="chat-log"></div>
       <div id="chat-stream"></div>
@@ -83,19 +89,18 @@ export async function createChat(host: Host) {
     </div>
     <div id="chat-alert" role="status"></div>
     <form id="chat-key">
-      <p>Requests go to OpenRouter and the model provider. The agent can read and edit all Markdown notes. Changes sync automatically when connected.</p>
-      <input type="hidden" name="username" autocomplete="username" value="OpenRouter">
+      <input name="password" aria-label="OpenRouter API key" type="password" placeholder="OpenRouter API key" autocomplete="off" required>
       <div>
-        <input name="password" aria-label="OpenRouter API key" type="password" placeholder="OpenRouter API key" autocomplete="current-password" required>
-        <button type="submit" class="accent">Use key</button>
+        <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Get key ↗</a>
+        <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
+        <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <div class="key-help"><a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Create a key ↗</a>
-      <span>Kept in this tab · Use a password manager to save it</span></div>
+      <small>Save only on trusted devices. Note content goes to the model. Edits sync automatically.</small>
     </form>
     <div id="chat-compose">
-      <div class="chat-context"><span id="chat-note" class="truncate"></span><span id="chat-state" role="status"></span></div>
+      <div id="chat-note"></div>
       <div class="chat-entry">
-        <textarea rows="1" aria-label="Message agent" placeholder="Ask a question or describe an edit…" spellcheck="true"></textarea>
+        <textarea rows="1" aria-label="Message agent" placeholder="Ask or edit…" spellcheck="true"></textarea>
         <button id="chat-stop" hidden title="Stop · Ctrl C" aria-label="Stop agent"></button>
         <button id="chat-send" title="Send · Enter" aria-label="Send message"></button>
       </div>
@@ -121,16 +126,18 @@ export async function createChat(host: Host) {
     alert.textContent = text
   }
   function note() {
-    const { path, line, lines } = host.context()
-    get('#chat-note').textContent = path + (lines ? ' · selection ' + lines : ' · Ln ' + line)
+    if (!root.isConnected) return
+    const { lines } = host.context()
+    get('#chat-note').textContent = lines ? 'selection · ' + lines : ''
   }
   function status(state: string) {
     activity = state
+    traceChannel?.postMessage({ activity })
     statusButton.textContent = state ? 'Agent · ' + state : ''
-    statusButton.hidden = !state
+    statusButton.hidden = !state || root.isConnected
     get('#chat-state').textContent = state
     stop.hidden = !state
-    field.placeholder = state ? 'Add an instruction…' : 'Ask a question or describe an edit…'
+    field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
 
   const calls = new Map<string, ReturnType<typeof detail>>()
@@ -138,7 +145,7 @@ export async function createChat(host: Host) {
   const search = get<HTMLInputElement>('#chat-search input')
   function drawEntry(entry: Entry) {
     if (entry.kind === 'summary') return detail('Earlier context summarized', entry.text)
-    if (entry.kind === 'change') return element('div', 'Saved ' + entry.path, 'chat-event')
+    if (entry.kind === 'change') return
     if (entry.kind === 'undo')
       return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
     const m = entry.message
@@ -210,15 +217,6 @@ export async function createChat(host: Host) {
         })
       : log
     if (query && !entries.length) transcript.append(element('p', 'No matches.'))
-    if (!log.length && !query) {
-      transcript.append(
-        element('h3', 'One chat for your notebook'),
-        element(
-          'p',
-          'Discuss a passage, find related notes, or ask for edits across files. Use /undo to reverse the latest run.',
-        ),
-      )
-    }
     if (entries.length > shown) {
       const older = element('button', 'Load earlier messages')
       older.onclick = () => {
@@ -248,7 +246,11 @@ export async function createChat(host: Host) {
     draw()
     bottom()
   }
+  traceChannel?.addEventListener('message', (e) => {
+    if (e.data === 'ready') traceChannel?.postMessage({ activity })
+  })
   function recorded(e: Entry) {
+    traceChannel?.postMessage('append')
     const follow = following()
     log.push(e)
     if (log.length === 1 || search.value) draw()
@@ -286,32 +288,52 @@ export async function createChat(host: Host) {
     if (show) password.focus()
     else field.focus()
   }
+  function refreshAccess() {
+    if (!root.isConnected && host.repositoryKey()) return
+    void keys.refresh(() => {
+      if (!root.isConnected || password.value) return
+      const focused = root.contains(document.activeElement)
+      keyForm.hidden = !!keys.current()
+      if (focused && document.activeElement === password && keyForm.hidden) field.focus()
+      if (keys.error) info(keys.error)
+    })
+  }
   function key() {
     if (store.agentBusy) return info('Stop the agent before changing keys.')
-    if (!keyForm.hidden && apiKey) return access(false)
+    if (!keyForm.hidden && keys.current()) return access(false)
     access(true)
   }
-  keyForm.onsubmit = (e) => {
+  get<HTMLButtonElement>('#chat-save-key').disabled = !crypto.subtle
+  keyForm.onsubmit = async (e) => {
     e.preventDefault()
     if (store.agentBusy) return
     const value = password.value.trim()
-    if (!value || /\s/.test(value)) return info('Enter a valid OpenRouter key.')
-    apiKey = value
-    info()
-    access(false)
+    if (!value.startsWith('sk-or-') || /\s/.test(value))
+      return info('Use an OpenRouter API key starting with sk-or-.')
+    store.agentBusy = true
+    try {
+      await keys.set(value, !!crypto.subtle && e.submitter?.id !== 'chat-once')
+      info()
+      access(false)
+    } catch {
+      info('Could not save the key. Try Use once.')
+    } finally {
+      store.agentBusy = false
+    }
   }
   const help =
-    'Ctrl F · search chat     /undo · restore last run     /compact · summarize history     /key · change key     /forget · forget key     /clear · erase chat     Esc · hide chat     Ctrl C · stop'
-  get('#chat-access').append(icon('KeyRound'))
-  get('#chat-access').onclick = key
-  get('#chat-help').onclick = () => info(alert.textContent === help ? '' : help)
+    '/ · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · hide chat     Ctrl C · stop'
+  get('#chat-close').append(icon('X'))
+  get('#chat-close').onclick = close
   function resize() {
     field.style.height = 'auto'
     field.style.height = field.scrollHeight + 'px'
     send.disabled = !field.value.trim()
   }
   field.oninput = resize
+  const hideCommands = slashMenu(field, () => void submit())
   function reset() {
+    hideCommands()
     field.value = ''
     resize()
     field.focus()
@@ -323,6 +345,16 @@ export async function createChat(host: Host) {
     if (/sk-or-v1-[a-z0-9]{10,}/i.test(text))
       return info('Remove the API key from your message. Use /key to enter it privately.')
     info()
+    if (text === '/trace') {
+      reset()
+      host.trace()
+      return
+    }
+    if (text === '/search') {
+      reset()
+      toggleSearch(true)
+      return
+    }
     if (text.startsWith('/') && text !== '/stop' && store.agentBusy)
       return info('Stop this run before using a command.')
     if (text === '/stop') {
@@ -336,15 +368,24 @@ export async function createChat(host: Host) {
       return
     }
     if (text === '/key') {
+      refreshAccess()
       reset()
       key()
       return
     }
     if (text === '/forget') {
-      apiKey = ''
-      reset()
-      access(true)
-      info('Key removed from this tab.')
+      store.agentBusy = true
+      try {
+        await keys.set('', false)
+        reset()
+        access(true)
+        info('Browser key removed.')
+        refreshAccess()
+      } catch {
+        info('Could not remove the saved key.')
+      } finally {
+        store.agentBusy = false
+      }
       return
     }
     if (text === '/clear') {
@@ -354,7 +395,11 @@ export async function createChat(host: Host) {
     }
     if (text.startsWith('/') && !['/undo', '/clear yes', '/compact'].includes(text)) return info(help)
     const local = text === '/undo' || text === '/clear yes'
-    if (!local && !apiKey) return access(true)
+    const apiKey = keys.current()
+    if (!local && !apiKey && !run) {
+      refreshAccess()
+      return access(true)
+    }
     const input = prompt(text, host.context())
     if (store.agentBusy) {
       if (!run) return
@@ -369,6 +414,7 @@ export async function createChat(host: Host) {
     try {
       if (text === '/clear yes') {
         await store.db.clear('chat')
+        traceChannel?.postMessage('clear')
         log.length = 0
         draw()
         return
@@ -408,7 +454,7 @@ export async function createChat(host: Host) {
   send.append(icon('ArrowUp'))
   send.onclick = () => void submit()
   field.onkeydown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (!e.defaultPrevented && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault()
       void submit()
     }
@@ -419,9 +465,11 @@ export async function createChat(host: Host) {
       toggleSearch(true)
       return
     }
-    if (e.key === 'Escape' && !searchBox.hidden) {
+    if (e.key === 'Escape' && !e.isComposing) {
       e.preventDefault()
-      toggleSearch(false)
+      if (!searchBox.hidden) toggleSearch(false)
+      else if (!keyForm.hidden && keys.current()) access(false)
+      else close()
       return
     }
     if (
@@ -436,25 +484,33 @@ export async function createChat(host: Host) {
     }
   }
 
+  function close() {
+    password.value = ''
+    hideCommands()
+    root.remove()
+    status(activity)
+    host.focusEditor()
+  }
   function open() {
-    modal('Notebook agent')
-    body.append(root)
-    get('#chat-model').textContent = (host.repo() ?? 'Local notebook') + '  /  ' + settings.agent.model
+    if (root.isConnected) {
+      refreshAccess()
+      if (keyForm.hidden) field.focus()
+      else password.focus()
+      return
+    }
+    $('#source').append(root)
+    get('#chat-title').title = settings.agent.model + ' · /help'
+    status(activity)
     render = renderer(settings.macros.join('\n'))
     note()
     searchBox.hidden = true
     search.value = ''
     draw()
     resize()
-    access(!apiKey)
+    access(!keys.current())
+    if (keys.error) info(keys.error)
+    refreshAccess()
     bottom()
-    dialog.addEventListener(
-      'close',
-      () => {
-        password.value = ''
-      },
-      { once: true },
-    )
   }
-  return { open }
+  return { open, note, refreshAccess }
 }

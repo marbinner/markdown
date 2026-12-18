@@ -25,7 +25,12 @@ export function workspace(view: EditorView) {
   const layoutButton = $('#layout')
   const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
   const focus = () => view.focus()
-  const maxWidth = () => clamp($('#source').clientWidth, widthRange)
+  const maxWidth = () => {
+    const source = $('#source')
+    const dock = source.querySelector<HTMLElement>('#chat')
+    const taken = dock && getComputedStyle(source).flexDirection === 'row' ? dock.offsetWidth : 0
+    return clamp(source.clientWidth - taken, widthRange)
+  }
 
   function update() {
     const { layout, alignment } = settings

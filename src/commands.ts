@@ -36,6 +36,7 @@ export const shortcuts: Partial<Record<Command, string>> = {
   config: 'Ctrl ,',
 }
 export const extras = [
+  ['Open agent trace', 'trace', 'Ctrl Shift Enter'],
   ['Show Markdown source', 'source'],
   ['Align editor left', 'left'],
   ['Center editor', 'center'],
@@ -73,6 +74,7 @@ export const vimHelp = [
 export const shortcutKeys = new Map(
   Object.entries(shortcuts).map(([name, key]) => [key.slice(5).toLowerCase(), name]),
 )
+shortcutKeys.set('shift enter', 'trace')
 export const exPrefixes: Record<string, string> = { write: 'w', quit: 'q', edit: 'e' }
 export const aliases: Record<string, string> = {
   help: 'commands',
