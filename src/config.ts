@@ -7,10 +7,10 @@ const touch = matchMedia('(pointer:coarse)').matches
 function load() {
   try {
     const saved = localStorage.getItem(key)
-    if (saved !== null) return parseSettings(saved, touch)
-    const first = migrate(localStorage, touch)
-    localStorage.setItem(key, JSON.stringify(first))
-    return first
+    const config = saved === null ? migrate(localStorage, touch) : parseSettings(saved, touch)
+    const normalized = JSON.stringify(config)
+    if (saved !== normalized) localStorage.setItem(key, normalized)
+    return config
   } catch {
     notify('Could not read preferences. Using defaults for now.')
     return defaults(touch)
@@ -35,8 +35,7 @@ export function editConfig(apply: (config: Settings) => void) {
           <strong>Writing</strong>
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
           <strong>Preview</strong>
-          <p><code>layout</code> live, editor, split, stack<br><code>preview</code> true for full screen<br><code>previewSide</code> left or right</p>
-          <p>Split and stack percentages give the editor 25–75% of the space.</p>
+          <p><code>layout</code> live, editor, stack<br><code>stackPercent</code> 25–75% for the editor with preview below</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
           <strong>Vim keys</strong>

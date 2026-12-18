@@ -24,9 +24,8 @@ test('existing preferences migrate without including credentials or app state', 
     relativeNumbers: true,
     scrollSync: false,
     theme: 'dark',
-    layout: 'split',
+    layout: 'live',
     fontSize: 17,
-    splitPercent: 56,
     wrap: false,
     macros: [storage.macros],
   })
@@ -48,7 +47,7 @@ test('the config accepts partial settings and rejects unknown or unsafe inputs',
     { wrap: 'false' },
     { alignment: 'middle' },
     { editorWidth: 50000 },
-    { splitPercent: 80 },
+    { stackPercent: 80 },
     { keys: null },
   ])
     assert.throws(() => parseSettings(JSON.stringify(value), false))
@@ -88,4 +87,28 @@ test('existing layouts and custom bindings survive new live and picker defaults'
   assert.equal(saved.keys.open, '')
   assert.equal(saved.keys.live, '')
   assert.equal(saved.keys.findnote, 'ff')
+})
+
+test('old preview configurations migrate without losing other settings or custom bindings', () => {
+  for (const layout of [{ layout: 'split' }, { layout: 'editor', preview: true }]) {
+    const parsed = parseSettings(
+      JSON.stringify({
+        ...layout,
+        previewSide: 'left',
+        splitPercent: 52,
+        editorWidth: 1040,
+        fontSize: 20,
+        keys: { preview: 'p', split: 'vs', flip: 'vf', notes: '0', findnote: 'f1' },
+      }),
+      false,
+    )
+    assert.deepEqual(parsed, {
+      ...defaults(false),
+      layout: 'live',
+      editorWidth: 1040,
+      fontSize: 20,
+      keys: { ...defaults(false).keys, notes: '0', findnote: 'f1', resetsize: '' },
+    })
+  }
+  assert.equal(parseSettings('{"layout":"stack","preview":false}', false).layout, 'stack')
 })

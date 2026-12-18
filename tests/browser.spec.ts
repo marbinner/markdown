@@ -141,7 +141,7 @@ test('import, settings, layout, rename, delete and block second tab', async ({ p
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(page.locator('#output')).toBeHidden()
   await page.locator('#layout').click()
-  await page.getByText('Full preview').click()
+  await page.getByRole('button', { name: 'Preview below' }).click()
   await expect(page.locator('article')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
 })

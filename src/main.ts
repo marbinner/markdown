@@ -187,7 +187,6 @@ async function start() {
       load(path)
       if (sync.dirty) void sync.run()
     }
-    if (settings.preview) layout.command('preview')
     if (settings.sidebar && window.innerWidth <= 1100) tree.show(false)
     if (line) {
       const target = view.state.doc.line(Math.min(line, view.state.doc.lines))
@@ -281,7 +280,7 @@ async function start() {
   $('#mode').onclick = () => command('togglevim')
   $('#new').onclick = () => command('new')
   $('#finder').onclick = () => command('findnote')
-  $('#commands').onclick = () => command('shortcuts')
+  $('#commands').onclick = () => command('commands')
   $('#settings').onclick = () => command('config')
   $('#import').onclick = () => $('#upload').click()
   const upload = $<HTMLInputElement>('#upload')
@@ -455,11 +454,6 @@ async function start() {
         return configure({ lineNumbers: true, relativeNumbers: !settings.relativeNumbers })
       case 'togglescroll':
         return configure({ scrollSync: !settings.scrollSync })
-      case 'larger':
-      case 'smaller':
-        return configure({
-          fontSize: Math.max(11, Math.min(28, settings.fontSize + (name === 'larger' ? 1 : -1))),
-        })
       case 'account':
         return account(sync, store)
       case 'sync':
@@ -497,18 +491,21 @@ async function start() {
   window.addEventListener(
     'keydown',
     (e) => {
-      if (dialog.open || e.isComposing || e.altKey || $('#menu').matches(':popover-open')) return
-      if (e.ctrlKey || e.metaKey) {
-        const key = e.key.toLowerCase()
-        const action = shortcutKeys.get((e.shiftKey ? 'shift ' : '') + key)
-        if (!action) return
-        e.preventDefault()
-        e.stopPropagation()
-        command(action)
-      } else if (settings.preview && !(e.target as Element).closest('aside')) {
-        if (e.key === 'Escape') command('preview')
-        if (['j', 'k'].includes(e.key)) $('#paper').scrollBy(0, e.key === 'j' ? 60 : -60)
+      if (e.isComposing || e.altKey || !(e.ctrlKey || e.metaKey)) return
+      const key = e.key.toLowerCase()
+      const action = shortcutKeys.get((e.shiftKey ? 'shift ' : '') + key)
+      if (!action) return
+      // Switch between pickers without taking shortcuts from forms or the picker navigation keys.
+      const switchPicker = key === 'p' || key === 'o'
+      if (dialog.open && (!switchPicker || !dialog.querySelector('#picker'))) return
+      const menu = $('#menu')
+      if (menu.matches(':popover-open')) {
+        if (!switchPicker) return
+        menu.hidePopover()
       }
+      e.preventDefault()
+      e.stopPropagation()
+      command(action)
     },
     true,
   )

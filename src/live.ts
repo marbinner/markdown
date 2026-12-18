@@ -95,7 +95,7 @@ type LiveState = { enabled: boolean; all: DecorationSet | null; visible: Decorat
 // CodeMirror can measure variable-height equations before drawing the viewport.
 export const liveBlocks = StateField.define<LiveState>({
   create: () => ({
-    enabled: settings.layout === 'live' && !settings.preview,
+    enabled: settings.layout === 'live',
     all: null,
     visible: Decoration.none,
   }),

@@ -81,13 +81,12 @@ For local OAuth development use a separate registration, match the callback and 
 
 ## Keyboard and file picker
 
-Click the keyboard icon in the bottom bar or press **Ctrl /** to search by action name or shortcut. **Ctrl K** opens just the runnable commands. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence.
+Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands and shortcuts. Press **Ctrl O** for the file picker. You can switch directly between them. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence.
 
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
-| Search bindings or actions | Space ? | Ctrl / |
-| Run a command | Space a | Ctrl K |
-| Find or create a note | Space o or Space ff | Ctrl P |
+| Search commands and shortcuts | Space ? or Space a | Ctrl P |
+| Find or create a note | Space o or Space ff | Ctrl O |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |
 | New note, previous note | Space n, Space b | |
@@ -96,27 +95,31 @@ Click the keyboard icon in the bottom bar or press **Ctrl /** to search by actio
 | Import, export, copy Markdown | Space i, Space x, Space y | |
 | GitHub account, version history | Space g, Space h | |
 | Live preview or plain Markdown | Space vl | Layout menu |
-| Toggle preview pane, full preview | Space z, Space p | Esc to leave preview |
-| Side by side, preview below | Space vs, Space vb | |
-| Swap sides, cycle alignment | Space vf, Space va | |
+| Show or hide preview below | Space vb or Space z | |
+| Cycle alignment | Space va | |
+| Narrower, wider | Space [ and Space ] | Layout menu |
+| Zoom out, zoom in | Space - and Space + | Layout menu |
+| Reset width and text size | Space 0 | Layout menu |
 | Change theme, edit config | Space t, Space c | Ctrl , for config |
 
-Open the picker with **Space o** and press **Enter** to return to the last other note. With an empty search, the picker shows recent files first and the current note last. It remembers up to 100 opened paths in this browser. Previewing a row leaves that history unchanged. Once you type, the picker ranks matches by the letters in your query, including folder names. Move with the arrow keys, **Ctrl J/K**, or **Ctrl N/P**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
+Open the picker with **Space o** and press **Enter** to return to the last other note. With an empty search, the picker shows recent files first and the current note last. It remembers up to 100 opened paths in this browser. Previewing a row leaves that history unchanged. Once you type, the picker ranks matches by the letters in your query, including folder names. Move with the arrow keys or **Ctrl J/K**. **Enter** accepts the selection and **Esc** cancels. In content search, Enter jumps to the matching line. Type a new path like `Research/Integrals` and choose **Create** or press **Ctrl Enter** to create that path even if other files match. **Space n** puts creation first. You can also use `:e Research/Integrals.md`. The filename in the bottom bar opens the file menu. A plus sign after the result count means there are more than 200 matches. Type a longer query to narrow them down.
 
 ![Fuzzy file picker with a preview of the matching note](docs/picker.png)
 
 ## Layout and config.json
 
-![Centered editor with the preview docked below](docs/stack.png)
+The layout button in the bottom bar opens sliders for editor width and text size. They update as you drag and save in this browser. In Vim normal mode, press **Space [** or **Space ]** to adjust width by 40 px and **Space -** or **Space +** to adjust text size by 1 px. **Space 0** restores 820 px width and 15 px text. Zoom scales the Markdown, rendered prose and math together.
+
+![Editor with the layout menu and width and text size controls](docs/editor.png)
 
 Open the gear icon or use `:config`. Edit the JSON and press **Ctrl S** to apply. Existing preferences migrate automatically. The browser saves changes made through menus, keyboard commands and the divider in the same config. Download it to share preferences between browser profiles. Import and Defaults load a draft that takes effect when saved. Notes, OAuth credentials and the repository selection stay separate.
 
-- Set `alignment` to `left`, `center` or `right` and `editorWidth` to the maximum width in pixels. The commands `:left`, `:center`, `:right`, `:wider` and `:narrower` adjust the view. Centering from side-by-side mode puts the preview below the editor.
-- Set `layout` to `live` for inline preview, `editor` for plain Markdown, `split` for side by side or `stack` for preview below. New profiles start in live view. Existing profiles keep their saved layout. Use `:live` to toggle or `:source` to show plain Markdown. Side-by-side automatically stacks on narrow screens. Drag the divider, double-click it for 50/50, or type `:resize` and use the arrows. Esc returns to writing. The two sizes are remembered separately.
+- Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
+- Set `layout` to `live` for inline preview, `editor` for plain Markdown or `stack` for preview below. Live view is the default. Use `:live` to toggle or `:source` to show plain Markdown. In the stacked view, drag the divider, double-click it for 50/50, or type `:resize` and use the up and down arrows. Esc returns to writing.
 - In `keys`, set the letters after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
 
-![Markdown and a rendered Gaussian integral side by side](docs/editor.png)
+![Centered editor with the preview docked below](docs/stack.png)
 
 ## Editing and exporting
 

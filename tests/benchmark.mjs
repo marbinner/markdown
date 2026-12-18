@@ -5,7 +5,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   await page.goto(process.env.BENCH_URL || 'http://localhost:4173/markdown/')
   await page.waitForSelector('.cm-content')
-  await page.keyboard.type(' vs')
+  await page.keyboard.type(' vb')
   await page.waitForSelector('article h1')
   const text =
     '# Draft\n' +

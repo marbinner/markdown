@@ -13,15 +13,17 @@ export const labels: Record<Command, string> = {
   import: 'Import Markdown',
   write: 'Save current note',
   versions: 'Version history',
-  commands: 'Command palette',
+  commands: 'Commands and shortcuts',
   config: 'Edit settings · config.json',
   shortcuts: 'Keyboard shortcuts',
-  zen: 'Toggle editor only',
+  zen: 'Toggle preview below editor',
   live: 'Toggle inline live preview',
-  preview: 'Toggle full preview',
-  split: 'Toggle side-by-side preview',
   stack: 'Toggle preview below editor',
-  flip: 'Swap editor and preview sides',
+  narrower: 'Decrease editor width',
+  wider: 'Increase editor width',
+  smaller: 'Zoom out · smaller text',
+  larger: 'Zoom in · larger text',
+  resetsize: 'Reset width and zoom',
   position: 'Cycle editor alignment',
   theme: 'Toggle dark mode',
   export: 'Export notes',
@@ -29,11 +31,11 @@ export const labels: Record<Command, string> = {
   sync: 'Sync now',
 }
 export const shortcuts: Partial<Record<Command, string>> = {
-  findnote: 'Ctrl P',
+  findnote: 'Ctrl O',
   grepnotes: 'Ctrl Shift F',
   notes: 'Ctrl B',
   write: 'Ctrl S',
-  commands: 'Ctrl K',
+  commands: 'Ctrl P',
   config: 'Ctrl ,',
   shortcuts: 'Ctrl /',
 }
@@ -42,11 +44,7 @@ export const extras = [
   ['Align editor left', 'left'],
   ['Center editor', 'center'],
   ['Align editor right', 'right'],
-  ['Focus split divider', 'resize'],
-  ['Increase editor width', 'wider'],
-  ['Decrease editor width', 'narrower'],
-  ['Increase font size', 'larger'],
-  ['Decrease font size', 'smaller'],
+  ['Resize preview below', 'resize'],
   ['Toggle Vim bindings', 'togglevim'],
   ['Toggle line wrapping', 'togglewrap'],
   ['Toggle relative line numbers', 'togglerelative'],
@@ -60,7 +58,7 @@ export const extras = [
 ]
 export const vimHelp = [
   ['Insert before or after cursor', 'i / a'],
-  ['Return to normal mode or close preview', 'Esc'],
+  ['Return to normal mode', 'Esc'],
   ['Select text or whole lines', 'v / V'],
   ['Undo or redo', 'u / Ctrl R'],
   ['Find in current note', '/ or ?'],
@@ -73,16 +71,16 @@ export const vimHelp = [
   ['Go to next or previous word', 'w / b'],
   ['Open or create by path', ':e path.md'],
   ['Open the file picker', ':q'],
-  ['Move through picker results', '↑ ↓ / Ctrl J K / Ctrl N P'],
+  ['Move through picker results', '↑ ↓ / Ctrl J K'],
   ['Create typed path in file picker', 'Ctrl Enter'],
   ['Accept selection or open note', 'Enter'],
   ['Resize a focused divider', 'Arrow keys'],
-  ['Scroll full preview', 'j / k'],
 ]
 
 export const shortcutKeys = new Map(
   Object.entries(shortcuts).map(([name, key]) => [key.slice(5).toLowerCase(), name]),
 )
+shortcutKeys.set('k', 'commands')
 export const exPrefixes: Record<string, string> = { write: 'w', quit: 'q', edit: 'e' }
 export const aliases: Record<string, string> = {
   help: 'shortcuts',

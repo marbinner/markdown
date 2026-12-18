@@ -16,47 +16,60 @@ type Options = {
   open: (path: string, line?: number, column?: number) => void
 }
 
-function actions(help: boolean): Action[] {
-  const rows: Action[] = (Object.keys(labels) as Command[]).map((name) => ({
-    label: labels[name],
-    execute: name,
-    keys: [
+function actions(): Action[] {
+  // Alternate bindings should not duplicate a command in the palette.
+  const alternate: Partial<Record<Command, Command>> = {
+    findnote: 'open',
+    stack: 'zen',
+    commands: 'shortcuts',
+  }
+  const aliases = Object.values(alternate)
+  const rows: Action[] = []
+  for (const name of Object.keys(labels) as Command[]) {
+    if (aliases.includes(name)) continue
+    const alias = alternate[name]
+    const keys = [
       shortcuts[name],
+      alias && shortcuts[alias],
+      alias && settings.keys[alias] && 'Space ' + settings.keys[alias],
       settings.keys[name] && 'Space ' + settings.keys[name],
       ':' + (exPrefixes[name] ?? name),
-    ].filter((s): s is string => !!s),
-  }))
+    ].filter((s): s is string => !!s)
+    rows.push({ label: labels[name], execute: name, keys })
+  }
   for (const [label, execute, key] of extras)
     rows.push({ label, execute, keys: [key, ':' + execute].filter(Boolean) })
-  if (help) for (const [label, key] of vimHelp) rows.push({ label, keys: [key] })
+  for (const [label, key] of vimHelp) rows.push({ label, keys: [key] })
   return rows
 }
 
 const keywords: Record<string, string> = {
-  findnote: 'find files open file telescope search documents switch note',
+  findnote: 'find files open file telescope search documents switch note open recent files',
   grepnotes: 'find text live grep search files',
   notes: 'file explorer navigation tree left navbar toggle sidebar',
-  shortcuts: 'help search keybindings keys keyboard shortcuts',
-  commands: 'run actions commands',
+  commands: 'run actions commands command palette help search keybindings keys keyboard shortcuts',
+  narrower: 'narrower reduce shrink width',
+  wider: 'wider expand width',
+  larger: 'increase font size zoom in',
+  smaller: 'decrease font size zoom out',
   config: 'preferences settings keymap config.json',
   remove: 'delete file remove file',
   rename: 'rename file move file',
   new: 'new file create note',
   account: 'login logout sign out git backup',
-  stack: 'horizontal split preview bottom',
-  split: 'vertical split preview side',
-  zen: 'focus mode hide preview',
+  stack: 'preview bottom focus mode hide preview',
 }
 
-function searchActions(query: string, help: boolean): Row[] {
+function searchActions(query: string): Row[] {
   const term = query.trim().toLowerCase()
-  const key = term.replace(/[\s+]/g, '').replace(/^(cmd|⌘)/, 'ctrl')
-  return actions(help)
+  const key = term.replace(/\s/g, '').replace(/^(ctrl|cmd|⌘)\+?/, 'ctrl')
+  return actions()
     .flatMap((action) => {
       const hit = fuzzy(action.label, term)
       const shortcuts = action.keys.map((s) => s.toLowerCase().replaceAll(' ', ''))
       const words = keywords[action.execute ?? ''] ?? ''
       let score = hit?.score
+      if (term && action.label.toLowerCase().startsWith(term)) score = (score ?? 0) + 15
       if (term && words.includes(term)) score = Math.max(score ?? 0, 80)
       if (key && shortcuts.some((s) => s.includes(key))) score = Math.max(score ?? 0, 85)
       if (key && shortcuts.some((s) => s === key || s === 'space' + key)) score = 200
@@ -80,8 +93,7 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 }
 
 export function picker(mode: Mode, opts: Options) {
-  const help = mode === 'shortcuts'
-  const palette = mode === 'commands' || help
+  const palette = mode === 'commands' || mode === 'shortcuts'
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
   const placeholder = palette
@@ -192,7 +204,7 @@ export function picker(mode: Mode, opts: Options) {
   function draw() {
     const q = input.value.trim()
     let empty = content && !q ? 'Type to search the text of every note.' : 'No matches'
-    if (palette) rows = searchActions(q, help)
+    if (palette) rows = searchActions(q)
     else {
       const notes = opts.list()
       if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
@@ -278,7 +290,7 @@ export function picker(mode: Mode, opts: Options) {
     }
     const key = e.key
     if (key === 'ArrowDown' || (e.ctrlKey && ['n', 'j'].includes(key))) select(index + 1)
-    else if (key === 'ArrowUp' || (e.ctrlKey && ['p', 'k'].includes(key))) select(index - 1)
+    else if (key === 'ArrowUp' || (e.ctrlKey && key === 'k')) select(index - 1)
     else return
     e.preventDefault()
   }

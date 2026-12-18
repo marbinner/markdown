@@ -4,15 +4,11 @@ import {
   PanelLeft,
   ChevronUp,
   Rows2,
-  ArrowLeftRight,
+  RotateCcw,
   AlignCenter,
   UserRound,
   SquarePen,
   NotebookPen,
-  Columns2,
-  BookOpen,
-  Moon,
-  Sun,
   Download,
   FilePlus2,
   Upload,
@@ -35,25 +31,18 @@ import {
   CloudUpload,
   RefreshCw,
   TriangleAlert,
-  Check,
   ArrowDownToLine,
-  PanelLeftClose,
   FolderOpen,
-  ImagePlus,
 } from 'lucide'
 const icons = {
   PanelLeft,
   ChevronUp,
   Rows2,
-  ArrowLeftRight,
+  RotateCcw,
   AlignCenter,
   UserRound,
   SquarePen,
   NotebookPen,
-  Columns2,
-  BookOpen,
-  Moon,
-  Sun,
   Download,
   FilePlus2,
   Upload,
@@ -76,11 +65,8 @@ const icons = {
   CloudUpload,
   RefreshCw,
   TriangleAlert,
-  Check,
   ArrowDownToLine,
-  PanelLeftClose,
   FolderOpen,
-  ImagePlus,
 } satisfies Record<string, IconNode>
 export type Icon = keyof typeof icons
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
@@ -138,8 +124,9 @@ export function submit(action: (form: FormData) => unknown) {
   }
 }
 const menu = $('#menu')
-export type Item = [Icon, string, () => unknown, string?] | null
-export function dropdown(button: HTMLElement, items: (Item | false)[]) {
+export type Item =
+  [icon: Icon, label: string, action: () => unknown, hint?: string, pressed?: boolean] | null
+export function dropdown(button: HTMLElement, items: (Item | false)[], controls?: HTMLElement) {
   menu.replaceChildren()
   for (const item of items) {
     if (item === false) continue
@@ -147,9 +134,10 @@ export function dropdown(button: HTMLElement, items: (Item | false)[]) {
       menu.append(document.createElement('hr'))
       continue
     }
-    const [symbol, label, action, hint] = item
+    const [symbol, label, action, hint, pressed] = item
     const el = document.createElement('button')
     el.append(icon(symbol), label)
+    if (pressed !== undefined) el.setAttribute('aria-pressed', String(pressed))
     if (hint) {
       const k = document.createElement('small')
       k.textContent = hint
@@ -165,6 +153,7 @@ export function dropdown(button: HTMLElement, items: (Item | false)[]) {
     }
     menu.append(el)
   }
+  if (controls) menu.append(controls)
   menu.showPopover()
   const bounds = button.getBoundingClientRect()
   menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
@@ -172,7 +161,13 @@ export function dropdown(button: HTMLElement, items: (Item | false)[]) {
   menu.querySelector('button')?.focus()
 }
 menu.onkeydown = (e) => {
-  if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    menu.hidePopover()
+    $('.cm-content').focus()
+    return
+  }
+  if (e.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
   e.preventDefault()
   const buttons = [...menu.querySelectorAll('button')]
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)

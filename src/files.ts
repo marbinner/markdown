@@ -60,7 +60,7 @@ export function files(list: () => Note[], current: () => string, select: (path: 
       draw()
       if (focus) input.focus()
     } else if (focus) {
-      $(document.querySelector('#app[data-layout=preview]') ? '#paper' : '.cm-content').focus()
+      $('.cm-content').focus()
     }
   }
   input.oninput = draw

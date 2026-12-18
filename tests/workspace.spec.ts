@@ -38,7 +38,7 @@ test('picker creates notes, previews matches, jumps to lines and switches back',
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Drafts/Ideas.md')
   await expect(page.locator('#position')).toHaveText('Ln 2, Col 8')
-  await page.keyboard.press('Control+p')
+  await page.keyboard.press('Control+o')
   await query.fill('gsn')
   await expect(page.locator('#excerpt b')).toHaveText('Gaussian integral.md')
   await page.keyboard.press('Control+Enter')
@@ -123,7 +123,7 @@ test('browser config validates, downloads, imports and remaps keys immediately a
   expect(JSON.parse(await config.inputValue())).toEqual(prefs)
 })
 
-test('centered writing, resizable previews, side swapping and mobile keep the chosen layout', async ({
+test('centered writing and the resizable preview below persist on desktop and mobile', async ({
   page,
 }) => {
   const app = page.locator('#app')
@@ -138,23 +138,19 @@ test('centered writing, resizable previews, side swapping and mobile keep the ch
   await page.keyboard.press('ArrowDown')
   await expect(divider).toHaveAttribute('aria-valuenow', '60')
   await page.keyboard.press('Escape')
-  await leader(page, 'p')
-  await expect(page.locator('#editor')).toBeHidden()
-  await page.keyboard.press('Escape')
-  await expect(app).toHaveAttribute('data-layout', 'stack')
-  await leader(page, 'vs')
-  await expect(app).toHaveAttribute('data-layout', 'split')
-  await leader(page, 'vf')
-  await expect(app).toHaveAttribute('data-side', 'left')
-  expect((await page.locator('#source').boundingBox())!.x).toBeGreaterThan(600)
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await leader(page, 'z')
+  await expect(app).toHaveAttribute('data-layout', 'live')
+  await leader(page, 'vb')
   await page.setViewportSize({ width: 390, height: 720 })
   await expect(app).toHaveAttribute('data-layout', 'stack')
   await expect(divider).toHaveAttribute('aria-valuenow', '60')
   await page.reload()
   await expect(app).toHaveAttribute('data-layout', 'stack')
   await page.setViewportSize({ width: 1400, height: 900 })
-  await expect(app).toHaveAttribute('data-layout', 'split')
-  await expect(app).toHaveAttribute('data-side', 'left')
+  await expect(app).toHaveAttribute('data-layout', 'stack')
+  await expect(divider).toHaveAttribute('aria-valuenow', '60')
   await page.keyboard.press('Control+b')
   await expect(page.locator('#find input')).toBeFocused()
   await page.keyboard.press('Escape')
@@ -173,10 +169,10 @@ test('old settings survive migration and commands change layout without losing u
     localStorage.setItem('split', '48.23')
   })
   await page.reload()
-  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'split')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.locator('#editor')).toHaveCSS('font-size', '19px')
-  await expect(page.getByRole('separator')).toHaveAttribute('aria-valuenow', '48')
+  await expect(page.getByRole('separator')).toHaveCount(0)
   await page.keyboard.type('A title')
   await leader(page, 't')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
@@ -185,7 +181,8 @@ test('old settings survive migration and commands change layout without losing u
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox').fill('center editor')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'stack')
+  await expect(page.locator('#app')).toHaveAttribute('data-align', 'center')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
   await page.keyboard.type(':help')
   await page.keyboard.press('Enter')
   await expect(page.locator('#title')).toHaveText('Keyboard shortcuts')
@@ -209,9 +206,9 @@ test('preview opens near the cursor and the picker treats note data as text', as
   await expect(page.locator('#filename')).toHaveText('Demo.md')
   await page.locator('.cm-content').focus()
   await page.keyboard.type('G')
-  await leader(page, 'p')
+  await leader(page, 'vb')
   await expect(page.locator('article h2').last()).toBeInViewport()
-  await page.keyboard.press('Escape')
+  await leader(page, 'vb')
   await page.keyboard.press('Control+Shift+f')
   await page.getByRole('combobox').fill('example')
   await expect(page.locator('#excerpt')).toContainText('<strong>example</strong>')
@@ -265,7 +262,7 @@ test('Space o picks recent files first until a query is entered, including after
   await page.getByLabel('File name').fill('Updated.md')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Updated.md')
-  await page.keyboard.press('Control+p')
+  await page.keyboard.press('Control+o')
   await expect(paths).toHaveText(['Draft.md', 'Ideas.md', 'Gaussian integral.md', 'Updated.md'])
   await page.keyboard.press('Escape')
   await leader(page, 'b')
@@ -360,4 +357,100 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
+})
+
+test('Ctrl P searches commands and Vim keys, Ctrl O opens notes and both switch pickers', async ({
+  page,
+}) => {
+  const query = page.getByRole('combobox')
+  const selected = page.getByRole('option', { selected: true })
+  for (const modifier of ['Control', 'Meta']) {
+    await page.keyboard.press(modifier + '+p')
+    await expect(page.locator('#title')).toHaveText('Commands and shortcuts')
+    await expect(query).toBeFocused()
+    await expect(page.locator('#results')).not.toContainText(/side.by.side|full preview|swap sides/i)
+    await query.fill('ciw')
+    await expect(selected).toContainText('Change inside word')
+    await query.fill('Ctrl+O')
+    await expect(selected).toContainText('Find or create a note')
+    await page.keyboard.press(modifier + '+o')
+    await expect(page.locator('#title')).toHaveText('Find or create a note')
+    await expect(query).toHaveValue('')
+    await expect(selected).toContainText('Gaussian integral.md')
+    await page.keyboard.press(modifier + '+p')
+    await query.fill('Space +')
+    await expect(selected).toContainText('Zoom in')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.cm-content')).toBeFocused()
+  }
+})
+
+test('width and text size adjust immediately from Vim, sliders and the palette and persist', async ({
+  page,
+}) => {
+  const editor = page.locator('#editor')
+  await page.keyboard.type('A title')
+  await leader(page, ']')
+  await expect(editor).toHaveCSS('width', '860px')
+  await leader(page, '[')
+  await expect(editor).toHaveCSS('width', '820px')
+  await leader(page, '-')
+  await expect(editor).toHaveCSS('font-size', '14px')
+  await leader(page, '+')
+  await expect(editor).toHaveCSS('font-size', '15px')
+  await page.keyboard.type('u')
+  await expect(page.locator('article h1')).toHaveText('The Gaussian integral')
+  await page.locator('#layout').click()
+  const menu = page.locator('#menu')
+  await expect(menu).not.toContainText(/side.by.side|full preview|swap sides/i)
+  await expect(menu.getByRole('button', { pressed: true })).toContainText('Live preview')
+  const width = page.getByRole('slider', { name: 'Editor width' })
+  const zoom = page.getByRole('slider', { name: 'Text size' })
+  await width.press('ArrowLeft')
+  await expect(editor).toHaveCSS('width', '819px')
+  await zoom.press('ArrowUp')
+  await expect(editor).toHaveCSS('font-size', '16px')
+  await expect(page.locator('.live-block').first()).toHaveCSS('font-size', '19.2px')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.reload()
+  await expect(editor).toHaveCSS('width', '819px')
+  await expect(editor).toHaveCSS('font-size', '16px')
+  await page.keyboard.press('Control+p')
+  await page.getByRole('combobox').fill('zoom in')
+  await page.keyboard.press('Enter')
+  await expect(editor).toHaveCSS('font-size', '17px')
+  await leader(page, '0')
+  await expect(editor).toHaveCSS('width', '820px')
+  await expect(editor).toHaveCSS('font-size', '15px')
+})
+
+test('saved full preview and side-by-side settings upgrade to live and clean up config.json', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const key = 'folio:/markdown/config.json'
+    const prefs = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(
+      key,
+      JSON.stringify({
+        ...prefs,
+        layout: 'split',
+        preview: true,
+        previewSide: 'left',
+        splitPercent: 46,
+        fontSize: 18,
+        keys: { ...prefs.keys, split: 'vs', preview: 'p', flip: 'vf' },
+      }),
+    )
+  })
+  await page.reload()
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '18px')
+  await expect(page.locator('.live-block').first()).toBeVisible()
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('folio:/markdown/config.json')!),
+  )
+  for (const key of ['preview', 'previewSide', 'splitPercent']) expect(saved).not.toHaveProperty(key)
+  for (const key of ['preview', 'split', 'flip']) expect(saved.keys).not.toHaveProperty(key)
 })

@@ -207,6 +207,7 @@ main,
 }
 .panes {
   flex: 1;
+  flex-direction: column;
 }
 section,
 aside {
@@ -216,7 +217,7 @@ aside {
 }
 #source {
   background: var(--editor);
-  flex: none;
+  flex: 1;
   width: 100%;
   align-items: center;
   min-height: 0;
@@ -227,31 +228,8 @@ aside {
 [data-align='right'] #source {
   align-items: end;
 }
-[data-layout='split'] #source {
-  width: var(--split);
-}
-[data-layout='split'][data-side='left'] .panes {
-  flex-direction: row-reverse;
-}
-[data-layout='stack'] .panes {
-  flex-direction: column;
-}
 [data-layout='stack'] #source {
-  height: var(--split);
-}
-[data-layout='stack'] #resize {
-  cursor: row-resize;
-  height: 1px;
-  width: 100%;
-}
-[data-layout='stack'] #resize:before {
-  inset: -5px 0;
-}
-[data-layout='stack'] #resize:after {
-  height: 3px;
-  width: 32px;
-  left: calc(50% - 16px);
-  top: -1px;
+  flex: 0 0 var(--editor-height);
 }
 #output {
   min-height: 0;
@@ -260,24 +238,24 @@ aside {
 }
 #resize {
   position: relative;
-  width: 1px;
+  height: 1px;
   background: var(--border);
-  cursor: col-resize;
+  cursor: row-resize;
   z-index: 3;
   touch-action: none;
 }
 #resize:before {
   content: '';
   position: absolute;
-  inset: 0 -5px;
+  inset: -5px 0;
 }
 #resize:after {
   content: '';
   position: absolute;
-  top: 48%;
-  height: 32px;
-  left: -1px;
-  width: 3px;
+  top: -1px;
+  height: 3px;
+  left: calc(50% - 16px);
+  width: 32px;
   background: var(--border);
   border-radius: 10px;
 }
@@ -289,10 +267,7 @@ aside {
 #resize:focus-visible {
   outline: 2px solid var(--accent);
 }
-[data-layout='live'] #output,
-[data-layout='editor'] #output,
-[data-layout='preview'] #source,
-:is([data-layout='editor'], [data-layout='live'], [data-layout='preview']) #resize {
+#app:not([data-layout='stack']) :is(#output, #resize) {
   display: none;
 }
 .bar {
@@ -343,17 +318,20 @@ aside {
   outline: 0;
 }
 #editor .cm-content {
-  padding-top: clamp(24px, 2.45vw, 42px);
+  padding-top: clamp(32px, 7vh, 90px);
   padding-bottom: 15vh;
 }
-:is([data-layout='live'], [data-layout='editor']) #editor .cm-content {
-  padding-top: clamp(32px, 7vh, 90px);
+[data-layout='stack'] #editor .cm-content {
+  padding-top: clamp(24px, 2.45vw, 42px);
 }
 #editor .cm-line {
   padding: 0 18px;
 }
-#editor .live-block {
+#editor .live-block,
+#paper {
   --prose: calc(var(--size, 15px) * 1.2);
+}
+#editor .live-block {
   margin: 0;
   padding: 0 18px;
   max-width: none;
@@ -622,6 +600,34 @@ dialog hr {
   margin-left: auto;
   color: var(--muted);
   font: 11px var(--mono);
+}
+#menu:has(#sizing) {
+  width: min(282px, calc(100vw - 16px));
+}
+#menu button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+#sizing {
+  padding: 4px 11px 8px;
+}
+#sizing label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-top: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+#sizing span {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+#sizing input {
+  margin: 5px 0;
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 dialog {
   width: min(450px, 94vw);
@@ -985,7 +991,6 @@ dialog:has(#config-form) {
   }
   #paper {
     padding-inline: 28px;
-    --prose: 17px;
   }
 }
 @media (max-width: 880px) {
@@ -1005,7 +1010,7 @@ dialog:has(#config-form) {
     padding: 0 12px 0 18px;
   }
   #editor .cm-content,
-  :is([data-layout='live'], [data-layout='editor']) #editor .cm-content {
+  [data-layout='stack'] #editor .cm-content {
     padding-top: 20px;
   }
   #paper {
@@ -1072,7 +1077,7 @@ dialog:has(#config-form) {
   #file svg {
     display: none;
   }
-  #results kbd:nth-child(4) {
+  #results kbd:nth-child(n + 4) {
     display: none;
   }
   #file {
