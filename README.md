@@ -81,7 +81,7 @@ For local OAuth development use a separate registration, match the callback and 
 
 ## Notebook agent
 
-Press **Space a** in Vim normal or visual mode, use `:agent`, or find **Agent chat** with **Ctrl P**. Chat opens beside the writing column, with the input just below the middle of the screen. You can scroll back while the model replies and keep your place when you close and reopen the sidebar. On narrow screens it docks below the document. Keep editing while the agent runs, or press **Esc** in chat to hide it. Click the activity in the footer to return.
+Press **Ctrl K** (**Cmd K** on Mac) to open or focus chat from the editor. In Vim you can also use **Space a** in normal or visual mode, or type `:agent`. Chat opens beside the writing column, with the input just below the middle of the screen. You can scroll back while the model replies and keep your place when you close and reopen the sidebar. On narrow screens it docks below the document. Keep editing while the agent runs, or press **Esc** in chat to hide it. Click the activity in the footer to return.
 
 Enter a dedicated [OpenRouter API key](https://openrouter.ai/settings/keys) with a spending limit. **Save key** remembers it across reloads using AES-GCM and a non-exportable key in IndexedDB. **Use once** keeps it in this tab until reload. Only save on a trusted device and origin. Scripts on the origin and anyone using your unlocked profile could use a saved key. [OpenRouter recommends avoiding browser storage](https://openrouter.ai/docs/guides/overview/auth/oauth). Use `/key` to change keys and `/forget` to remove the browser key.
 
@@ -106,7 +106,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | --- | --- | --- |
 | Search commands and shortcuts | Space ? | Ctrl P |
 | Find a note by name or content, or create one | Space s or Space o | Ctrl O |
-| Open notebook agent | Space a | :agent |
+| Open or focus notebook agent | Space a | Ctrl K or :agent |
 | Inspect agent trace | :trace | Ctrl Shift Enter |
 | Search across note text | Space fg | Ctrl Shift F |
 | Show or hide the file sidebar | Space e | Ctrl B |

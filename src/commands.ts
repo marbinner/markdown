@@ -29,6 +29,7 @@ export const labels: Record<Command, string> = {
   sync: 'Sync now',
 }
 export const shortcuts: Partial<Record<Command, string>> = {
+  agent: 'Ctrl K',
   open: 'Ctrl O',
   grepnotes: 'Ctrl Shift F',
   notes: 'Ctrl B',
