@@ -41,6 +41,18 @@ function openRouter(id: string): Model<'openai-completions'> {
   }
 }
 
+const toolActivity = new Map([
+  ['ls', 'Listing files'],
+  ['find', 'Finding files'],
+  ['grep', 'Searching notes'],
+  ['read', 'Reading note'],
+  ['edit', 'Editing note'],
+  ['write', 'Writing note'],
+  ['read_guide', 'Reading editor guide'],
+  ['read_settings', 'Reading settings'],
+  ['update_settings', 'Updating settings'],
+])
+
 interface Session {
   book: Notebook
   editorTools: AgentTool[]
@@ -90,7 +102,7 @@ export function createRun({
       if (force) throw new Error('No new conversation to compact.')
       return input
     }
-    status('Compacting')
+    status('Summarizing chat')
     const stream = streamSimple(
       model,
       normalizeContext({
@@ -154,14 +166,14 @@ export function createRun({
         status('Thinking')
         break
       case 'tool_execution_start':
-        status('Running ' + event.toolName)
+        status(toolActivity.get(event.toolName) ?? 'Running ' + event.toolName)
         break
       case 'message_update': {
         const part = event.assistantMessageEvent
         if (part.type === 'thinking_start') status('Thinking')
         if (part.type === 'thinking_delta' || part.type === 'thinking_end')
           thinking(reasoning(part.partial))
-        if (part.type === 'text_start') status('Writing')
+        if (part.type === 'text_start') status('Writing reply')
         if (part.type === 'text_delta') update(event.message)
         if (part.type === 'toolcall_start') status('Preparing tool')
         break

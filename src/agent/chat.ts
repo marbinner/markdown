@@ -42,14 +42,10 @@ export async function createChat(host: Host) {
   root.innerHTML = `
     <div id="chat-main"><div class="chat-bar">
       <span id="chat-title">Agent</span>
-      <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
-        <span id="chat-state" role="status"></span><span id="chat-elapsed" aria-hidden="true"></span>
-      </button>
       <button id="chat-usage" aria-label="Chat usage"><span></span><span> · </span><span></span></button>
       <button id="chat-instructions" title="Agent instructions · /instructions" aria-label="Agent instructions"></button>
       <button id="chat-close" title="Close agent · Ctrl K" aria-label="Close agent"></button>
     </div>
-    <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
     <div id="chat-history" tabindex="0" aria-label="Conversation">
       <div id="chat-log"></div>
@@ -70,6 +66,11 @@ export async function createChat(host: Host) {
       </div>
       <small>Save only on trusted devices. Messages share nearby text, selections and recent changes, including deleted text. Use /context to preview.</small>
     </form>
+    <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
+    <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
+      <span class="chat-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="chat-state" role="status"></span><span id="chat-elapsed" aria-hidden="true"></span>
+    </button>
     <div id="chat-compose">
       <div id="chat-note"></div>
       <div class="chat-entry">
@@ -110,7 +111,6 @@ export async function createChat(host: Host) {
     statusLabel.textContent = state ? ' · ' + state : ''
     statusButton.title = state ? 'Open agent chat · ' + state : 'Open agent chat'
     statusButton.hidden = !state || root.isConnected
-    get('#chat-title').hidden = !!state
     progress.status(state)
     stop.hidden = !state
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'

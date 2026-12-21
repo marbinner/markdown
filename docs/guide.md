@@ -120,6 +120,8 @@ Press **Ctrl K** and enter an OpenRouter key in the key form. **Use once** keeps
 
 Select text before opening chat to give the agent a passage to discuss. **Enter** sends, **Shift Enter** inserts a line break and **Ctrl C** stops a run. **Esc** returns to the editor. Press **Ctrl K** in chat to hide it.
 
+While the agent works, the bar above the message box shows the current action and elapsed time. Click it to see details. If you hide chat, the activity moves to the bottom bar. Click it to reopen chat.
+
 **What the agent sees**
 
 Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.

@@ -16,7 +16,7 @@ export function createProgress(root: HTMLElement, preserve: (change: () => void)
     const fallback =
       activity === 'Thinking'
         ? 'Waiting for the model…'
-        : activity === 'Writing'
+        : activity === 'Writing reply'
           ? 'Writing a reply. No reasoning text was shared.'
           : activity + '…'
     body.textContent = text || fallback
@@ -59,10 +59,12 @@ export function createProgress(root: HTMLElement, preserve: (change: () => void)
       tick()
       timer = window.setInterval(tick, 1000)
     }
-    button.hidden = !state
-    button.title = state + ' · Run time and model reasoning'
-    label.textContent = state === 'Preparing tool' ? 'Preparing' : state
-    if (!body.hidden) preserve(render)
+    preserve(() => {
+      button.hidden = !state
+      button.title = state + ' · Run time and model reasoning'
+      label.textContent = state
+      render()
+    })
   }
 
   return {

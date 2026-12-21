@@ -267,6 +267,11 @@ test('thinking expands live, follows the run, and stays separate from the reply'
   const body = page.locator('#chat-progress-body')
   const field = page.getByLabel('Message agent')
   await expect(status).toContainText('Thinking')
+  const dot = status.locator('.chat-dots i').first()
+  await expect(dot).toHaveCSS('animation-name', 'chat-pulse')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(dot).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('#chat-state')).toHaveAttribute('role', 'status')
   await expect(status).toHaveAttribute('aria-expanded', 'false')
   await status.click()
   await expect(body).toContainText('Waiting for the model')
@@ -292,7 +297,7 @@ test('thinking expands live, follows the run, and stays separate from the reply'
   await expect(body).toHaveText('First step. Check <script>.')
   await expect(body.locator('script')).toHaveCount(0)
   await send({ content: 'My reply.' })
-  await expect(status).toContainText('Writing')
+  await expect(status).toContainText('Writing reply')
   await expect(page.locator('#chat-stream')).toHaveText('My reply.')
   await expect(body).toContainText('First step.')
   await send({}, true)
@@ -313,6 +318,46 @@ test('thinking expands live, follows the run, and stays separate from the reply'
   await expect(saved.locator('pre')).toHaveText('First step. Check <script>.')
   await expect(page.locator('#chat script')).toHaveCount(0)
   expect(requests).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('agent activity shows tool work and stays above the input until the reply finishes', async ({
+  page,
+}) => {
+  let finish!: (text: string) => void
+  const reply = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const { requests, errors } = await router(page, [[['read', { path: sample }]], reply])
+  await open(page)
+  await enterKey(page)
+  const activity = page.locator('#chat-progress')
+  await expect(activity).toBeHidden()
+  // A local tool can finish between frames. Capture the actual label changes.
+  const stages = await page.locator('#chat-state').evaluateHandle((el) => {
+    const states: string[] = []
+    new MutationObserver(() => states.push(el.textContent ?? '')).observe(el, { childList: true })
+    return states
+  })
+  try {
+    await ask(page, 'Read the current note.')
+    await expect.poll(() => requests.length).toBe(2)
+    expect(await stages.jsonValue()).toContain('Reading note')
+    await expect(activity).toContainText('Thinking')
+    for (const width of [1400, 320]) {
+      await page.setViewportSize({ width, height: 720 })
+      await expect(activity).toBeInViewport({ ratio: 1 })
+      const bar = (await activity.boundingBox())!
+      const input = (await page.locator('.chat-entry').boundingBox())!
+      expect(bar.y + bar.height).toBeLessThanOrEqual(input.y)
+      expect(input.y - bar.y - bar.height).toBeLessThan(12)
+    }
+  } finally {
+    finish('Done reading.')
+  }
+  await expect(page.locator('#chat-log')).toContainText('Done reading.')
+  await expect(activity).toBeHidden()
+  await expect(page.locator('#chat-elapsed')).toBeEmpty()
   expect(errors).toEqual([])
 })
 
@@ -847,6 +892,7 @@ test('a reader can scroll back, hide chat and return to the same place through a
   await history.evaluate((el) => {
     el.scrollTop = 85
   })
+  await expect(page.locator('#chat-progress')).toBeInViewport({ ratio: 1 })
   await close(page)
   await open(page)
   await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(85)
