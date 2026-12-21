@@ -173,6 +173,25 @@
   border-radius: 6px;
   pointer-events: none;
 }
+#editor .inline-math-preview {
+  width: max-content;
+  max-width: min(32em, calc(100vw - 16px));
+  max-height: min(12em, 30dvh);
+  padding: 6px 11px;
+  border-radius: 8px;
+  box-shadow: 0 3px 12px #1627351f;
+  font-size: calc(var(--size, 15px) * 1.2);
+  line-height: 1.25;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+#editor .inline-math-preview .katex {
+  font-size: 1.07em;
+}
+#editor .cm-editor:not(.cm-focused) .inline-math-preview {
+  visibility: hidden;
+}
 :root[data-theme='dark'] #editor .diagram {
   filter: invert(0.9) hue-rotate(180deg);
 }

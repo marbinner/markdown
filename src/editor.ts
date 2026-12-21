@@ -29,6 +29,7 @@ import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
+import { inlineMath } from './inlineMath'
 import { settings } from './config'
 import { aliases, exNames, exPrefixes } from './commands'
 import { lineFeeds, type Note } from './notebook'
@@ -148,6 +149,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         syntaxHighlighting(style),
         decorateMath,
         liveBlocks,
+        inlineMath,
         highlightActiveLine(),
         highlightActiveLineGutter(),
         EditorView.contentAttributes.of({

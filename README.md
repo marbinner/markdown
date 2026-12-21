@@ -170,13 +170,14 @@ If the browser blocks preference storage, settings still work until reload. Down
 
 ## Editing and exporting
 
+- In live view, start inline math with `$` or `\(`. A small preview follows the cursor above the line, or below it if space is tight. Close the formula with `$` or `\)` to dismiss it. Move back inside to see the whole formula again.
 - Start a display equation with `$$` on its own line. A preview appears below the source. While you type, the editor tries balancing braces and filling missing arguments. These guesses stay out of the Markdown and the exported document.
 - Select words with Vim `v` or the mouse and paste an HTTP or HTTPS URL to turn them into a link. In normal mode **Ctrl V** starts a rectangular selection. Paste images in insert mode.
 - To link to another note, type `[label](` and part of its name. Choose a suggestion with **Tab** to insert the relative path. Use **gf** on the link to follow it or `:backlinks` to jump to another note that links here. Keep reusable Markdown in a folder named `Templates/` and use `:template` to insert a copy at the cursor.
 - Enter `:diagram` for an editable Mermaid flowchart. Other starters include `:diagram sequence`, `:diagram state`, `:diagram class`, `:diagram er` and `:diagram xy`. Move off the fenced block to render it. Supported diagrams use a local worker, and standalone HTML embeds the SVG. Unsupported or oversized diagrams fall back to source.
 - Label fenced code with a language such as `python`, `ts`, `js`, `rust`, `java`, `cpp`, `sql`, `html`, `css`, `json`, `yaml` or `bash` for highlighting while editing and in rendered output.
 
-- Write inline math with `$...$` or `\\(...\\)` and display math with `$$...$$` or `\\[...\\]`. Tables, footnotes and fenced code are supported. Raw HTML is escaped. Paste PNG, JPEG, GIF or WebP images to embed them. External and arbitrary relative images show a placeholder to avoid contacting other sites. The bundled Gaussian diagram works offline.
+- Write inline math with `$...$` or `\(...\)` and display math with `$$...$$` or `\[...\]`. Tables, footnotes and fenced code are supported. Raw HTML is escaped. Paste PNG, JPEG, GIF or WebP images to embed them. External and arbitrary relative images show a placeholder to avoid contacting other sites. The bundled Gaussian diagram works offline.
 - Use **Export → Copy Markdown** for the clipboard. Export with `:export html` for a standalone file with embedded fonts, rendered math, and supported images. `:export pdf` opens the print dialog with an A4 stylesheet. Choose **Save as PDF** in the browser. `:export md` saves the original source. `:export zip` downloads all current notes, folders and the bundled example image if referenced. Keep a separate ZIP or Git clone if you need an independent backup.
 
 ## Save and recovery behavior

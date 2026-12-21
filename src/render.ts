@@ -1,7 +1,8 @@
 import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
-import katex from 'katex'
+import { mathRenderer } from './math.ts'
+export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number }
 
@@ -30,49 +31,14 @@ export function documentRenderer() {
   }
 }
 
-export function parseMacros(input: string) {
-  const entries = input
-    .split('\n')
-    .filter((line) => line.trim())
-    .map((line) => {
-      const match = line.match(/^\s*(\\[a-zA-Z]+)\s*=\s*(.+)$/)
-      if (!match) throw new Error('Use one macro per line, e.g. \\R = \\mathbb{R}')
-      return [match[1], match[2]]
-    })
-  return Object.fromEntries(entries)
-}
-
 export function renderer(input: string) {
-  const macros = parseMacros(input)
-  const cache = new Map<string, string>()
-  function formula(content: string, displayMode: boolean) {
-    const key = Number(displayMode) + content
-    const cached = cache.get(key)
-    if (cached) return cached
-    let result: string
-    try {
-      result = katex.renderToString(content, {
-        macros: { ...macros },
-        displayMode,
-        trust: false,
-        strict: 'ignore',
-        maxSize: 50,
-        maxExpand: 500,
-        output: 'htmlAndMathml',
-      })
-    } catch {
-      // Preserve the source while a command is still being typed.
-      result = '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
-    }
-    if (cache.size >= 1200) cache.delete(cache.keys().next().value!)
-    cache.set(key, result)
-    return result
-  }
-
+  const { formula, draft } = mathRenderer(input)
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote).use(tex, {
     delimiters: 'all',
     mathFence: true,
-    render: formula,
+    render: (content: string, displayMode: boolean): string =>
+      formula(content, displayMode) ||
+      '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>',
   })
   // Bound an unfinished equation before the TeX parser looks for a closing
   // delimiter elsewhere. Keep the literal Markdown as its non-preview output.
@@ -95,32 +61,6 @@ export function renderer(input: string) {
   )
   md.renderer.rules.math_draft = (tokens, i) =>
     '<pre>' + md.utils.escapeHtml(tokens[i].content) + '</pre>'
-
-  function draft(source: string) {
-    const text = source.trim()
-    if (text.length > 4096) return
-    if (!text) return formula('\\square', true)
-    // Try only a few completions. These exist solely in the editing widget.
-    let depth = 0
-    for (const token of text.match(/\\.|[{}]/g) ?? []) {
-      if (token === '{') depth++
-      if (token === '}') depth--
-    }
-    const close = '}'.repeat(Math.max(0, Math.min(depth, 32)))
-    const candidate = text.replace(/([_^])$/, '$1{\\square}') + close
-    for (const part of new Set([
-      text,
-      candidate,
-      candidate + '{\\square}',
-      candidate + '{\\square}{\\square}',
-      text.replace(/\\[a-zA-Z]*$/, '') + close,
-    ])) {
-      if (!part) continue
-      const output = formula(part, true)
-      if (!output.startsWith('<code')) return output
-    }
-    return undefined
-  }
 
   // Never contact a third party or send private paths while previewing a note.
   md.renderer.rules.image = (tokens, i) => {
@@ -167,7 +107,8 @@ export function renderer(input: string) {
         const body = open ? input : input.slice(0, -2)
         block.math = {
           open,
-          preview: !open && body.trim() && html.includes('katex-display') ? undefined : draft(body),
+          preview:
+            !open && body.trim() && html.includes('katex-display') ? undefined : draft(body, true),
         }
       }
       // Reuse the Markdown parser so fenced code, quotes and formulas

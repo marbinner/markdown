@@ -1,9 +1,10 @@
 dialog:has(#picker) {
-  /* Keep the query centered while the results grow and scroll below it. */
+  /* Keep the query just above center while results grow and scroll below it. */
+  --query-center: 42dvh;
   --query-height: 54px;
-  --results-space: calc(50dvh - var(--query-height) / 2 - 18px);
+  --results-space: calc(100dvh - var(--query-center) - var(--query-height) / 2 - 18px);
   width: min(580px, 94vw);
-  margin: calc(50dvh - var(--query-height) / 2 - 1px) auto auto;
+  margin: calc(var(--query-center) - var(--query-height) / 2 - 1px) auto auto;
   padding: 0;
   border-radius: 14px;
   overflow: hidden;

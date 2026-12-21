@@ -340,6 +340,98 @@ test('live view follows the cursor and selection, rerenders edits and preserves 
   expect(await readFile(await download.path(), 'utf8')).toEqual(source)
 })
 
+test('inline math floats above the caret without changing the surrounding note', async ({ page }) => {
+  const after = ' units.\n\nNext paragraph\n\nLast paragraph'
+  await importNote(page, 'Title\n\nValue:' + after)
+  await page.keyboard.type('2jf:a ')
+  const preview = page.getByRole('tooltip', { name: 'Inline equation preview' })
+  const next = page.locator('.live-block p', { hasText: 'Next paragraph' })
+  await expect(next).toBeVisible()
+  const top = (await next.boundingBox())!.y
+  await page.keyboard.type('$')
+  await expect(preview.locator('annotation')).toHaveText('\\square')
+  await page.keyboard.insertText('\\frac{a}{b')
+  await expect(preview.locator('annotation')).toHaveText('\\frac{a}{b}')
+  await expect(preview.locator('.katex-display')).toHaveCount(0)
+  await expect(page.locator('.cm-activeLine')).toHaveText('Value: $\\frac{a}{b units.')
+  await expect(preview).toBeInViewport()
+  const tip = (await preview.boundingBox())!
+  const caret = (await page.locator('.cm-cursor').first().boundingBox())!
+  expect(tip.y + tip.height).toBeLessThan(caret.y)
+  expect(Math.abs(tip.x + tip.width / 2 - caret.x)).toBeLessThan(3)
+  expect((await next.boundingBox())!.y).toBe(top)
+  await page.keyboard.type('}$')
+  await expect(preview).toHaveCount(0)
+  await page.keyboard.press('ArrowLeft')
+  await expect(preview.locator('annotation')).toHaveText('\\frac{a}{b}')
+  await expect(preview).toBeInViewport()
+  const right = (await preview.boundingBox())!.x
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => (await preview.boundingBox())!.x).toBeLessThan(right - 10)
+  await expect(preview.locator('annotation')).toHaveText('\\frac{a}{b}')
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect(preview).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  const downloading = page.waitForEvent('download')
+  await page.keyboard.type(':export md')
+  await page.keyboard.press('Enter')
+  const download = await downloading
+  expect(await readFile(await download.path(), 'utf8')).toBe('Title\n\nValue: $\\frac{a}{b}$' + after)
+})
+
+test('inline math supports parentheses, macros and multiple equations in live mode', async ({
+  page,
+}) => {
+  await importNote(page, 'Title\n\nFirst $a$ then ')
+  await page.keyboard.type('2jA')
+  await page.keyboard.insertText('\\(\\R^')
+  const preview = page.locator('.inline-math-preview')
+  await expect(preview.locator('annotation')).toHaveText('\\R^{\\square}')
+  await page.keyboard.insertText('2\\)')
+  await expect(preview).toHaveCount(0)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect(preview.locator('annotation')).toHaveText('\\R^2')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('0fa')
+  await expect(preview.locator('annotation')).toHaveText('a')
+  await page.keyboard.type(' vl')
+  await expect(preview).toHaveCount(0)
+  await page.keyboard.type(' vl')
+  await expect(preview.locator('annotation')).toHaveText('a')
+  await page.keyboard.press('Control+p')
+  await expect(preview).toBeHidden()
+})
+
+test('inline math skips escaped dollars, code and display math', async ({ page }) => {
+  await importNote(page, 'Escaped \\$x\n\nCode `$y$`\n\n~~~js\n$z\n~~~\n\n$$\nw\n$$')
+  const preview = page.locator('.inline-math-preview')
+  for (const keys of ['fx', '2j0fy', '3j0fz', '4j']) {
+    await page.keyboard.type(keys)
+    await expect(preview).toHaveCount(0)
+  }
+  await expect(page.locator('.math-preview annotation')).toHaveText('w')
+})
+
+test('inline math works offline on a narrow screen with Vim disabled', async ({ page, context }) => {
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await context.setOffline(true)
+  await page.setViewportSize({ width: 390, height: 740 })
+  await page.locator('#mode').click()
+  await importNote(page, 'Text')
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(' $\\fr')
+  const preview = page.locator('.inline-math-preview')
+  await expect(preview.locator('annotation')).toHaveText('\\square')
+  await page.keyboard.insertText('ac{1}{2}')
+  await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
+  await expect(preview).toBeInViewport({ ratio: 1 })
+  await expect(preview).toHaveClass(/cm-tooltip-below/)
+  await page.keyboard.type('$')
+  await expect(preview).toHaveCount(0)
+})
+
 test('typing display math above a live preview preserves the following line breaks', async ({
   page,
 }) => {
@@ -433,7 +525,9 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
 })
 
-test('command and file queries stay centered as results change and scroll', async ({ page }) => {
+test('command and file queries stay just above center as results change and scroll', async ({
+  page,
+}) => {
   const query = page.getByRole('combobox')
   for (const [width, height] of [
     [1400, 900],
@@ -450,7 +544,7 @@ test('command and file queries stay centered as results change and scroll', asyn
         await page.keyboard.press('ArrowUp')
         const box = (await query.boundingBox())!
         expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
-        expect(box.y + box.height / 2).toBeCloseTo(height / 2, 0)
+        expect(box.y + box.height / 2).toBeCloseTo(height * 0.42, 0)
         await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
       }
     }
