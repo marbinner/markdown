@@ -38,7 +38,9 @@ test('the palette distinguishes search scopes, file actions and export formats',
   const examples: [string, CommandId][] = [
     ['find a file', 'open'],
     ['open files', 'open'],
-    ['find in this file', 'search'],
+    ['find in this file', 'findtext'],
+    ['vim search', 'findtext'],
+    ['replace all', 'search'],
     ['find in files', 'grepnotes'],
     ['search in all notes', 'grepnotes'],
     ['find in all files', 'grepnotes'],
@@ -56,6 +58,9 @@ test('search phrases preserve original shortcuts, reference rows and label offse
   for (const id of Object.keys(definitions)) assert.equal(search(id)[0]?.action.execute, id, id)
   assert.equal(search(':settings')[0].action.execute, 'config')
   assert.equal(search('Control-Shift-F')[0].action.execute, 'grepnotes')
+  assert.equal(search('Ctrl F')[0].action.execute, 'findtext')
+  assert.equal(search('scroll chat up')[0].action.keys[0], 'Ctrl U')
+  assert.equal(search('scroll chat down')[0].action.keys[0], 'Ctrl D')
   assert.equal(search('command p')[0].action.execute, 'commands')
   assert.equal(search('go to next heading')[0].action.execute, undefined)
   assert.equal(search('go to next heading')[0].action.keys[0], 'Alt ↑ / ↓')

@@ -62,6 +62,7 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     stream = get('#chat-stream')
   const queue = get('#chat-queue')
   let shown = 80
+  let hasEarlier = false
   let macros = settings.macros.join('\n')
   let render = renderer(macros)
   let saved: number | undefined
@@ -153,6 +154,12 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     const row = drawEntry(entry, expanded)
     if (row) transcript.append(row)
   }
+  function loadEarlier() {
+    const fromBottom = list.scrollHeight - list.scrollTop
+    shown += 80
+    draw()
+    list.scrollTop = list.scrollHeight - fromBottom
+  }
   function draw() {
     calls.clear()
     transcript.replaceChildren()
@@ -180,14 +187,10 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
         })
       : visible
     if (query && !entries.length) transcript.append(element('p', 'No matches.'))
-    if (entries.length > shown) {
+    hasEarlier = entries.length > shown
+    if (hasEarlier) {
       const older = element('button', 'Load earlier messages')
-      older.onclick = () => {
-        const fromBottom = list.scrollHeight - list.scrollTop
-        shown += 80
-        draw()
-        list.scrollTop = list.scrollHeight - fromBottom
-      }
+      older.onclick = loadEarlier
       transcript.append(older)
     }
     for (const entry of entries.slice(-shown)) append(entry)
@@ -219,7 +222,10 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     if (assistant) stream.textContent = ''
     const expanded = (assistant || entry.kind === 'summary') && progress.finish()
     if (search.value) draw()
-    else append(entry, expanded)
+    else {
+      if (hasEarlier) shown++
+      append(entry, expanded)
+    }
     restore(top)
   }
   function showQueue(pending: Message[]) {
@@ -250,6 +256,10 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     recorded,
     update,
     bottom,
+    scroll(pages: number) {
+      if (pages < 0 && list.scrollTop <= 1 && hasEarlier) loadEarlier()
+      list.scrollTop += pages * list.clientHeight
+    },
     configure,
     toggleSearch,
     searchBox,

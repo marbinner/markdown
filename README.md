@@ -98,6 +98,7 @@ If you have a regular root `.env` file in the linked private notes repo, chat au
 There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Sending or steering scrolls to the newest prompt. Scroll up during a response to read earlier messages. In browsers with Web Locks, only one window can run the agent at a time. Press **Enter** to send or steer, **Shift Enter** for a newline and **Ctrl C** to stop. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
 
 - Type **/** in the composer to filter commands. **↑ ↓** select, **Enter** runs, **Tab** completes, and **Esc** dismisses suggestions.
+- Use **Page Up** and **Page Down** in chat to read earlier or later messages while keeping your place in a draft. **Ctrl U** and **Ctrl D** move half a page up and down. Keep scrolling up to load earlier messages.
 - While the agent works, a status bar above the message box shows the current action and elapsed time. It stays visible as you scroll. Expand it to follow reasoning text when the provider shares it. Expand **Reasoning** on a saved reply or summary to read it again. Some models provide only activity and usage.
 - Click the gear in chat or use `/instructions` to set preferences for replies and edits. For example, “Answer in three sentences unless I ask for details. Keep my notation and heading structure.” Expand **Full system prompt** to see how this combines with the defaults and the notebook’s root `AGENTS.md`. Save with **Ctrl S**. Changes apply from the next run and persist as `agent.instructions` in this browser’s `config.json`. You can also search **Ctrl P** for *agent instructions* before entering an API key.
 - Click the token and cost counter or use `/usage` for a breakdown. Totals use [OpenRouter usage reports](https://openrouter.ai/docs/cookbook/administration/usage-accounting) recorded for this chat in this browser, including tool rounds and summaries. Cached input and reasoning tokens are already included. A dash means a figure is unavailable. A plus after the price or ≥ before the token count indicates partial data. Clearing chat resets the counter and keeps your preferences.
@@ -118,7 +119,8 @@ Try plain language in the command palette, such as “make text bigger”, “ta
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
 | Search commands and shortcuts | Space p or Space ? | Ctrl P |
-| Find and replace in this note | :search | Ctrl F |
+| Find in this note | / then Enter, n or N to navigate | Ctrl F |
+| Find and replace in this note | :search | Ctrl F with Vim off |
 | Jump back or forward | :back or :forward | Alt ← or Alt → |
 | First or last line | gg or G | |
 | Start rectangular selection | Ctrl V | |

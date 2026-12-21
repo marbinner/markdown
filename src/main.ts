@@ -223,6 +223,7 @@ async function start() {
   }
   const runCommand = commands({
     ...layout.actions,
+    findtext: cm.findText,
     search: () => openSearchPanel(view),
     write: save,
     wq: () => {

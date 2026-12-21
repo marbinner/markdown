@@ -28,11 +28,15 @@ export const definitions = {
     phrases:
       'find a file, open a file, find files, open files, files, find a note, open note, switch files, switch notes, open a different file, open recent files, go to note, find by name, search filenames, find document, quick open, fuzzy file search, telescope',
   },
-  search: {
-    label: 'Find and replace in this note',
+  findtext: {
+    label: 'Find text in this note',
     shortcut: 'Ctrl F',
     phrases:
-      'find text, find in file, find in note, search in file, search in this note, search current file, replace all, find in document',
+      'vim search, forward search, find in file, find in note, search in file, search in this note, search current file, find in document',
+  },
+  search: {
+    label: 'Find and replace in this note',
+    phrases: 'replace all, replace text, substitute, search and replace',
   },
   grepnotes: {
     label: 'Search note contents',
@@ -364,6 +368,9 @@ const vimHelp = [
   ['Create typed path in file picker', 'Ctrl Enter'],
   ['Delete selected note in file picker', 'Ctrl D', 'delete highlighted file, remove selected file'],
   ['Accept selection or open note', 'Enter'],
+  ['Scroll agent chat up or down', 'Page Up / Page Down', 'scroll conversation, read older messages'],
+  ['Scroll agent chat up half a page', 'Ctrl U', 'scroll chat up'],
+  ['Scroll agent chat down half a page', 'Ctrl D', 'scroll chat down'],
 ]
 
 export type PaletteAction = { label: string; execute?: CommandId; keys: string[] }

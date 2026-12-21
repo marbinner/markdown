@@ -22,7 +22,7 @@ import {
 } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
-import { searchKeymap } from '@codemirror/search'
+import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { noteLinks } from './links'
 import { languages } from './languages'
 import { tags } from '@lezer/highlight'
@@ -261,6 +261,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     position,
     remember,
     replaceText,
+    findText() {
+      const cm = getCM(view)
+      if (!cm) return openSearchPanel(view)
+      if (cm.state.vim?.insertMode) Vim.handleKey(cm, '<Esc>', 'user')
+      return Vim.handleKey(cm, '/', 'user')
+    },
     forget: (path: string) => buffers.delete(path),
     load(n: Note) {
       const cached = buffers.get(n.path)

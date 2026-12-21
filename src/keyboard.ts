@@ -54,7 +54,7 @@ export function bindKeyboard(
         (action === 'write' && e.target instanceof Element && e.target.closest('#chat-panel'))
       )
         return
-      if (action === 'search' && !view.hasFocus) return
+      if (action === 'findtext' && !view.hasFocus) return
       // Switch between pickers without taking shortcuts from forms or the picker navigation keys.
       const switchPicker = action === 'commands' || action === 'open'
       if (dialog.open && (!switchPicker || !dialog.querySelector('#picker'))) return

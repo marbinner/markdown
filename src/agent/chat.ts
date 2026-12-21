@@ -17,6 +17,14 @@ import { chatPanels, type Panel } from './panels'
 import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
+// Leave a little overlap between pages so readers can keep their place.
+const scrollPages: Record<string, number> = {
+  PageUp: -0.9,
+  PageDown: 0.9,
+  'ctrl u': -0.5,
+  'ctrl d': 0.5,
+}
+
 export type Host = Notebook & {
   store: Store
   applySettings: Parameters<typeof editorTools>[0]
@@ -47,7 +55,7 @@ export async function createChat(host: Host) {
       <button id="chat-close" title="Close agent · Ctrl K" aria-label="Close agent"></button>
     </div>
     <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
-    <div id="chat-history" tabindex="0" aria-label="Conversation">
+    <div id="chat-history" tabindex="0" aria-label="Conversation" aria-keyshortcuts="PageUp PageDown Control+U Control+D Meta+U Meta+D">
       <div id="chat-log"></div>
       <div id="chat-stream"></div>
       <div id="chat-queue"></div>
@@ -220,7 +228,7 @@ export async function createChat(host: Host) {
     }
   }
   const help =
-    '/guide · editor guide     / · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
+    '/guide · editor guide     / · commands     Ctrl F · search     Page Up/Down · scroll     Ctrl U/D · half page     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
   get('#chat-close').append(icon('X'))
   get('#chat-close').onclick = close
   function resize() {
@@ -418,13 +426,19 @@ export async function createChat(host: Host) {
     }
   }
   root.onkeydown = (e) => {
-    if (panels.active) return
+    if (panels.active || e.defaultPrevented || e.isComposing) return
+    const pages = scrollPages[e.ctrlKey || e.metaKey ? 'ctrl ' + e.key.toLowerCase() : e.key]
+    if (pages && !e.altKey && !e.shiftKey && e.target !== get('#chat-progress-body')) {
+      e.preventDefault()
+      transcript.scroll(pages)
+      return
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault()
       toggleSearch(true)
       return
     }
-    if (e.key === 'Escape' && !e.isComposing) {
+    if (e.key === 'Escape') {
       e.preventDefault()
       if (!clearPrompt.hidden) get('#cancel-clear').click()
       else if (!searchBox.hidden) toggleSearch(false)

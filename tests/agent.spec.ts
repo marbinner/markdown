@@ -412,6 +412,25 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
   expect(errors).toEqual([])
 })
 
+async function seedConversation(page: Page, messages: string[]) {
+  await page.evaluate(async (messages) => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const r = indexedDB.open('folio:' + location.pathname)
+      r.onsuccess = () => resolve(r.result)
+    })
+    const t = db.transaction('chat', 'readwrite')
+    for (const content of messages)
+      t.objectStore('chat').add({
+        kind: 'message',
+        message: { role: 'user', content, timestamp: Date.now() },
+      })
+    await new Promise<void>((resolve) => {
+      t.oncomplete = () => resolve()
+    })
+    db.close()
+  }, messages)
+}
+
 test('automatic compaction preserves the full transcript and only sends summarized history', async ({
   page,
 }) => {
@@ -420,26 +439,10 @@ test('automatic compaction preserves the full transcript and only sends summariz
     'A new reply.',
     'Still here.',
   ])
-  await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const r = indexedDB.open('folio:/markdown/')
-      r.onsuccess = () => resolve(r.result)
-    })
-    const t = db.transaction('chat', 'readwrite')
-    for (let i = 0; i < 30; i++)
-      t.objectStore('chat').add({
-        kind: 'message',
-        message: {
-          role: 'user',
-          content: 'Discussion #' + i + ' of calculus. ' + 'math '.repeat(1600),
-          timestamp: Date.now(),
-        },
-      })
-    await new Promise<void>((resolve) => {
-      t.oncomplete = () => resolve()
-    })
-    db.close()
-  })
+  await seedConversation(
+    page,
+    Array.from({ length: 30 }, (_, i) => 'Discussion #' + i + ' of calculus. ' + 'math '.repeat(1600)),
+  )
   await open(page)
   await enterKey(page)
   await ask(page, 'Most recent question')
@@ -864,6 +867,57 @@ test('desktop composer stays just below center while the document keeps its full
   }
 })
 
+test('keyboard scrolling in chat preserves a draft and reaches earlier messages', async ({ page }) => {
+  const { requests, errors } = await router(page, [])
+  await seedConversation(
+    page,
+    Array.from({ length: 100 }, (_, i) => 'Message #' + i),
+  )
+  await open(page)
+  await enterKey(page)
+  const field = page.getByLabel('Message agent')
+  const history = page.locator('#chat-history')
+  const top = () => history.evaluate((el) => el.scrollTop)
+  const draft = 'An unsent draft\nwith a selection'
+  await field.fill(draft)
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(3, 9))
+  await expect(history).toContainText('Message #99')
+  await expect(history).not.toContainText('Message #0')
+  const height = await history.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    return el.clientHeight
+  })
+  for (const [key, step] of [
+    ['Control+u', -0.5],
+    ['Control+d', 0.5],
+    ['PageUp', -0.9],
+    ['PageDown', 0.9],
+    ['Meta+u', -0.5],
+    ['Meta+d', 0.5],
+  ] as const) {
+    const before = await top()
+    await page.keyboard.press(key)
+    expect(Math.abs((await top()) - before - step * height), key).toBeLessThanOrEqual(1)
+  }
+  await history.evaluate((el) => (el.scrollTop = 0))
+  await page.keyboard.press('PageUp')
+  await expect(history).toContainText('Message #0')
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue(draft)
+  expect(
+    await field.evaluate((el: HTMLTextAreaElement) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe('unsent')
+  await page.keyboard.press('Escape')
+  const position = await top()
+  await page.keyboard.press('Control+d')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  expect(await top()).toBe(position)
+  expect(requests).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test('a reader can scroll back, hide chat and return to the same place through a reply', async ({
   page,
 }) => {
@@ -889,21 +943,22 @@ test('a reader can scroll back, hide chat and return to the same place through a
   await expect
     .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
     .toBeLessThan(2)
-  await history.evaluate((el) => {
-    el.scrollTop = 85
-  })
+  const bottom = await history.evaluate((el) => el.scrollTop)
+  await page.keyboard.press('Control+u')
+  const position = await history.evaluate((el) => el.scrollTop)
+  expect(position).toBeLessThan(bottom)
   await expect(page.locator('#chat-progress')).toBeInViewport({ ratio: 1 })
   await close(page)
   await open(page)
-  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(85)
+  await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(position)
   finish('More paragraphs\n\n' + 'A long reply. '.repeat(300))
   await expect(history.locator('article').last()).toContainText('More paragraphs')
-  expect(await history.evaluate((el) => el.scrollTop)).toBe(85)
+  expect(await history.evaluate((el) => el.scrollTop)).toBe(position)
   await page.keyboard.press('Control+f')
   await page.getByLabel('Search chat').fill('Paragraph 9')
   await expect(history).toContainText('Paragraph 9')
   await page.keyboard.press('Escape')
-  expect(await history.evaluate((el) => el.scrollTop)).toBe(85)
+  expect(await history.evaluate((el) => el.scrollTop)).toBe(position)
   expect(errors).toEqual([])
 })
 

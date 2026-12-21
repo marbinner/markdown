@@ -58,7 +58,8 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Open or create | Ctrl O | Space o or Space s |
 | Delete the highlighted note in the file picker | Ctrl D | |
 | Search all notes | Ctrl Shift F | Space fg |
-| Find and replace | Ctrl F | `:search` |
+| Find in this note | Ctrl F | `/` |
+| Find and replace | | `:search` |
 | File browser | Ctrl B | Space e |
 | Heading outline | Ctrl Shift O | Space m |
 | Back or forward | Alt ← or Alt → | `:back` or `:forward` |
@@ -70,6 +71,8 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
 | Reset width and zoom | | Space 0 |
+
+With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press **Enter**. Use `n` for the next match and `N` for the previous one. For replacements, type `:search` or choose **Find and replace in this note** from the command palette. With Vim off, **Ctrl F** opens find and replace directly.
 
 **Customize Vim keys**
 
@@ -119,6 +122,8 @@ Use the account icon to link a private GitHub notebook. Local notes can be lost 
 Press **Ctrl K** and enter an OpenRouter key in the key form. **Use once** keeps it in this tab until reload. A linked notebook can also supply a key. Keep credentials out of messages, notes and settings. Model requests use your OpenRouter credits.
 
 Select text before opening chat to give the agent a passage to discuss. **Enter** sends, **Shift Enter** inserts a line break and **Ctrl C** stops a run. **Esc** returns to the editor. Press **Ctrl K** in chat to hide it.
+
+With chat focused, press **Page Up** or **Page Down** to scroll through messages. **Ctrl U** scrolls up half a page and **Ctrl D** scrolls down half a page. Your draft and selection stay in place. Scroll up to read while the agent replies, then return to the bottom to follow new text. **Ctrl F** searches the conversation.
 
 While the agent works, the bar above the message box shows the current action and elapsed time. Click it to see details. If you hide chat, the activity moves to the bottom bar. Click it to reopen chat.
 
