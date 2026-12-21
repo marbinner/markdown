@@ -233,3 +233,14 @@ test('an open outline migrates out of the file browser without reopening a hidde
   assert.equal(both.outline, true)
   assert.equal(both.sidebar, true)
 })
+
+test('palette aliases work without overriding an existing custom Space p prefix', () => {
+  const keys = defaults(false).keys
+  assert.equal(keys.palette, 'p')
+  const search = commandSearch(keys)
+  assert.equal(search('Space p')[0].action.keys[0], 'Space p')
+  assert.equal(search('Space p')[0].action.execute, 'commands')
+  const migrated = parseSettings('{"keys":{"previous":"pr"}}', false)
+  assert.equal(migrated.keys.previous, 'pr')
+  assert.equal(migrated.keys.palette, '')
+})

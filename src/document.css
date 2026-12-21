@@ -177,3 +177,39 @@ article > :first-child {
     break-inside: avoid;
   }
 }
+
+:is(article, .live-block) blockquote blockquote {
+  border-color: var(--blue, #385faa);
+}
+:is(article, .live-block) blockquote blockquote blockquote {
+  border-color: var(--math, #8052a0);
+}
+:is(article, .live-block) blockquote blockquote blockquote blockquote {
+  border-color: var(--code, #956043);
+}
+:is(article, .live-block) blockquote blockquote blockquote blockquote blockquote {
+  border-color: var(--accent, #137263);
+}
+:is(article, .live-block) .diagram {
+  margin: 1em auto;
+  border-radius: 8px;
+  break-inside: avoid;
+}
+:is(article, .live-block) :is(.tok-keyword, .tok-modifier, .tok-operatorKeyword) {
+  color: var(--math, #8052a0);
+  font-weight: 600;
+}
+:is(article, .live-block) :is(.tok-string, .tok-string2, .tok-regexp) {
+  color: var(--accent, #137263);
+}
+:is(article, .live-block) :is(.tok-number, .tok-bool, .tok-atom, .tok-literal) {
+  color: var(--code, #956043);
+}
+:is(article, .live-block)
+  :is(.tok-typeName, .tok-className, .tok-tagName, .tok-propertyName, .tok-definition) {
+  color: var(--blue, #385faa);
+}
+:is(article, .live-block) .tok-comment {
+  color: var(--muted, #627079);
+  font-style: italic;
+}

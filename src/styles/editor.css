@@ -166,3 +166,13 @@
     min-width: 0;
   }
 }
+#editor .math-preview {
+  cursor: default;
+  margin-block: 0.25em;
+  background: color-mix(in srgb, var(--tint) 48%, transparent);
+  border-radius: 6px;
+  pointer-events: none;
+}
+:root[data-theme='dark'] #editor .diagram {
+  filter: invert(0.9) hue-rotate(180deg);
+}

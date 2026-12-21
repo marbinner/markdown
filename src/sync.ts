@@ -16,6 +16,7 @@ export class Sync {
   persistence: 'temporary' | 'saved' | 'pending' = 'temporary'
   busy = false
   problem = ''
+  private channel?: BroadcastChannel
   private store: Store
   private hooks: Hooks
   private lastCheck = 0
@@ -29,6 +30,15 @@ export class Sync {
   constructor(store: Store, hooks: Hooks) {
     this.store = store
     this.hooks = hooks
+    if (typeof BroadcastChannel === 'function') {
+      this.channel = new BroadcastChannel(store.db.name + ':account')
+      this.channel.onmessage = () => {
+        this.resetSession()
+        void this.init()
+          .then(hooks.status)
+          .catch(() => hooks.message('Reload to refresh sign-in.'))
+      }
+    }
     window.addEventListener('online', () => {
       this.retry = 0
       void this.run()
@@ -65,6 +75,11 @@ export class Sync {
     this.firstEdit ||= Date.now()
     this.lastEdit = Date.now()
   }
+  // Serialize remote writes and credential rotation across editor windows.
+  // Local IndexedDB saves and typing never need to wait on this lock.
+  private exclusive(fn: () => Promise<void>) {
+    return navigator.locks ? navigator.locks.request(this.store.db.name + ':sync', fn) : fn()
+  }
   async init() {
     const record = await this.store.db.get('meta', 'session')
     if (!record || !('repo' in record)) return
@@ -94,13 +109,18 @@ export class Sync {
     try {
       const api = new GitHub(session)
       await api.check()
-      if (!this.accepts(session))
-        throw new Error('Sign out and clear this device before changing repositories.')
-      if (remember) await this.persist(session)
-      else await this.store.db.put('meta', binding(session), 'session')
-      this.bound = binding(session)
-      this.persistence = remember ? 'saved' : 'temporary'
-      this.api = api
+      await this.exclusive(async () => {
+        const current = await this.store.db.get('meta', 'session')
+        if (current && 'repo' in current) this.bound = binding(current)
+        if (!this.accepts(session))
+          throw new Error('Sign out and clear this device before changing repositories.')
+        if (remember) await this.persist(session)
+        else await this.store.db.put('meta', binding(session), 'session')
+        this.bound = binding(session)
+        this.persistence = remember ? 'saved' : 'temporary'
+        this.api = api
+        this.channel?.postMessage('changed')
+      })
       this.problem = ''
       this.retry = 0
     } finally {
@@ -119,6 +139,7 @@ export class Sync {
     this.resetSession()
     try {
       if (this.bound) await this.store.db.put('meta', this.bound, 'session')
+      this.channel?.postMessage('changed')
       this.hooks.message(reason)
     } catch {
       this.hooks.message('Sync paused. Could not remove the saved credentials. Check browser storage.')
@@ -128,8 +149,11 @@ export class Sync {
     if (this.busy) throw new Error('Wait for the current sync to finish, then try again.')
     this.busy = true
     try {
-      if (this.bound) await this.store.db.put('meta', this.bound, 'session')
-      this.resetSession()
+      await this.exclusive(async () => {
+        if (this.bound) await this.store.db.put('meta', this.bound, 'session')
+        this.resetSession()
+        this.channel?.postMessage('changed')
+      })
     } finally {
       this.busy = false
       this.hooks.status()
@@ -178,15 +202,29 @@ export class Sync {
     this.busy = true
     this.hooks.status()
     try {
-      await this.syncWithAuth(this.api, force)
+      await this.exclusive(async () => {
+        const api = this.api
+        if (!api) return
+        // A waiting window may have been signed out, or the previous
+        // writer may have rotated the refresh token.
+        if (this.persistence === 'saved') {
+          const record = await this.store.db.get('meta', 'session')
+          const session =
+            record && 'repo' in record && this.accepts(record) ? await restore(record) : undefined
+          if (!session) return this.resetSession()
+          api.session = session
+        }
+        try {
+          await this.syncWithAuth(api, force)
+        } catch (e) {
+          if (e instanceof SignInRequired) return this.expire(e.message)
+          throw e
+        }
+      })
       this.problem = ''
       this.delay = 30000
       this.retry = 0
     } catch (e) {
-      if (e instanceof SignInRequired) {
-        await this.expire(e.message)
-        return
-      }
       const message = e instanceof Error ? e.message : 'Backup failed'
       if (this.problem !== message || force) this.hooks.message(message)
       this.problem = message

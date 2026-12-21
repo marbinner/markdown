@@ -1,3 +1,4 @@
+import { persistence, resume, type Snapshot, type Pending } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from './session'
@@ -5,6 +6,9 @@ import type { Change, Entry, Undo } from './agent/notebook'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
+  applied: { key: string; value: number }
+  pending: { key: string; value: Pending }
+  recovery: { key: number; value: Snapshot }
   chat: { key: number; value: Entry }
   notes: { key: string; value: Note }
   meta: { key: 'session' | 'recent' | 'openrouter'; value: StoredSession | string[] | Encrypted }
@@ -16,8 +20,12 @@ const dbName = 'folio:' + import.meta.env.BASE_URL
 export const traceChannel =
   typeof BroadcastChannel === 'function' ? new BroadcastChannel(dbName + ':trace') : undefined
 export function openDatabase() {
-  return openDB<Schema>(dbName, 2, {
+  return openDB<Schema>(dbName, 3, {
     upgrade(db, old) {
+      db.createObjectStore('applied')
+      db.createObjectStore('pending')
+      db.createObjectStore('recovery', { autoIncrement: true })
+      if (old >= 2) return
       db.createObjectStore('chat', { autoIncrement: true })
       if (old >= 1) return
       db.createObjectStore('notes', { keyPath: 'path' })
@@ -28,8 +36,10 @@ export function openDatabase() {
 
 export async function openStore() {
   const db = await openDatabase()
-  const all = await db.getAll('notes')
-  const history = await db.get('meta', 'recent')
+  await resume(db)
+  const initial = db.transaction(['notes', 'meta'], 'readwrite')
+  const all = await initial.objectStore('notes').getAll()
+  const history = await initial.objectStore('meta').get('recent')
   const recent = Array.isArray(history) ? history.filter((path) => typeof path === 'string') : []
   const notes = new Map(all.map((n) => [n.path, n]))
   if (history === undefined && all.length) {
@@ -44,28 +54,13 @@ export async function openStore() {
   if (!all.length && history === undefined) {
     const note = { path: 'Gaussian integral.md', text: sample, cursor: 0, example: true }
     notes.set(note.path, note)
-    await db.put('notes', note)
+    await initial.objectStore('notes').put(note)
   }
-  async function writeBatch(entry: Change | Undo | undefined, changes: Note[]) {
-    const tx = db.transaction(entry ? ['notes', 'chat'] : ['notes'], 'readwrite')
-    const files = tx.objectStore('notes')
-    const requests: Promise<unknown>[] = [tx.done]
-    try {
-      if (entry) requests.push(tx.objectStore('chat').add(entry))
-      for (const note of changes)
-        requests.push(note.deleted && !note.dirty ? files.delete(note.path) : files.put(note))
-    } catch (error) {
-      // Synchronous failures while queuing a request don't abort the earlier
-      // writes automatically. Never leave a partial rename or orphan undo.
-      tx.abort()
-      await Promise.allSettled(requests)
-      throw error
-    }
-    tx.commit?.()
-    await Promise.all(requests)
-  }
+  await initial.done
+  const { writeBatch, watch } = persistence(db, notes)
   return {
     db,
+    watch,
     notes,
     recent,
     agentBusy: false,
@@ -82,9 +77,18 @@ export async function openStore() {
     async clear() {
       this.clearing = true
       try {
-        const tx = db.transaction(['notes', 'meta', 'chat'], 'readwrite')
+        const locks = await navigator.locks?.query()
+        if ((locks?.held?.filter((lock) => lock.name === dbName).length ?? 0) > 1)
+          throw new Error('Close other notebook windows before clearing this device.')
+        const tx = db.transaction(
+          ['notes', 'meta', 'chat', 'recovery', 'pending', 'applied'],
+          'readwrite',
+        )
         await Promise.all([
           tx.objectStore('notes').clear(),
+          tx.objectStore('recovery').clear(),
+          tx.objectStore('pending').clear(),
+          tx.objectStore('applied').clear(),
           tx.objectStore('meta').clear(),
           tx.objectStore('chat').clear(),
           tx.done,

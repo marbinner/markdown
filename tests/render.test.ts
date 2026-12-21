@@ -69,3 +69,11 @@ test('outline follows real Markdown headings and keeps source lines', () => {
     ],
   )
 })
+
+test('draft math stays out of exports and ordinary code never gets speculative math', () => {
+  const block = render('$$\n\\frac{n}{')[0]
+  assert.match(block.math?.preview ?? '', /katex-display/)
+  assert.doesNotMatch(block.html, /katex-display|square/)
+  assert.equal(render('~~~txt\n$$\nx_\n~~~')[0].math, undefined)
+  assert.equal(render('$$\nx^2\n$$')[0].math?.open, false)
+})

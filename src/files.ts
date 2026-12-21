@@ -96,9 +96,8 @@ export function files(
     }
   }
   // Keep the selection and Vim mode intact through pointer toggles too.
-  for (const button of [$('#sidebar'), $('#close')]) button.onmousedown = (e) => e.preventDefault()
+  $('#sidebar').onmousedown = (e) => e.preventDefault()
   $('#sidebar').onclick = () => show()
-  $('#close').onclick = () => show(false)
   show(settings.sidebar, false)
   const overlaysEditor = () => !sidebar.hidden && getComputedStyle(sidebar).position === 'absolute'
   return { draw, show, overlaysEditor }

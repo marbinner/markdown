@@ -1,10 +1,32 @@
-import { documentRenderer, type RenderInput } from './render'
+import { documentRenderer, type RenderInput, type Block } from './render'
 
 const render = documentRenderer()
+let previous: Block[] = []
 self.onmessage = ({ data }: MessageEvent<RenderInput>) => {
   try {
-    self.postMessage(render(data))
+    const blocks = render(data)
+    // KaTeX can produce megabytes of markup. A single-line edit normally
+    // needs just one new block, even when every formula remains in view.
+    self.postMessage(
+      blocks.map((block, i) => {
+        const last = previous[i]
+        return last &&
+          block.line === last.line &&
+          block.endLine === last.endLine &&
+          block.math?.open === last.math?.open &&
+          block.math?.preview === last.math?.preview &&
+          !block.fence &&
+          !last.fence &&
+          !block.heading &&
+          !last.heading &&
+          block.html === last.html
+          ? null
+          : block
+      }),
+    )
+    previous = blocks
   } catch {
+    previous = []
     self.postMessage(null)
   }
 }

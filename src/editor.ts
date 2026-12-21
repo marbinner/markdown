@@ -23,9 +23,12 @@ import {
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { searchKeymap } from '@codemirror/search'
+import { noteLinks } from './links'
+import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
-import { liveBlocks, MarkdownView } from './live'
+import { diff } from '@codemirror/merge'
+import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
 import { settings } from './config'
 import { aliases, exNames, exPrefixes } from './commands'
 import { lineFeeds, type Note } from './notebook'
@@ -43,6 +46,14 @@ class BlockNumber extends GutterMarker {
 }
 
 const style = HighlightStyle.define([
+  { tag: [tags.keyword, tags.controlKeyword, tags.modifier], color: 'var(--math)' },
+  { tag: [tags.string, tags.regexp], color: 'var(--accent)' },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--code)' },
+  {
+    tag: [tags.function(tags.variableName), tags.typeName, tags.className, tags.tagName],
+    color: 'var(--blue)',
+  },
+  { tag: tags.comment, color: 'var(--muted)', fontStyle: 'italic' },
   { tag: tags.heading, color: 'var(--accent)', fontWeight: '700' },
   { tag: tags.strong, color: 'var(--heading)', fontWeight: '700' },
   { tag: tags.emphasis, fontStyle: 'italic' },
@@ -67,7 +78,9 @@ const decorateMath = ViewPlugin.define(
 )
 
 interface Actions {
-  change: (text: string) => void
+  path: () => string
+  list: () => Note[]
+  change: (text: string, transactions: readonly Transaction[]) => void
   cursor: (head: number, line: number, column: number) => void
   command: (name: string, arg?: string) => void
   mode: (mode: string) => void
@@ -88,7 +101,11 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     return [
       lineNumberWidgetMarker.of(
         (view, _widget, block) =>
-          new BlockNumber(formatNumber(view.state.doc.lineAt(block.from).number, view.state)),
+          new BlockNumber(
+            _widget instanceof MathPreview
+              ? ''
+              : formatNumber(view.state.doc.lineAt(block.from).number, view.state),
+          ),
       ),
       lineNumbers({
         formatNumber,
@@ -108,6 +125,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       doc: n.text,
       selection: { anchor: Math.min(n.cursor, lineFeeds(n.text).length) },
       extensions: [
+        EditorState.allowMultipleSelections.of(true),
         vimMode.of(vimKeys()),
         gutter.of(numbers()),
         history({ newGroupDelay: 2000 }),
@@ -120,7 +138,13 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         drawSelection(),
         bracketMatching(),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-        markdown({ base: markdownLanguage, addKeymap: true, completeHTMLTags: false }),
+        markdown({
+          base: markdownLanguage,
+          addKeymap: true,
+          completeHTMLTags: false,
+          codeLanguages: languages,
+        }),
+        noteLinks(actions.path, actions.list),
         syntaxHighlighting(style),
         decorateMath,
         liveBlocks,
@@ -135,8 +159,11 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         placeholder('Write your note here…'),
         EditorView.updateListener.of((u) => {
           // Agent edits are already committed with their undo snapshot.
-          if (u.docChanged && !u.transactions.some((tr) => tr.isUserEvent('agent')))
-            actions.change(u.state.doc.toString())
+          if (
+            u.docChanged &&
+            !u.transactions.some((tr) => tr.isUserEvent('agent') || tr.isUserEvent('external'))
+          )
+            actions.change(u.state.doc.toString(), u.transactions)
           if (u.selectionSet || u.docChanged) report(u.state)
         }),
       ],
@@ -150,13 +177,17 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const view = new MarkdownView({ state: state(note), parent })
   function attach() {
     actions.mode(enabled ? 'normal' : 'text')
-    getCM(view)?.on('vim-mode-change', ({ mode }: { mode: string }) => actions.mode(mode))
+    getCM(view)?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
+      actions.mode(subMode === 'blockwise' ? 'visual block' : mode),
+    )
     report(view.state)
   }
   attach()
   for (const name of exNames) {
     Vim.defineEx(name, exPrefixes[name] ?? name, (_cm, params) =>
-      queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim())),
+      queueMicrotask(() =>
+        actions.command(aliases[name] ?? name, params.argString?.trim() || undefined),
+      ),
     )
   }
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
@@ -178,32 +209,60 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   mapKeys()
   Vim.map('gf', ':follow<CR>', 'normal')
+  // Cache only recent CodeMirror states. The note map remains
+  // authoritative if sync, another tab, or a tool edited an inactive buffer.
+  type Buffer = { state: EditorState; scroll: ReturnType<EditorView['scrollSnapshot']> }
+  const buffers = new Map<string, Buffer>()
+  function remember(path: string) {
+    buffers.delete(path)
+    buffers.set(path, { state: view.state, scroll: view.scrollSnapshot() })
+    if (buffers.size > 16) buffers.delete(buffers.keys().next().value!)
+  }
+  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
+    const before = view.state.doc.toString(),
+      next = lineFeeds(text)
+    if (before === next) return
+    // Keep disjoint edits separate so untouched selections map through them.
+    const changes = diff(before, next, { timeout: 25 }).map(({ fromA, toA, fromB, toB }) => ({
+      from: fromA,
+      to: toA,
+      insert: next.slice(fromB, toB),
+    }))
+    view.dispatch({
+      changes,
+      annotations: [
+        isolateHistory.of('full'),
+        Transaction.userEvent.of(origin),
+        Transaction.addToHistory.of(origin === 'agent'),
+      ],
+    })
+  }
   return {
     view,
-    // Keep the existing history and map the selection through one undoable edit.
-    replaceText(text: string) {
-      const old = view.state.doc.toString(),
-        next = lineFeeds(text)
-      if (old === next) return
-      let from = 0,
-        suffix = 0
-      while (from < old.length && old[from] === next[from]) from++
-      while (
-        suffix < Math.min(old.length, next.length) - from &&
-        old.at(-1 - suffix) === next.at(-1 - suffix)
-      )
-        suffix++
-      view.dispatch({
-        changes: { from, to: old.length - suffix, insert: next.slice(from, next.length - suffix) },
-        annotations: [isolateHistory.of('full'), Transaction.userEvent.of('agent')],
-      })
-    },
+    remember,
+    replaceText,
+    forget: (path: string) => buffers.delete(path),
     load(n: Note) {
-      view.setState(state(n))
-      attach()
-      view.dispatch({
-        effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }),
-      })
+      const cached = buffers.get(n.path)
+      buffers.delete(n.path)
+      const reuse = cached && cached.state.doc.toString() === lineFeeds(n.text)
+      if (cached && reuse) {
+        const effects = [
+          wrapping.reconfigure(wrap()),
+          gutter.reconfigure(numbers()),
+          vimMode.reconfigure(vimKeys()),
+          liveMode.of(settings.layout === 'live'),
+        ]
+        view.setState(cached.state.update({ effects }).state)
+        attach()
+        view.dispatch({ effects: cached.scroll })
+      } else {
+        view.setState(state(n))
+        attach()
+        view.dispatch({
+          effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }),
+        })
+      }
     },
     reconfigure() {
       const changed = enabled !== settings.vim

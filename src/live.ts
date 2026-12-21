@@ -38,6 +38,7 @@ class RenderedBlock extends WidgetType {
   constructor(
     readonly html: string,
     readonly length: number,
+    readonly math?: Block['math'],
   ) {
     super()
   }
@@ -72,9 +73,27 @@ class RenderedBlock extends WidgetType {
   }
 }
 
+// A point widget follows the active display source. It is editor-only:
+// speculative completions never enter the document, clipboard or exports.
+export class MathPreview extends WidgetType {
+  constructor(readonly html: string) {
+    super()
+  }
+  override eq(other: MathPreview) {
+    return this.html === other.html
+  }
+  toDOM() {
+    const el = document.createElement('div')
+    el.className = 'live-block math-preview'
+    el.setAttribute('aria-label', 'Equation preview')
+    el.innerHTML = this.html
+    return el
+  }
+}
+
 function replacements(doc: Text, blocks: Block[]) {
   const ranges = []
-  for (const { line, endLine, html } of blocks) {
+  for (const { line, endLine, html, math } of blocks) {
     if (!endLine || endLine <= line || endLine > doc.lines || !html.trim()) continue
     const from = doc.line(line + 1).from
     // Markdown-it includes trailing blank lines on some lists. They remain
@@ -83,13 +102,18 @@ function replacements(doc: Text, blocks: Block[]) {
     while (last > line + 1 && !doc.line(last).text.trim()) last--
     const to = doc.line(last).to
     if (to <= from) continue
-    const widget = new RenderedBlock(html, to - from)
+    const widget = new RenderedBlock(html, to - from, math)
     ranges.push(Decoration.replace({ block: true, widget }).range(from, to))
   }
   return Decoration.set(ranges)
 }
 
-type LiveState = { enabled: boolean; all: DecorationSet | null; visible: DecorationSet }
+type LiveState = {
+  enabled: boolean
+  all: DecorationSet | null
+  visible: DecorationSet
+  preview: DecorationSet
+}
 
 // Block replacements must be supplied directly by editor state so that
 // CodeMirror can measure variable-height equations before drawing the viewport.
@@ -98,6 +122,7 @@ export const liveBlocks = StateField.define<LiveState>({
     enabled: settings.layout === 'live',
     all: null,
     visible: Decoration.none,
+    preview: Decoration.none,
   }),
   update(value, tr) {
     let { enabled, all } = value
@@ -132,9 +157,30 @@ export const liveBlocks = StateField.define<LiveState>({
             filter: (start, end) => !selected.some(({ from, to }) => from <= end && to >= start),
           })
         : Decoration.none
-    return { enabled, all, visible }
+    let preview = Decoration.none
+    if (enabled && all && selected.length === 1 && selected[0].empty) {
+      const head = selected[0].head
+      if (tr.docChanged) preview = value.preview.map(tr.changes)
+      else
+        all.between(Math.max(head - 1, 0), head, (_from, to, deco) => {
+          const widget = deco.spec.widget as RenderedBlock
+          const math = widget.math
+          if (!math || (head > to && !(math.open && tr.newDoc.lineAt(head).length === 0))) return
+          const html = math.preview ?? widget.html
+          if (!html.includes('katex-display')) return
+          preview = Decoration.set([
+            Decoration.widget({ block: true, side: 1, widget: new MathPreview(html) }).range(
+              Math.max(to, head),
+            ),
+          ])
+        })
+    }
+    return { enabled, all, visible, preview }
   },
-  provide: (field) => EditorView.decorations.from(field, (s) => s.visible),
+  provide: (field) => [
+    EditorView.decorations.from(field, (s) => s.visible),
+    EditorView.decorations.from(field, (s) => s.preview),
+  ],
 })
 
 // CodeMirror normally skips block widgets on vertical moves. A live block

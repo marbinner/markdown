@@ -93,7 +93,9 @@ export async function createChat(host: Host) {
   function note() {
     if (!root.isConnected) return
     const { lines } = host.context(false)
-    get('#chat-note').textContent = lines ? 'selection · ' + lines : ''
+    const label = lines ? 'selection · ' + lines : ''
+    const el = get('#chat-note')
+    if (el.textContent !== label) el.textContent = label
   }
   function status(state: string) {
     if (state && activity === 'Stopping') state = 'Stopping'
@@ -108,12 +110,27 @@ export async function createChat(host: Host) {
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
 
+  let logChanged = false
   traceChannel?.addEventListener('message', (e) => {
+    if (e.data === 'append' || e.data === 'clear') logChanged = true
     if (e.data === 'ready') traceChannel?.postMessage({ activity })
   })
   const panels = chatPanels(root, host, log)
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
+  async function refreshLog() {
+    if (!logChanged || store.failedEdit) return
+    logChanged = false
+    const fresh = await store.db.getAll('chat')
+    log.length = 0
+    requests = requestHistory()
+    for (const entry of fresh) {
+      log.push(entry)
+      if (entry.kind === 'request') requests.append(entry)
+    }
+    transcript.redraw()
+    panels.refresh()
+  }
   async function capture(payload: unknown, purpose: RequestEntry['purpose'], key: string) {
     const entry = requests.capture(payload, purpose, key)
     await record(entry)
@@ -199,7 +216,7 @@ export async function createChat(host: Host) {
     resize()
     field.focus()
   }
-  async function submit() {
+  async function submit(locked = false): Promise<void> {
     const text = field.value.trim()
     if (!text) return
     if (!searchBox.hidden) toggleSearch(false)
@@ -266,7 +283,15 @@ export async function createChat(host: Host) {
       refreshAccess()
       return access(true)
     }
+    if (!store.agentBusy && !locked && navigator.locks) {
+      // One conversation and one undo log are shared by all editor windows.
+      return navigator.locks.request(store.db.name + ':agent', { ifAvailable: true }, async (lock) => {
+        if (!lock) return info('An agent is running in another window. Your draft is still here.')
+        if (field.value.trim() === text) await submit(true)
+      })
+    }
     const input = prompt(text, host.context())
+    transcript.bottom()
     if (store.agentBusy) {
       if (!run) return
       run.steer(input)
@@ -277,6 +302,7 @@ export async function createChat(host: Host) {
     reset()
     store.agentBusy = true
     try {
+      await refreshLog()
       if (text === '/clear yes') {
         await store.clearChat()
         transcript.clear()
@@ -387,6 +413,7 @@ export async function createChat(host: Host) {
     if (keys.error) info(keys.error)
     refreshAccess()
     transcript.open()
+    if (!store.agentBusy) void refreshLog().catch((e) => info(message(e)))
     if (panel) panels.show(panel)
   }
   return { open, close, note, refreshAccess, configure: transcript.configure }

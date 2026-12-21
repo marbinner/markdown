@@ -337,3 +337,26 @@ test('the repository command opens only the linked GitHub page and falls back to
   await expect(linked).toHaveURL('https://github.com/' + repo)
   await linked.close()
 })
+
+test('two windows share the repository binding and signing out pauses both', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub()
+  await github.install(context)
+  await page.goto('./')
+  const second = await context.newPage()
+  await second.goto('./')
+  await expect(second.locator('.cm-content')).toBeFocused()
+  await connect(page)
+  await expect(second.locator('#account')).toHaveText('Account')
+  await second.locator('#account').click()
+  await second.locator('#signout').click()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  await expect(page.locator('#status')).toHaveText('Sign in to sync')
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('A private draft')
+  await page.keyboard.press('Control+s')
+  await expect(second.locator('.cm-content')).toContainText('private draft')
+  expect(github.writes).toHaveLength(0)
+})

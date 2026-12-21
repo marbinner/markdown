@@ -90,7 +90,7 @@ test('editing, live math, outline and export survive a blocked rendering worker'
   await page.reload()
   await expect(page.locator('.cm-content')).toBeFocused()
   await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
-  await page.keyboard.press('Control+Shift+o')
+  await expect(page.locator('#outline')).toBeVisible()
   await page.keyboard.type('A revisited')
   await page.keyboard.press('Escape')
   await expect(page.locator('#outline .section-link').first()).toHaveText(
@@ -144,10 +144,10 @@ test('PWA can reload and export offline, self contained HTML, Markdown and ZIP',
   await expect(page.locator('article')).toHaveCount(0)
   await expect(page.locator('#editor')).toBeVisible()
 })
-test('import, settings, layout, rename, delete and block second tab', async ({ page, context }) => {
+test('import, settings, layout, rename and delete with a second tab open', async ({ page, context }) => {
   const second = await context.newPage()
   await second.goto('./')
-  await expect(second.locator('dialog')).toContainText('already open')
+  await expect(second.locator('.cm-content')).toBeFocused()
   await page.locator('#upload').setInputFiles({
     name: 'proof.md',
     mimeType: 'text/markdown',

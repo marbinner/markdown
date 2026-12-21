@@ -54,25 +54,78 @@ $$
         item.preview = performance.now() - item.start
     }).observe(source, { subtree: true, childList: true, characterData: true })
   })
-  for (const c of 'abcdefghijklmnopqrstu') {
-    await page.keyboard.type(c)
-    await page.keyboard.press('Escape')
-    await page.keyboard.type('j')
-    await page.locator('.live-block h1').waitFor()
-    await page.keyboard.type('kA')
-  }
-  const metrics = await page.evaluate(() => window.metrics)
-  for (const key of ['input', 'preview']) {
-    const sorted = metrics
-      .map((m) => m[key])
-      .filter(Number.isFinite)
-      .sort((a, b) => a - b)
-    console.log(key, '(ms)', {
-      samples: sorted.length,
-      median: sorted[Math.floor(sorted.length / 2)],
-      p95: sorted[Math.floor(sorted.length * 0.95)],
+  async function measure(label) {
+    await page.evaluate(() => {
+      window.metrics = []
+      window.started = 0
     })
+    for (const c of 'abcdefghijklmnopqrstu') {
+      await page.keyboard.type(c)
+      await page.keyboard.press('Escape')
+      await page.keyboard.type('j')
+      await page.locator('.live-block h1').waitFor()
+      await page.keyboard.type('kA')
+    }
+    const metrics = await page.evaluate(() => window.metrics)
+    for (const key of ['input', 'preview']) {
+      const sorted = metrics
+        .map((m) => m[key])
+        .filter(Number.isFinite)
+        .sort((a, b) => a - b)
+      console.log(label, key, '(ms)', {
+        samples: sorted.length,
+        median: sorted[Math.floor(sorted.length / 2)],
+        p95: sorted[Math.floor(sorted.length * 0.95)],
+      })
+    }
   }
+  await measure('editor')
+  // Drive the real streaming adapter from a synthetic event stream. A
+  // throwaway context and an intercepted endpoint keep this benchmark local.
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (input, init) => {
+      if (!(input instanceof Request ? input.url : String(input)).startsWith('https://openrouter.ai/'))
+        return original(input, init)
+      let timer
+      const stream = new ReadableStream({
+        start(controller) {
+          const send = (delta, finish_reason = null) => {
+            const payload = {
+              id: 'bench',
+              object: 'chat.completion.chunk',
+              model: 'bench',
+              created: 1,
+              choices: [{ index: 0, delta, finish_reason }],
+            }
+            controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(payload) + '\n\n'))
+          }
+          send({ role: 'assistant' })
+          timer = setInterval(() => send({ content: ' One more step.' }), 15)
+          window.finishStream = () => {
+            clearInterval(timer)
+            send({}, 'stop')
+            controller.enqueue(new TextEncoder().encode('data: [DONE]\n\n'))
+            controller.close()
+          }
+        },
+        cancel() {
+          clearInterval(timer)
+        },
+      })
+      return new Response(stream, { headers: { 'content-type': 'text/event-stream' } })
+    }
+  })
+  await page.keyboard.press('Control+k')
+  await page.getByLabel('OpenRouter API key').fill('sk-or-v1-benchmark-only')
+  await page.getByRole('button', { name: 'Use once' }).click()
+  await page.waitForSelector('#chat-compose textarea:focus')
+  await page.getByLabel('Message agent').fill('Mock streaming benchmark')
+  await page.keyboard.press('Enter')
+  await page.locator('#chat-stream').filter({ hasText: 'One more step' }).waitFor()
+  await page.keyboard.press('Escape')
+  await measure('streaming')
+  await page.evaluate(() => window.finishStream())
 } finally {
   await browser.close()
 }

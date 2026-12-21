@@ -1,35 +1,6 @@
-// Only editor preferences belong here. This file can be shared independently of a notebook.
-export const bindings = {
-  open: 'o',
-  find: 's',
-  agent: 'a',
-  grepnotes: 'fg',
-  notes: 'e',
-  outline: 'm',
-  new: 'n',
-  rename: 'r',
-  remove: 'd',
-  write: 'w',
-  copy: 'y',
-  import: 'i',
-  previous: 'b',
-  versions: 'h',
-  commands: '?',
-  config: 'c',
-  live: 'vl',
-  narrower: '[',
-  wider: ']',
-  smaller: '-',
-  larger: '+',
-  resetsize: '0',
-  position: 'va',
-  theme: 't',
-  export: 'x',
-  account: 'g',
-  sync: '',
-}
-
-export type Command = Exclude<keyof typeof bindings, 'find'>
+import { bindings } from './commands.ts'
+export { bindings }
+export type Command = Exclude<keyof typeof bindings, 'find' | 'palette'>
 export type Settings = {
   agent: { model: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
@@ -61,7 +32,7 @@ export function defaults(touch: boolean): Settings {
     alignment: 'center',
     layout: 'live',
     sidebar: false,
-    outline: false,
+    outline: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
   }
@@ -157,6 +128,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
   for (const name of [
     'open',
     'find',
+    'palette',
     'outline',
     'agent',
     'commands',

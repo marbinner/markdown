@@ -37,12 +37,18 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
     return clamp(source.clientWidth - taken, widthRange)
   }
 
+  const narrow = matchMedia('(max-width: 720px)')
+  let overlay = false
+  narrow.onchange = () => {
+    if (!narrow.matches) overlay = false
+    update()
+  }
   function update() {
     const { layout, alignment } = settings
     const before = app.dataset.layout
     app.dataset.layout = layout
     app.dataset.align = alignment
-    outline.show(settings.outline)
+    outline.show(narrow.matches ? overlay : settings.outline)
     view.requestMeasure()
     setIcon(layoutButton, icons[layout])
     if (before !== layout) {
@@ -66,53 +72,49 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
     view.requestMeasure()
     view.dispatch({ scrollIntoView: true })
   }
-  function command(name: string) {
-    switch (name) {
-      case 'outline':
-        change({ outline: !settings.outline })
-        break
-      case 'live':
-        change({ layout: settings.layout === 'live' ? 'editor' : 'live' })
-        break
-      case 'source':
-        change({ layout: 'editor' })
-        break
-      case 'position': {
-        const positions = ['left', 'center', 'right'] as const
-        command(positions[(positions.indexOf(settings.alignment) + 1) % 3])
-        break
-      }
-      case 'left':
-      case 'center':
-      case 'right':
-        change({ alignment: name })
-        notify('Editor aligned ' + name)
-        break
-      case 'wider':
-      case 'narrower': {
-        const available = maxWidth()
-        if (name === 'wider' && settings.editorWidth >= available) {
-          notify('Editor already fills the available width')
-          break
-        }
-        const width = Math.min(settings.editorWidth, available)
-        size({ editorWidth: clamp(width + (name === 'wider' ? 40 : -40), [widthRange[0], available]) })
-        notify('Editor width · ' + settings.editorWidth + ' px')
-        break
-      }
-      case 'larger':
-      case 'smaller':
-        size({ fontSize: clamp(settings.fontSize + (name === 'larger' ? 1 : -1), fontRange) })
-        notify('Text size · ' + settings.fontSize + ' px')
-        break
-      case 'resetsize':
-        size(defaultSize)
-        notify('Width and zoom reset')
-        break
-      default:
-        return false
-    }
-    return true
+  function align(alignment: Settings['alignment']) {
+    change({ alignment })
+    notify('Editor aligned ' + alignment)
+  }
+  function width(delta: number) {
+    const available = maxWidth()
+    if (delta > 0 && settings.editorWidth >= available)
+      return notify('Editor already fills the available width')
+    size({
+      editorWidth: clamp(Math.min(settings.editorWidth, available) + delta, [widthRange[0], available]),
+    })
+    notify('Width · ' + settings.editorWidth + ' px')
+  }
+  function zoom(delta: number) {
+    size({ fontSize: clamp(settings.fontSize + delta, fontRange) })
+    notify('Text size · ' + settings.fontSize + ' px')
+  }
+  const actions = {
+    outline: () => {
+      if (narrow.matches) {
+        overlay = !overlay
+        update()
+        focus()
+      } else change({ outline: !settings.outline })
+    },
+    live: () => change({ layout: settings.layout === 'live' ? 'editor' : 'live' }),
+    source: () => change({ layout: 'editor' }),
+    position: () => {
+      const positions = ['left', 'center', 'right'] as const
+      align(positions[(positions.indexOf(settings.alignment) + 1) % 3])
+    },
+    left: () => align('left'),
+    center: () => align('center'),
+    right: () => align('right'),
+    wider: () => width(40),
+    narrower: () => width(-40),
+    larger: () => zoom(1),
+    smaller: () => zoom(-1),
+    resetsize: () => {
+      size(defaultSize)
+      focus()
+      notify('Width and zoom reset')
+    },
   }
 
   function sizeControls() {
@@ -156,24 +158,17 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
           hint('live'),
           layout === 'live',
         ],
-        ['SquarePen', 'Markdown source', () => command('source'), ':source', layout === 'editor'],
-        ['ListTree', 'Document outline', () => command('outline'), hint('outline'), settings.outline],
+        ['SquarePen', 'Markdown source', actions.source, ':source', layout === 'editor'],
+        [
+          'ListTree',
+          'Document outline',
+          actions.outline,
+          hint('outline'),
+          narrow.matches ? overlay : settings.outline,
+        ],
         null,
-        [
-          'AlignCenter',
-          'Alignment · ' + settings.alignment,
-          () => command('position'),
-          hint('position'),
-        ],
-        [
-          'RotateCcw',
-          'Reset width and zoom',
-          () => {
-            command('resetsize')
-            focus()
-          },
-          hint('resetsize'),
-        ],
+        ['AlignCenter', 'Alignment · ' + settings.alignment, actions.position, hint('position')],
+        ['RotateCcw', 'Reset width and zoom', actions.resetsize, hint('resetsize')],
         null,
       ],
       sizeControls(),
@@ -181,5 +176,5 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
   }
 
   update()
-  return { command, focus, update }
+  return { actions, focus, update }
 }

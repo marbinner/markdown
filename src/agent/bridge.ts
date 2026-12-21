@@ -1,8 +1,13 @@
+import type { activity } from '../activity'
+import { getCM } from '@replit/codemirror-vim'
 import type { EditorView } from '@codemirror/view'
 import { $, dialog, message, notify } from '../ui'
 import type { Host } from './chat'
 
-type EditorHost = Omit<Host, 'notes' | 'context' | 'trace'> & { path: () => string }
+type EditorHost = Omit<Host, 'notes' | 'context' | 'trace'> & {
+  path: () => string
+  activity: () => ReturnType<ReturnType<typeof activity>['summary']>
+}
 
 // The editor can report cursor and account changes without loading the agent.
 export function connectAgent(view: EditorView, host: EditorHost) {
@@ -27,16 +32,44 @@ export function connectAgent(view: EditorView, host: EditorHost) {
           trace: openTrace,
           context(includeText = true) {
             const { doc, selection } = view.state
-            const { from, to, head, empty } = selection.main
+            const { head } = selection.main
+            const from = selection.ranges[0].from
+            const to = selection.ranges.at(-1)!.to
+            const empty = selection.ranges.length === 1 && selection.main.empty
+            const vim = getCM(view)?.state.vim
+            const pos = vim?.visualMode && vim.sel?.head
+            const row = pos && doc.line(Math.max(1, Math.min(pos.line + 1, doc.lines)))
+            const cursor = pos && row ? Math.min(row.to, row.from + pos.ch) : head
+            const offset = Math.max(0, Math.min(cursor, doc.length))
+            const line = doc.lineAt(offset)
+            const detail = includeText
+              ? {
+                  offset,
+                  column: offset - line.from + 1,
+                  mode: vim ? vim.mode || 'normal' : 'text',
+                  ranges: selection.ranges.slice(0, 64).map(({ anchor, head }) => ({ anchor, head })),
+                  ...host.activity(),
+                }
+              : {}
             return {
               path: host.path(),
-              line: doc.lineAt(head).number,
-              lines: empty ? undefined : doc.lineAt(from).number + '–' + doc.lineAt(to).number,
+              line: line.number,
+              ...detail,
+              lines: empty
+                ? undefined
+                : doc.lineAt(from).number + '–' + doc.lineAt(Math.max(from, to - 1)).number,
               selection:
                 empty || !includeText
                   ? undefined
-                  : doc.sliceString(from, Math.min(to, from + 12000)) +
-                    (to - from > 12000 ? ' [truncated]' : ''),
+                  : selection.ranges
+                      .slice(0, 64)
+                      .map((r) => doc.sliceString(r.from, Math.min(r.to, r.from + 12000)))
+                      .join('\n')
+                      .slice(0, 12000) +
+                    (selection.ranges.length > 64 ||
+                    selection.ranges.reduce((n, r) => n + r.to - r.from, 0) > 12000
+                      ? ' [truncated]'
+                      : ''),
             }
           },
         }),

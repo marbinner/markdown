@@ -243,6 +243,10 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
   draw()
   return {
     progress,
+    redraw() {
+      draw()
+      bottom()
+    },
     recorded,
     update,
     bottom,

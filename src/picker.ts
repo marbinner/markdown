@@ -1,10 +1,11 @@
 import { $, dialog, icon, modal } from './ui'
+import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
 import { noteName, visible, visibleNotes, type Note } from './notebook'
 import { settings } from './config'
-import { labels, commandSearch, type PaletteAction } from './commands'
+import { definitions, commandSearch, type PaletteAction } from './commands'
 
-type Mode = 'open' | 'grepnotes' | 'new' | 'commands'
+type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | 'template' | 'backlinks'
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
 type Options = {
   notes: ReadonlyMap<string, Note>
@@ -30,44 +31,45 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 export function picker(mode: Mode, opts: Options) {
   const palette = mode === 'commands' ? commandSearch(settings.keys) : undefined
   const read = noteIndex()
+  const subset = mode === 'template' || mode === 'backlinks'
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
-  const placeholder = palette
-    ? 'Search actions or keybindings…'
-    : content
-      ? 'Search in all notes…'
-      : creating
-        ? 'New path, e.g. Research/Limits.md'
-        : 'Search filenames and text or type a new path…'
+  const placeholder = subset
+    ? definitions[mode].label
+    : palette
+      ? 'Search actions or keybindings…'
+      : content
+        ? 'Search in all notes…'
+        : creating
+          ? 'New path, e.g. Research/Limits.md'
+          : 'Search filenames and text or type a new path…'
   modal(
-    labels[mode],
+    definitions[mode].label,
     `
     <div id="picker">
       <div class="query"><i></i>
         <input type="text" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list"
-          spellcheck="false" autocomplete="off" maxlength="512" autocapitalize="off" aria-label="${placeholder}" placeholder="${placeholder}">
-        <span id="count"></span>
+          spellcheck="false" autocomplete="off" maxlength="512" autocapitalize="off" aria-label="${placeholder}">
       </div>
       <div class="matches">
         <div id="results" role="listbox" aria-label="Results"></div>
         ${palette ? '' : '<div id="excerpt"><b></b><pre></pre></div>'}
       </div>
-      <div class="hints"><span>↑ ↓ &nbsp; Move</span><span id="accept-hint"></span>
-      ${palette ? '<span>Ctrl or ⌘</span>' : content ? '' : '<span>Ctrl ↵ &nbsp; Create</span>'}
-      <span>Esc &nbsp; Close</span></div>
     </div>`,
   )
   $('#picker .query i').replaceWith(icon(palette ? 'Keyboard' : 'Search'))
   const input = $<HTMLInputElement>('#picker input')
   const results = $('#results')
-  const count = $('#count')
   const recent = new Map(opts.recent.map((path, i) => [path, i]))
   const rank = (path: string) =>
     path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
   const limit = 200
-  let more = false
   let rows: Row[] = []
   let index = 0
+  let revision = 0
+  let waiting = false
+  let accept = false
+  let move = 0
   function drawPreview() {
     if (palette || !$('#excerpt').clientWidth) return
     const row = rows[index]
@@ -85,9 +87,6 @@ export function picker(mode: Mode, opts: Options) {
     const start = Math.max(0, focus - 7)
     lines.slice(start, start + 40).forEach((line, i) => {
       const el = document.createElement('div')
-      const number = document.createElement('span')
-      number.textContent = String(start + i + 1)
-      el.append(number)
       const active = data?.line === i + start + 1
       el.classList.toggle('match', active)
       const from = active ? Math.max(0, (data.column ?? 0) - 50) : 0
@@ -101,25 +100,19 @@ export function picker(mode: Mode, opts: Options) {
   }
   function select(next: number) {
     results.children[index]?.setAttribute('aria-selected', 'false')
-    index = rows.length ? (next + rows.length) % rows.length : 0
+    index = rows.length ? ((next % rows.length) + rows.length) % rows.length : 0
     const active = results.children[index] as HTMLElement | undefined
     if (active && rows[index]) {
       active.setAttribute('aria-selected', 'true')
       active.scrollIntoView({ block: 'nearest' })
       input.setAttribute('aria-activedescendant', active.id)
-      count.textContent = index + 1 + ' / ' + rows.length + (more ? '+' : '')
     } else {
       input.removeAttribute('aria-activedescendant')
-      count.textContent = ''
     }
-    const row = rows[index]
-    $('#accept-hint').textContent = row
-      ? '↵  ' + (row.create ? 'Create' : !row.action ? 'Open' : row.action.execute ? 'Run' : 'Show key')
-      : ''
     drawPreview()
   }
   function choose(row: Row | undefined) {
-    if (!row) return
+    if (!row || waiting) return
     if (row.action && !row.action.execute) {
       input.value = row.label
       draw()
@@ -135,20 +128,32 @@ export function picker(mode: Mode, opts: Options) {
   }
   function draw() {
     const q = input.value.trim()
-    let empty = content && !q ? 'Type to search the text of every note.' : 'No matches'
-    if (palette) rows = palette(q)
-    else {
-      const notes = visibleNotes(opts.notes)
-      if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
-      else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
-      const hits = content ? grep(notes, q, limit + 1, read) : findFiles(notes, q, !creating, read)
-      more = hits.length > limit
+    const request = ++revision
+    move = 0
+    accept = false
+    waiting = false
+    results.removeAttribute('aria-busy')
+    if (palette) {
+      rows = palette(q)
+      paint('No matches')
+      return
+    }
+    const notes = visibleNotes(opts.notes)
+    if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
+    else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
+    function finish(matches?: Hit[]) {
+      if (request !== revision || !input.isConnected || !dialog.open) return
+      waiting = false
+      results.removeAttribute('aria-busy')
+      let empty = content && !q ? '' : 'No matches'
+      const hits =
+        matches ?? (content ? grep(notes, q, limit, read) : findFiles(notes, q, !creating, read))
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
       if (creating && !q) {
         rows = []
-        empty = 'Type a file name. Use / to create a folder.'
+        empty = ''
       }
-      if (!content && q) {
+      if (!content && !subset && q) {
         try {
           const path = noteName(q)
           const existing = notes.find((n) => n.path === path)
@@ -164,55 +169,88 @@ export function picker(mode: Mode, opts: Options) {
           empty = (e as Error).message
         }
       }
+      paint(empty)
+      if (accept) choose(rows[index])
     }
+    if (
+      q &&
+      !creating &&
+      (notes.length > 80 || notes.reduce((size, n) => size + n.text.length, 0) > 200000)
+    ) {
+      waiting = true
+      results.setAttribute('aria-busy', 'true')
+      searchInBackground({ notes, query: q, content, limit, finish })
+    } else finish()
+  }
+  function paint(empty: string) {
     results.replaceChildren()
-    if (!rows.length) {
+    if (!rows.length && empty) {
       const p = document.createElement('p')
       p.textContent = empty
       results.append(p)
     }
+    const items = document.createDocumentFragment()
     rows.forEach((row, i) => {
       const item = document.createElement('div')
       item.id = 'result-' + i
       item.setAttribute('role', 'option')
       item.setAttribute('aria-selected', 'false')
       const label = document.createElement('div')
-      if (row.hit?.line) {
+      if (content && row.hit?.line) {
         const meta = document.createElement('small')
         meta.textContent = row.hit.path + ' · ' + row.hit.line
         label.append(meta)
       }
-      mark(label, row.label, row.positions)
-      if (row.action && !row.action.execute) item.classList.add('reference-key')
-      if (!palette) item.append(icon(row.create ? 'FilePlus2' : 'FileText'))
+      if (row.hit && !content) {
+        const { path, line } = row.hit
+        const start = path.lastIndexOf('/') + 1
+        const directory = document.createElement('span')
+        directory.className = 'directory'
+        const positions = line ? [] : row.positions
+        mark(
+          directory,
+          path.slice(0, start),
+          positions.filter((p) => p < start),
+        )
+        const file = document.createElement('span')
+        mark(
+          file,
+          path.slice(start),
+          positions.filter((p) => p >= start).map((p) => p - start),
+        )
+        label.className = 'path'
+        label.title = path
+        if (start) label.append(directory)
+        label.append(file)
+      } else mark(label, row.label, row.positions)
       item.append(label)
-      if (row.hit && !content && (row.hit.path === opts.selected || (!q && recent.has(row.hit.path)))) {
-        const badge = document.createElement('small')
-        badge.textContent = row.hit.path === opts.selected ? 'current' : 'recent'
-        item.append(badge)
-      }
-      for (const shortcut of row.action?.keys ?? []) {
+      if (row.action) {
+        const shortcut = row.action.keys[0]
         const key = document.createElement('kbd')
-        key.textContent = shortcut
+        key.textContent = shortcut.replace('ArrowLeft', '←').replace('ArrowRight', '→')
+        key.title = row.action.keys.join(' · ')
         item.append(key)
       }
       item.onmousedown = (e) => e.preventDefault()
       item.onclick = () => choose(row)
-      results.append(item)
+      items.append(item)
     })
-    select(0)
+    results.append(items)
+    select(move)
   }
   input.oninput = draw
   input.onkeydown = (e) => {
     if (e.isComposing) return
     if (e.key === 'Enter') {
       e.preventDefault()
-      const create = !palette && !content && (e.ctrlKey || e.metaKey)
-      if (!create) choose(rows[index])
+      const create = !palette && !content && !subset && (e.ctrlKey || e.metaKey)
+      if (!create && waiting) accept = true
+      else if (!create) choose(rows[index])
       else if (input.value.trim()) {
         try {
           const path = noteName(input.value)
-          choose(rows.find((row) => row.create === path || row.hit?.path === path))
+          dialog.close()
+          opts.run('edit', path)
         } catch {
           // The current query does not describe a valid note path.
           input.select()
@@ -221,9 +259,15 @@ export function picker(mode: Mode, opts: Options) {
       return
     }
     const key = e.key
-    if (key === 'ArrowDown' || (e.ctrlKey && key === 'j')) select(index + 1)
-    else if (key === 'ArrowUp' || (e.ctrlKey && key === 'k')) select(index - 1)
-    else return
+    const delta =
+      key === 'ArrowDown' || (e.ctrlKey && key === 'j')
+        ? 1
+        : key === 'ArrowUp' || (e.ctrlKey && key === 'k')
+          ? -1
+          : 0
+    if (!delta) return
+    if (waiting) move += delta
+    else select(index + delta)
     e.preventDefault()
   }
   draw()

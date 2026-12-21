@@ -110,8 +110,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
   return row
 }
 
-// This window only reads chat events. It never boots the editor, acquires its
-// single-tab lock, restores GitHub credentials or executes agent tools.
+// This window only reads chat events. It never starts the editor or agent.
 export async function showTrace() {
   document.title = 'Agent trace'
   const db = await openDatabase()

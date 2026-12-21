@@ -7,7 +7,6 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
   const nav = $('#outline')
   const root = $('#outline-list')
   const floats = () => !nav.hidden && getComputedStyle(nav).position === 'absolute'
-  $('#close-outline').onclick = close
   let headings: Heading[] = []
   let rows: Row[] = []
   let current: Row | undefined
@@ -16,7 +15,14 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
 
   function highlight() {
     if (nav.hidden) return
-    let next = rows.findLast((row) => row.heading.line <= cursor)
+    let low = 0,
+      high = rows.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (rows[mid].heading.line <= cursor) low = mid + 1
+      else high = mid
+    }
+    let next: Row | undefined = rows[low - 1]
     while (next?.button.closest('[hidden]')) next = next.parent
     if (next === current) return
     current?.button.removeAttribute('aria-current')
@@ -30,12 +36,7 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
     root.replaceChildren()
     current = undefined
     rows = []
-    if (!headings.length) {
-      const hint = document.createElement('p')
-      hint.textContent = 'Add a heading with # to start your outline.'
-      root.append(hint)
-      return
-    }
+    if (!headings.length) return
     const top = document.createElement('ol')
     root.append(top)
     const stack: { row: Row; children: HTMLOListElement }[] = []

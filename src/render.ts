@@ -6,7 +6,14 @@ import katex from 'katex'
 export type Heading = { level: number; title: string; line: number }
 
 // Zero-based, half-open source lines. Generated footnotes have no editable range.
-export type Block = { line: number; endLine?: number; html: string; heading?: Heading }
+export type Block = {
+  line: number
+  endLine?: number
+  html: string
+  heading?: Heading
+  fence?: { name: string; text: string }
+  math?: { preview?: string; open: boolean }
+}
 export type RenderInput = { text: string; macros: string }
 
 // Reuse the parser and its formula cache until the macro definitions change.
@@ -37,33 +44,60 @@ export function parseMacros(input: string) {
 export function renderer(input: string) {
   const macros = parseMacros(input)
   const cache = new Map<string, string>()
+  function formula(content: string, displayMode: boolean) {
+    const key = Number(displayMode) + content
+    const cached = cache.get(key)
+    if (cached) return cached
+    let result: string
+    try {
+      result = katex.renderToString(content, {
+        macros: { ...macros },
+        displayMode,
+        trust: false,
+        strict: 'ignore',
+        maxSize: 50,
+        maxExpand: 500,
+        output: 'htmlAndMathml',
+      })
+    } catch {
+      // Preserve the source while a command is still being typed.
+      result = '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
+    }
+    if (cache.size >= 1200) cache.delete(cache.keys().next().value!)
+    cache.set(key, result)
+    return result
+  }
+
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote).use(tex, {
     delimiters: 'all',
     mathFence: true,
-    render(content: string, displayMode: boolean) {
-      const key = Number(displayMode) + content
-      const cached = cache.get(key)
-      if (cached) return cached
-      let result: string
-      try {
-        result = katex.renderToString(content, {
-          macros: { ...macros },
-          displayMode,
-          trust: false,
-          strict: 'ignore',
-          maxSize: 50,
-          maxExpand: 500,
-          output: 'htmlAndMathml',
-        })
-      } catch {
-        // Preserve the source while a command is still being typed.
-        result = '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
-      }
-      if (cache.size >= 1200) cache.delete(cache.keys().next().value!)
-      cache.set(key, result)
-      return result
-    },
+    render: formula,
   })
+  function draft(source: string) {
+    const text = source.trim()
+    if (text.length > 4096) return
+    if (!text) return formula('\\square', true)
+    // Try only a few completions. These exist solely in the editing widget.
+    let depth = 0
+    for (const token of text.match(/\\.|[{}]/g) ?? []) {
+      if (token === '{') depth++
+      if (token === '}') depth--
+    }
+    const close = '}'.repeat(Math.max(0, Math.min(depth, 32)))
+    const candidate = text.replace(/([_^])$/, '$1{\\square}') + close
+    for (const part of new Set([
+      text,
+      candidate,
+      candidate + '{\\square}',
+      candidate + '{\\square}{\\square}',
+      text.replace(/\\[a-zA-Z]*$/, '') + close,
+    ])) {
+      if (!part) continue
+      const output = formula(part, true)
+      if (!output.startsWith('<code')) return output
+    }
+    return undefined
+  }
 
   // Never contact a third party or send private paths while previewing a note.
   md.renderer.rules.image = (tokens, i) => {
@@ -82,6 +116,7 @@ export function renderer(input: string) {
   }
   return (source: string): Block[] => {
     const env = {}
+    const lines = source.includes('$$') ? source.split('\n') : undefined
     const tokens = md.parse(source, env)
     const blocks: Block[] = []
     let start = 0
@@ -92,6 +127,26 @@ export function renderer(input: string) {
       const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
       const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
       const block: Block = { line, endLine: range?.[1], html }
+      const first = tokens[start]
+      if (first.type === 'fence' && first.info && first.content.length <= 64000) {
+        const name = first.info.trim().split(/\s+/)[0].toLowerCase()
+        if (name && !html.includes('katex-display')) block.fence = { name, text: first.content }
+      }
+      if (
+        lines &&
+        range &&
+        first.type !== 'fence' &&
+        first.type !== 'code_block' &&
+        /^ {0,3}\$\$/.test(lines[line])
+      ) {
+        const input = lines.slice(line, range[1]).join('\n').trim().slice(2)
+        const open = !input.endsWith('$$')
+        const body = open ? input : input.slice(0, -2)
+        block.math = {
+          open,
+          preview: !open && body.trim() && html.includes('katex-display') ? undefined : draft(body),
+        }
+      }
       // Reuse the Markdown parser so fenced code, quotes and formulas
       // cannot produce phantom sections. Strip inline formatting for labels.
       if (tokens[start].type === 'heading_open') {

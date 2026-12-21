@@ -268,7 +268,7 @@ test('Space o picks recent files first until a query is entered, including after
   await leader(page, 'o')
   const expected = ['Older ideas.md', 'Ideas.md', 'Gaussian integral.md', 'Draft.md']
   await expect(paths).toHaveText(expected)
-  await expect(page.getByRole('option', { selected: true })).toContainText('recent')
+  await expect(page.locator('#results')).not.toContainText('recent')
   await query.fill('ideas')
   await expect(paths.first()).toHaveText('Ideas.md')
   await query.clear()
@@ -430,7 +430,9 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(menu).not.toContainText(
     /side.by.side|full preview|swap sides|preview (below|above)|divider|synchronized scrolling|:stack|:zen|:resize/i,
   )
-  await expect(menu.getByRole('button', { pressed: true })).toContainText('Live preview')
+  await expect(menu.getByRole('button', { pressed: true, name: /Live preview/ })).toContainText(
+    'Live preview',
+  )
   const width = page.getByRole('slider', { name: 'Editor width' })
   const zoom = page.getByRole('slider', { name: 'Text size' })
   await width.press('ArrowLeft')
@@ -494,7 +496,7 @@ test('file sidebar toggles preserve insert mode, cursor and editor focus', async
   await expect(editor).toBeFocused()
   await expect(page.locator('#position')).toHaveText(position)
   await page.keyboard.type(' second')
-  await page.locator('#close').click()
+  await page.locator('#sidebar').click()
   await expect(sidebar).toBeHidden()
   await expect(editor).toBeFocused()
   await page.locator('#sidebar').click()
@@ -522,10 +524,8 @@ test('Space s finds a passage by fuzzy text, highlights it and opens at the matc
   await expect(box).toBeFocused()
   await box.fill('qntm fld')
   const selected = page.getByRole('option', { selected: true })
-  await expect(selected).toContainText('Live.md · 3')
-  for (const row of [selected, page.locator('#excerpt .match')]) {
-    expect((await row.locator('mark').allTextContents()).join('')).toBe('Qntm fld')
-  }
+  await expect(selected).toHaveText('Live.md')
+  expect((await page.locator('#excerpt .match mark').allTextContents()).join('')).toBe('Qntm fld')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Live.md')
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 77')
@@ -565,7 +565,7 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await importNote(page, '# Paper\n\n## Theory\n\n### Proof\n\nBody\n\n## Results\n\n~~~\n# Ignore\n~~~')
   const nav = page.getByRole('navigation', { name: 'Document outline' })
   const headings = nav.locator('.section-link')
-  await leader(page, 'm')
+  await expect(nav).toBeVisible()
   await expect(page.locator('.cm-content')).toBeFocused()
   await expect(headings).toHaveText(['Paper', 'Theory', 'Proof', 'Results'])
   await expect(nav.locator('ol ol ol .section-link')).toHaveText(['Proof'])
@@ -602,6 +602,7 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await page.getByRole('button', { name: /Document outline/ }).click()
   await expect(nav).toBeVisible()
   await page.setViewportSize({ width: 390, height: 710 })
+  await page.keyboard.press('Control+Shift+o')
   await headings.first().click()
   await expect(nav).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
@@ -617,6 +618,7 @@ test('outline uses the left margin, stays attached at every alignment, and suppo
   )
   const editor = page.locator('#editor')
   const nav = page.locator('#outline')
+  await leader(page, 'm')
   const before = (await editor.boundingBox())!
   await leader(page, 'm')
   await expect(nav.locator('.section-link')).toHaveCount(7)

@@ -1,7 +1,8 @@
 import type { EditorView } from '@codemirror/view'
-import type { Command } from './settings'
+import type { ActionId } from './commands'
 import { noteName, type Note } from './notebook'
-import { dataUrl, exportNote } from './export'
+import { exportNote } from './export'
+import { clipboard } from './clipboard'
 import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
 import { hint } from './workspace'
 
@@ -15,7 +16,7 @@ window.addEventListener('appinstalled', () => (install = undefined))
 type Options = {
   current: () => Note
   list: () => Note[]
-  command: (name: Command) => void
+  command: (name: ActionId) => void
   html: () => Promise<string>
   add: (path: string, text: string) => void
   moveOrDelete: (note: Note, destination?: string) => void
@@ -59,7 +60,6 @@ export function fileActions(view: EditorView, options: Options) {
       notify('Clipboard unavailable. Use the Markdown export instead.')
     }
   }
-  $('#import').onclick = () => $('#upload').click()
   const upload = $<HTMLInputElement>('#upload')
   upload.onchange = async () => {
     for (const file of upload.files ?? []) {
@@ -72,22 +72,29 @@ export function fileActions(view: EditorView, options: Options) {
     }
     upload.value = ''
   }
-  view.dom.addEventListener(
-    'paste',
-    async (e) => {
-      const image = e.clipboardData?.files[0]
-      if (!image || !/^image\/(png|jpeg|gif|webp)$/.test(image.type)) return
-      e.preventDefault()
-      const path = current().path
-      try {
-        const src = await dataUrl(image)
-        if (current().path === path) view.dispatch(view.state.replaceSelection('![Image](' + src + ')'))
-      } catch (error) {
-        notify(message(error))
-      }
-    },
-    true,
-  )
+  clipboard(view, () => current().path)
+  function diagram(kind = 'flow') {
+    const examples = {
+      flow: 'flowchart LR\n  A[Idea] --> B[Draft] --> C[Publish]',
+      sequence: 'sequenceDiagram\n  Alice->>Bob: Question\n  Bob-->>Alice: Answer',
+      state: 'stateDiagram-v2\n  [*] --> Draft\n  Draft --> Published\n  Published --> [*]',
+      class: 'classDiagram\n  Document <|-- Note\n  Note : +String title',
+      er: 'erDiagram\n  NOTEBOOK ||--o{ NOTE : contains',
+      xy: 'xychart-beta\n  x-axis [Mon, Tue, Wed]\n  y-axis "Pages" 0 --> 10\n  bar [3, 8, 5]',
+    }
+    if (!Object.hasOwn(examples, kind)) return notify('Choose flow, sequence, state, class, er or xy.')
+    const example = examples[kind as keyof typeof examples]
+    const { from, to } = view.state.selection.main
+    const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
+    const code = prefix + '```mermaid\n' + example + '\n```\n'
+    view.dispatch({
+      changes: { from, to, insert: code },
+      selection: { anchor: from + code.length },
+      scrollIntoView: true,
+      userEvent: 'input',
+    })
+    view.focus()
+  }
   async function output(format: string) {
     try {
       await exportNote(format, current(), list(), html)
@@ -116,6 +123,7 @@ export function fileActions(view: EditorView, options: Options) {
       null,
       ['FilePenLine', 'Rename or move', () => command('rename'), hint('rename')],
       ['History', 'Version history', () => command('versions'), hint('versions')],
+      ['History', 'Recover local drafts', () => command('recover')],
       null,
       ['Trash2', 'Delete note', () => command('remove'), hint('remove')],
     ]
@@ -124,6 +132,7 @@ export function fileActions(view: EditorView, options: Options) {
   }
   return {
     rename,
+    diagram,
     remove,
     copyMarkdown,
     upload: () => upload.click(),

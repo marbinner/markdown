@@ -10,11 +10,11 @@ export default defineConfig({
               name: 'languages',
               priority: 5,
               includeDependenciesRecursively: false,
-              test: /node_modules\/(?:@codemirror\/lang-|@lezer\/(?:markdown|html|javascript|css))/,
+              test: /node_modules\/(?:@codemirror\/lang-(?:markdown|javascript|css|html)|@lezer\/(?:markdown|html|javascript|css))/,
             },
             {
               name: 'codemirror',
-              test: /node_modules\/(?:@codemirror|@lezer|@marijn|style-mod|w3c-keyname|crelt)\//,
+              test: /node_modules\/(?:@codemirror\/(?!lang-|legacy-modes)[^/]+|@lezer\/(?:common|highlight|lr)|@marijn|style-mod|w3c-keyname|crelt)\//,
             },
             { name: 'vim', test: /node_modules\/@replit\// },
           ],

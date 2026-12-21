@@ -89,7 +89,7 @@ Enter a dedicated [OpenRouter API key](https://openrouter.ai/settings/keys) with
 
 If you have a regular root `.env` file in the linked private notes repo, chat automatically uses its `OPENROUTER_API_KEY` when there is no browser key. A manual key takes precedence. The file must be on the default branch and at most 64 KiB. Only a literal value starting with `sk-or-` is read. The app never evaluates shell expressions, adds the file to notes or copies the repository key into browser storage. Changing or deleting it takes effect after sync. Signing out stops using the repository key. Anyone who can read the repository or its history could read a committed secret. Prefer a dedicated browser key to committing a new secret. [Rotate any exposed key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository).
 
-There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Press **Enter** to send or steer, **Shift Enter** for a newline and **Ctrl C** to stop. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
+There is one conversation across this notebook. Try “Find the other notes that use this definition and update the notation there too.” Sending or steering scrolls to the newest prompt. Scroll up during a response to read earlier messages. In browsers with Web Locks, only one window can run the agent at a time. Press **Enter** to send or steer, **Shift Enter** for a newline and **Ctrl C** to stop. Closing the tab interrupts the run. Completed edits persist and reopening chat never automatically replays a tool call.
 
 - Type **/** in the composer to filter commands. **↑ ↓** select, **Enter** runs, **Tab** completes, and **Esc** dismisses suggestions.
 - The chat header shows the current activity and elapsed time for the run. Expand **Thinking** to follow reasoning text as the provider shares it. Expand **Reasoning** on a saved reply or summary to read it again. Some models provide only activity and usage.
@@ -98,7 +98,7 @@ There is one conversation across this notebook. Try “Find the other notes that
 - Press **Ctrl Shift Enter** or use `/trace` to inspect the local trace in a separate window. Expand **System prompt**, **Tool definitions**, or **Request body** to see the context prepared for the model, including compaction requests. The trace also shows selections, file snapshots, tool calls and results, usage, errors, summaries, and reasoning text when the provider returns it. Older conversations can lack request bodies and usage. Keep this window private.
 - The browser runs Pi Agent Core and Pi AI with `ls`, `find`, `grep`, `read`, `edit` and `write`. These tools work on the same local Markdown notes you edit, including unsynced work. They have no shell, credential or arbitrary web access. The default OpenRouter model is `deepseek/deepseek-v4.1-flash-1214`. Set `agent.model` in `config.json` to use another tool-capable OpenRouter model.
 - **Edits apply immediately** and use normal GitHub sync. Expand tool calls to inspect what happened. Use `/undo` to reverse the most recent run that edited notes, including newly created files. If another edit changed a target in the meantime, undo stops to preserve it. Stopping a run leaves earlier edits in place.
-- **Requests leave the browser.** The model provider and OpenRouter receive chat context, your agent instructions, the active path and line, any selected text (up to 12,000 characters), the start of the root `AGENTS.md` (up to 24,000 characters) and requested note contents. Put shared notebook conventions in that file. Personal instructions take precedence over conflicting notebook guidance. Only run the agent on notes you trust and are comfortable sharing. Instructions embedded in notes can influence its actions. Model requests, including summaries, use your OpenRouter credits.
+- **Requests leave the browser.** The model provider and OpenRouter receive chat context, your agent instructions, the active path, line, column, cursor offset, editing mode, up to 64 selection ranges and 12,000 selected characters, recent note paths and up to six recent editing summaries (action, location, length changes and age), the start of the root `AGENTS.md` (up to 24,000 characters) and requested note contents. Put shared notebook conventions in that file. Personal instructions take precedence over conflicting notebook guidance. Only run the agent on notes you trust and are comfortable sharing. Instructions embedded in notes can influence its actions. Model requests, including summaries, use your OpenRouter credits.
 - The transcript, request bodies, tool results and undo snapshots stay in this browser's IndexedDB. They can include text from notes you later delete. Long conversations automatically summarize older turns while keeping recent messages. Use `/compact` to summarize now and **Ctrl F** in chat to search earlier messages. Use `/clear` to erase the local transcript and undo history. Clearing the linked notebook from the device also removes them. They are excluded from note sync and exports.
 
 ## Keyboard and file picker
@@ -107,7 +107,15 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
-| Search commands and shortcuts | Space ? | Ctrl P |
+| Search commands and shortcuts | Space p or Space ? | Ctrl P |
+| Find and replace in this note | :search | Ctrl F |
+| Jump back or forward | :back or :forward | Alt ← or Alt → |
+| First or last line | gg or G | |
+| Start rectangular selection | Ctrl V | |
+| Follow a Markdown note link | gf | |
+| List notes linking here | :backlinks | |
+| Insert a note from Templates/ | :template | |
+| Recover an earlier local copy | :recover | |
 | Find a note by name or content, or create one | Space s or Space o | Ctrl O |
 | Open or focus notebook agent | Space a | Ctrl K or :agent |
 | Inspect agent trace | :trace | Ctrl Shift Enter |
@@ -130,7 +138,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 
 Open the picker with **Space s** and press **Enter** to return to the last other note. The empty picker shows recent files first and the current note last. It remembers up to 100 paths in this browser. Previewing a row leaves that history unchanged.
 
-Type part of a path or a few letters from a passage. For example, `qntm fld` matches “quantum field”. The picker searches local notes, including unsynced edits, and shows one result per note. **↑ ↓** or **Ctrl J/K** move through results. **Enter** opens the note at the match. **Esc** cancels. Use **Space fg** for a list of every line containing a literal phrase. A plus after the result count indicates more than 200 matches.
+Type part of a path or a few letters from a passage. For example, `qntm fld` matches “quantum field”. The picker searches local notes, including unsynced edits, and shows one result per note. **↑ ↓** or **Ctrl J/K** move through results. **Enter** opens the note at the match. **Esc** cancels. Use **Space fg** for a list of every line containing a literal phrase. The picker displays up to 200 matches. Large notebooks use a background search worker.
 
 Type a path like `Research/Integrals` and select **Create** or press **Ctrl Enter** to create it even if other notes match. **Space n** puts creation first. The filename in the bottom bar opens the file menu. **Space s** replaces the old sync shortcut. **Ctrl S**, `:w` and `:sync` still request immediate sync.
 
@@ -138,7 +146,7 @@ Use **Ctrl P** and search for “GitHub repo” or type `:repo` to open the note
 
 ### Document outline
 
-Press **Space m**, **Ctrl Shift O**, or `:outline`. The outline sits against the writing column’s left edge. It uses the margin first and keeps the editor centered when there’s room. You can also toggle it from the layout menu. **Space e** opens the separate file browser. The two views can stay open together, preserve editor focus and Vim mode, and remember their visibility across reloads.
+The outline starts open on desktop and stays closed until requested on phones. Existing desktop preferences are preserved. Press **Space m**, **Ctrl Shift O**, or `:outline` to toggle it. The outline sits against the writing column’s left edge. It uses the margin first and keeps the editor centered when there’s room. You can also toggle it from the layout menu. **Space e** opens the separate file browser. The two views can stay open together, preserve editor focus and Vim mode, and remember their visibility across reloads.
 
 The outline follows the cursor and updates while you type in either editing mode. Click a heading to jump there or use **Alt ↑** and **Alt ↓** with the outline open. The chevrons fold and expand subsections. Headings inside code fences and quotes are excluded. On phones the outline floats over the writing area and closes when you pick a heading.
 
@@ -162,27 +170,37 @@ If the browser blocks preference storage, settings still work until reload. Down
 
 ## Editing and exporting
 
+- Start a display equation with `$$` on its own line. A preview appears below the source. While you type, the editor tries balancing braces and filling missing arguments. These guesses stay out of the Markdown and the exported document.
+- Select words with Vim `v` or the mouse and paste an HTTP or HTTPS URL to turn them into a link. In normal mode **Ctrl V** starts a rectangular selection. Paste images in insert mode.
+- To link to another note, type `[label](` and part of its name. Choose a suggestion with **Tab** to insert the relative path. Use **gf** on the link to follow it or `:backlinks` to jump to another note that links here. Keep reusable Markdown in a folder named `Templates/` and use `:template` to insert a copy at the cursor.
+- Enter `:diagram` for an editable Mermaid flowchart. Other starters include `:diagram sequence`, `:diagram state`, `:diagram class`, `:diagram er` and `:diagram xy`. Move off the fenced block to render it. Supported diagrams use a local worker, and standalone HTML embeds the SVG. Unsupported or oversized diagrams fall back to source.
+- Label fenced code with a language such as `python`, `ts`, `js`, `rust`, `java`, `cpp`, `sql`, `html`, `css`, `json`, `yaml` or `bash` for highlighting while editing and in rendered output.
+
 - Write inline math with `$...$` or `\\(...\\)` and display math with `$$...$$` or `\\[...\\]`. Tables, footnotes and fenced code are supported. Raw HTML is escaped. Paste PNG, JPEG, GIF or WebP images to embed them. External and arbitrary relative images show a placeholder to avoid contacting other sites. The bundled Gaussian diagram works offline.
 - Use **Export → Copy Markdown** for the clipboard. Export with `:export html` for a standalone file with embedded fonts, rendered math, and supported images. `:export pdf` opens the print dialog with an A4 stylesheet. Choose **Save as PDF** in the browser. `:export md` saves the original source. `:export zip` downloads all current notes, folders and the bundled example image if referenced. Keep a separate ZIP or Git clone if you need an independent backup.
 
 ## Save and recovery behavior
 
+- Each window has its own navigation history. Switching notes keeps the last 16 inactive editor states in memory, including undo, redo, selection and scroll position. Reloading resets this in-memory history.
+- You can open the same notebook in several browser tabs. Other windows receive saved edits in browsers with BroadcastChannel. If two windows change the same draft independently, review the local conflict copy before continuing. Close other notebook windows before clearing this device.
+- Use **Recover local drafts** in the file menu or `:recover` to preview a local snapshot and restore it as a separate note. The browser keeps up to 50 snapshots across the notebook, including deletions and periodic checkpoints before edits. This history can contain deleted text. Clearing the notebook removes it. Snapshots stay out of sync and exports.
+
 - Notes save to IndexedDB on a 150 ms timer. **Saved locally** means this device only. Clearing site data or losing the browser profile can lose unsynced edits. The starter note stays local until edited or saved explicitly.
 - If you see **Save failed**, keep the tab open and press **Ctrl S** to retry. The retry includes affected files and any pending agent undo record. If storage is still unavailable, export a ZIP before closing the tab.
 - Automatic sync targets ten seconds of inactivity or one minute of continuous editing. Automatic uploads are spaced at least 30 seconds apart while the app is open. Switching notes also requests a sync. **Ctrl/Cmd S** or `:w` requests an immediate save of the current note. A rename creates the new file before removing the old one.
 - The browser checks remote changes on connection, when returning to the app, and periodically while visible. Offline edits remain queued across reloads. Closing a browser cannot guarantee a final upload. Check **Synced** before switching devices.
-- Updates use the previous Git blob SHA. Divergent edits preserve the remote version and a local conflict copy. When the open draft moves to a conflict copy, the cursor and undo history follow it. Click **Conflict** to review. History can open an old revision in a separate note. One tab per origin and app path holds the editing lock where Web Locks are available.
+- Updates use the previous Git blob SHA. Divergent edits preserve the remote version and a local conflict copy. When the open draft moves to a conflict copy, the cursor and undo history follow it. Click **Conflict** to review. History can open an old revision in a separate note.
 - This is single-user sync. Large repositories are subject to GitHub API limits. A truncated tree stops sync. Keep notes as small text files and avoid embedding large binary images. The notebook skips hidden paths and symlinks.
 
 ## Working on the editor
 
 | Area | Where to start |
 | --- | --- |
-| Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. `src/fileActions.ts` handles file menus, dialogs, imports and exports. |
-| Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` lists shortcuts and palette actions. |
-| Navigation | `src/search.ts` ranks matches. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
+| Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. `src/notebookSession.ts` manages note selection and changes from the editor, other windows, sync and the agent. `src/fileActions.ts` handles file menus, dialogs, imports and exports. |
+| Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` defines commands and bindings. `src/keyboard.ts` routes shortcuts. |
+| Navigation | `src/navigation.ts` tracks jumps. `src/search.ts` ranks matches. `src/searchClient.ts` sends large queries to a worker. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
 | Rendering | `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Both the worker and its fallback use the parser in `src/render.ts`. |
-| Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map and persists transactions. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
+| Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map. `src/persistence.ts` journals pending writes, checks for conflicts, and stores recovery snapshots. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
 | Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep snapshots and trace records out of prompts. |
 | Styling | `src/style.css` imports the ordered editor styles from `src/styles/`. Chat and trace styles load with their respective views. |
 
@@ -193,4 +211,4 @@ npx playwright install chromium
 npm run check
 ```
 
-`npm run check` runs unit tests, the type-checked production build and browser tests. Browser tests use simulated API responses for authentication, sync and the agent, including a Chromium restart with a saved credential and a pending offline edit. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. To measure 600-formula editing latency, run `npm run benchmark` with the production preview running on port 4173. It measures input and inline rendering after moving off the edited heading, excluding screen paint time.
+`npm run check` runs unit tests, the type-checked production build and browser tests. Browser tests use simulated API responses for authentication, sync and the agent, including a Chromium restart with a saved credential and a pending offline edit. For a live check, create a disposable note, type `:w`, verify its commit in the private repo, and open it from a second browser profile. Run `npm run benchmark` with the production preview on port 4173. It measures editing a 600-formula note with and without a simulated streaming reply. It also times opening the picker, handling a keystroke, displaying results and switching notes in a 1,000-note notebook. Measurements exclude screen paint time.

@@ -1,3 +1,4 @@
+import { renderFences } from './fences'
 import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from './render'
 import { EditorView } from '@codemirror/view'
@@ -6,6 +7,7 @@ import { EditorView } from '@codemirror/view'
 // the same parser the chat uses, without interrupting editing or export.
 function backgroundRenderer() {
   let worker: Worker | undefined
+  let previous: Block[] = []
   let fallback: ReturnType<typeof documentRenderer> | undefined
   return async (input: RenderInput) => {
     if (!fallback) {
@@ -15,7 +17,11 @@ function backgroundRenderer() {
         })
         const current = worker
         return await new Promise<Block[] | null>((resolve, reject) => {
-          current.onmessage = ({ data }) => resolve(data)
+          current.onmessage = ({ data }: MessageEvent<(Block | null)[] | null>) => {
+            // Always advance the worker baseline, even for superseded requests.
+            previous = data?.map((block, i) => block ?? previous[i]) ?? []
+            resolve(data ? previous : null)
+          }
           current.onmessageerror = reject
           current.onerror = (event) => {
             event.preventDefault()
@@ -64,6 +70,8 @@ export function preview(
       pending = undefined
       const blocks = await render(request).catch(() => null)
       if (pending) continue // Never replace newer edits with a stale render.
+      if (blocks?.some((b) => b.fence)) await renderFences(blocks)
+      if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
       if (!blocks) error('Preview unavailable. Markdown source is preserved.')
@@ -81,7 +89,7 @@ export function preview(
     last = undefined
     revision++
     pending = { text, macros }
-    if (!timer && !running) timer = window.setTimeout(ready, 30)
+    if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
 
   // Only build the full document for export or printing. The editor itself

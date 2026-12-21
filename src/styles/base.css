@@ -117,7 +117,6 @@ a {
   grid-template-columns: minmax(0, 1fr);
 }
 footer,
-.bar,
 .dialog-head {
   display: flex;
   align-items: center;
@@ -222,19 +221,4 @@ aside {
   [data-align='right'] #source {
     align-items: end;
   }
-}
-.bar {
-  padding: 0 8px 0 18px;
-  height: 48px;
-  flex: none;
-  color: var(--muted);
-  border-bottom: 1px solid var(--faint);
-}
-.bar b {
-  font-size: 12px;
-  font-weight: 600;
-}
-.bar button svg {
-  width: 16px;
-  height: 16px;
 }

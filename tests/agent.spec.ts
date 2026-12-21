@@ -833,8 +833,14 @@ test('a reader can scroll back, hide chat and return to the same place through a
   const history = page.locator('#chat-history')
   await expect(history).toContainText('Paragraph 49')
   await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+  await history.evaluate((el) => {
+    el.scrollTop = 0
+  })
   await ask(page, 'More')
   await expect.poll(() => requests.length).toBe(2)
+  await expect
+    .poll(() => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
+    .toBeLessThan(2)
   await history.evaluate((el) => {
     el.scrollTop = 85
   })
@@ -932,4 +938,71 @@ test('usage and instructions persist across runs, tool calls, compaction and rel
   await page.getByRole('button', { name: 'Agent instructions' }).click()
   await expect(instructions).toHaveValue('Please keep mathematical notation intact.')
   expect(errors).toEqual([])
+})
+
+test('agent receives the editing position and disjoint edits leave the cursor on the untouched line', async ({
+  page,
+}) => {
+  const { requests } = await router(page, [
+    [
+      [
+        'edit',
+        {
+          path: 'Cursor.md',
+          edits: [
+            { oldText: 'Above', newText: 'A much longer beginning' },
+            { oldText: 'Below', newText: 'End' },
+          ],
+        },
+      ],
+    ],
+    'Changed the two lines.',
+  ])
+  await page.keyboard.type(':e Cursor')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('i')
+  await page.keyboard.insertText('Above\nUnchanged\nBelow')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('2gg4l')
+  await expect(page.locator('#position')).toHaveText('Ln 2, Col 5')
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Edit the first and last lines')
+  await expect(page.locator('#chat-log')).toContainText('Changed the two lines.')
+  const message = requests[0].messages.at(-1)!.content
+  const text = typeof message === 'string' ? message : (message as { text: string }[])[0].text
+  expect(text).toContain('"offset":10')
+  expect(text).toContain('"column":5')
+  expect(text).toContain('"line":2')
+  expect(text).toContain('"recentlyEdited":["Cursor.md"]')
+  expect(text).toContain('"recentActions":[{')
+  await close(page)
+  await expect(page.locator('.cm-content')).toContainText('A much longer beginning')
+  await expect(page.locator('#position')).toHaveText('Ln 2, Col 5')
+  await page.keyboard.type('u')
+  await expect(page.locator('.cm-line')).toHaveText(['Above', 'Unchanged', 'Below'])
+})
+
+test('two editors use one agent conversation without interleaving runs', async ({ page, context }) => {
+  let finish!: (s: string) => void
+  const reply = new Promise<string>((resolve) => {
+    finish = resolve
+  })
+  const first = await router(page, [reply])
+  const other = await context.newPage()
+  const second = await router(other, ['Second answer.'])
+  for (const tab of [page, other]) {
+    await open(tab)
+    await enterKey(tab)
+  }
+  await ask(page, 'First question')
+  await expect.poll(() => first.requests.length).toBe(1)
+  await ask(other, 'Second question')
+  await expect(other.locator('#chat-alert')).toContainText('another window')
+  await expect(other.getByLabel('Message agent')).toHaveValue('Second question')
+  finish('First answer.')
+  await expect(page.locator('#chat-progress')).toBeHidden()
+  await other.keyboard.press('Enter')
+  await expect(other.locator('#chat-log')).toContainText('Second answer.')
+  expect(JSON.stringify(second.requests[0].messages)).toContain('First answer.')
 })
