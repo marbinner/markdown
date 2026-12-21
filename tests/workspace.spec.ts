@@ -361,7 +361,7 @@ test('inline math floats above the caret without changing the surrounding note',
   expect(Math.abs(tip.x + tip.width / 2 - caret.x)).toBeLessThan(3)
   expect((await next.boundingBox())!.y).toBe(top)
   await page.keyboard.type('}$')
-  await expect(preview).toHaveCount(0)
+  await expect(preview.locator('annotation')).toHaveText('\\frac{a}{b}')
   await page.keyboard.press('ArrowLeft')
   await expect(preview.locator('annotation')).toHaveText('\\frac{a}{b}')
   await expect(preview).toBeInViewport()
@@ -380,28 +380,91 @@ test('inline math floats above the caret without changing the surrounding note',
   expect(await readFile(await download.path(), 'utf8')).toBe('Title\n\nValue: $\\frac{a}{b}$' + after)
 })
 
-test('inline math supports parentheses, macros and multiple equations in live mode', async ({
+test('inline math stays on the line through prose, finished equations and a new draft', async ({
   page,
 }) => {
-  await importNote(page, 'Title\n\nFirst $a$ then ')
+  await importNote(page, 'Title\n\nFirst $a$ then \nAnother $b$ here\nPlain line')
   await page.keyboard.type('2jA')
-  await page.keyboard.insertText('\\(\\R^')
   const preview = page.locator('.inline-math-preview')
-  await expect(preview.locator('annotation')).toHaveText('\\R^{\\square}')
+  const equations = preview.locator('annotation')
+  await expect(equations).toHaveText(['a'])
+  await page.keyboard.insertText('\\(\\R^')
+  await expect(equations).toHaveText(['a', '\\R^{\\square}'])
   await page.keyboard.insertText('2\\)')
-  await expect(preview).toHaveCount(0)
-  await page.keyboard.press('ArrowLeft')
-  await page.keyboard.press('ArrowLeft')
-  await expect(preview.locator('annotation')).toHaveText('\\R^2')
+  await expect(equations).toHaveText(['a', '\\R^2'])
+  await page.keyboard.insertText(' at the end.')
+  await expect(equations).toHaveText(['a', '\\R^2'])
   await page.keyboard.press('Escape')
-  await page.keyboard.type('0fa')
-  await expect(preview.locator('annotation')).toHaveText('a')
+  await page.keyboard.type('0')
+  await expect(equations).toHaveText(['a', '\\R^2'])
+  await page.keyboard.type('fa')
+  await expect(preview.locator('.active annotation')).toHaveText('a')
+  await page.keyboard.type('ft')
+  await expect(preview.locator('.active')).toHaveCount(0)
+  await expect(equations).toHaveText(['a', '\\R^2'])
+  await page.keyboard.type('fR')
+  await expect(preview.locator('.active annotation')).toHaveText('\\R^2')
+  await page.keyboard.type('j')
+  await expect(equations).toHaveText(['b'])
+  await page.keyboard.type('j')
+  await expect(preview).toHaveCount(0)
+  await page.keyboard.type('2k')
+  await expect(equations).toHaveText(['a', '\\R^2'])
   await page.keyboard.type(' vl')
   await expect(preview).toHaveCount(0)
   await page.keyboard.type(' vl')
-  await expect(preview.locator('annotation')).toHaveText('a')
+  await expect(equations).toHaveText(['a', '\\R^2'])
   await page.keyboard.press('Control+p')
   await expect(preview).toBeHidden()
+})
+
+test('inline math keeps equations after a draft and excludes literals on the same line', async ({
+  page,
+}) => {
+  await importNote(
+    page,
+    'Text $a$ here: and $b$ plus \\(c\\) with `$code$`, \\$cash and [link](https://example.org/$url$).',
+  )
+  const preview = page.locator('.inline-math-preview')
+  const formulas = preview.locator('annotation')
+  await expect(formulas).toHaveText(['a', 'b', 'c'])
+  await page.keyboard.type('f:a ')
+  await page.keyboard.insertText('$x^')
+  await expect(formulas).toHaveText(['a', 'x^{\\square}', 'b', 'c'])
+  await page.keyboard.type('2$')
+  await expect(formulas).toHaveText(['a', 'x^2', 'b', 'c'])
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('$')
+  await expect(formulas).toHaveText(['a', 'x^2', 'b', 'c'])
+  await page.keyboard.type('dd')
+  await expect(preview).toHaveCount(0)
+})
+
+test('inline math wraps a row of equations inside a phone viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  const formulas = Array.from({ length: 16 }, (_, i) => 'x_{' + i + '}^2 + y_{' + i + '}^2')
+  await importNote(page, formulas.map((s) => '$' + s + '$').join(', '))
+  const preview = page.locator('.inline-math-preview')
+  await expect(preview.locator('annotation')).toHaveText(formulas)
+  await expect(preview).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(() =>
+      preview.evaluate(
+        (e) =>
+          e.lastElementChild!.getBoundingClientRect().top >
+          e.firstElementChild!.getBoundingClientRect().top,
+      ),
+    )
+    .toBe(true)
+  await page.keyboard.type('$')
+  await expect(preview.locator('.active annotation')).toHaveText(formulas.at(-1)!)
+  await expect(preview.locator('.active .katex')).toBeInViewport({ ratio: 1 })
+  const tip = (await preview.boundingBox())!
+  expect(tip.x).toBeGreaterThanOrEqual(7)
+  expect(tip.x + tip.width).toBeLessThanOrEqual(353)
+  await page.keyboard.type('0')
+  await expect(preview.locator('.active annotation')).toHaveText(formulas[0])
+  await expect(preview.locator('.active .katex')).toBeInViewport({ ratio: 1 })
 })
 
 test('inline math skips escaped dollars, code and display math', async ({ page }) => {
@@ -429,6 +492,8 @@ test('inline math works offline on a narrow screen with Vim disabled', async ({ 
   await expect(preview).toBeInViewport({ ratio: 1 })
   await expect(preview).toHaveClass(/cm-tooltip-below/)
   await page.keyboard.type('$')
+  await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
+  await page.keyboard.press('Enter')
   await expect(preview).toHaveCount(0)
 })
 

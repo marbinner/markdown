@@ -5,14 +5,16 @@ import { settings } from './config'
 import { liveBlocks } from './live'
 import type { mathRenderer } from './math'
 
-function expressionAtCursor(state: EditorState) {
+type Equation = { from: number; to: number; source: string }
+
+function equationsOnLine(state: EditorState) {
   const live = state.field(liveBlocks)
   const { main, ranges } = state.selection
   if (!live.enabled || live.preview.size || ranges.length !== 1 || !main.empty) return null
   const line = state.doc.lineAt(main.head)
   const text = line.text
   const cursor = main.head - line.from
-  if (!cursor || (!text.includes('$') && !text.includes('\\('))) return null
+  if (!text.includes('$') && !text.includes('\\(')) return null
   if (/^ {0,3}(?:\$\$|\\\[)/.test(text)) return null
 
   const tree = syntaxTree(state)
@@ -24,44 +26,54 @@ function expressionAtCursor(state: EditorState) {
       node = node.parent
     }
   }
-  if (literal(cursor - 1)) return null
 
-  // Consume escapes and runs of dollars together. In a closed expression
-  // include both sides of the caret. In a draft stop at the caret so the
-  // rest of the sentence never becomes part of the preview.
+  const equations: Equation[] = []
   let open: { from: number; close: string } | undefined
+  // A draft only includes what was typed through the caret. A later opener
+  // still gets its own preview, even before the draft has a closing mark.
+  function draft(until: number) {
+    if (!open || cursor > until || cursor < open.from + open.close.length || literal(cursor - 1)) return
+    const source = text.slice(open.from + open.close.length, cursor)
+    if (open.close === '$' && /^\d[\d,.]*\s+[a-z]{2,}\b/i.test(source)) return
+    equations.push({ from: open.from, to: cursor, source })
+  }
+  // Consume escapes and runs of dollars together. Check each delimiter
+  // against the Markdown tree so code and URLs never contribute equations.
   for (const match of text.matchAll(/\\.|\$+/g)) {
     const mark = match[0]
     const at = match.index
     if (mark !== '$' && mark !== '\\(' && mark !== '\\)') continue
-    if (at >= cursor && !open) break
     if (literal(at)) continue
-    if (open) {
-      if (mark !== open.close) continue
+    if (open && mark === open.close) {
       if (mark !== '$' || (!/\s/.test(text[at - 1]) && !/\w/.test(text[at + 1] ?? ''))) {
-        if (open.from <= cursor && cursor <= at) return text.slice(open.from, at)
+        equations.push({
+          from: open.from,
+          to: at + mark.length - 1,
+          source: text.slice(open.from + mark.length, at),
+        })
         open = undefined
         continue
       }
-      if (at >= cursor) break
+      draft(at)
       open = undefined
     }
-    if (mark === '\\(') open = { from: at + 2, close: '\\)' }
     if (
-      mark === '$' &&
-      !/\w/.test(text[at - 1] ?? '') &&
-      (cursor === at + 1 || !/\s/.test(text[at + 1] ?? ''))
-    )
-      open = { from: at + 1, close: '$' }
+      mark === '\\(' ||
+      (mark === '$' &&
+        !/\w/.test(text[at - 1] ?? '') &&
+        (cursor === at + 1 || !/\s/.test(text[at + 1] ?? '')))
+    ) {
+      draft(at)
+      open = { from: at, close: mark === '$' ? '$' : '\\)' }
+    }
   }
-  if (!open || cursor < open.from) return null
-  const draft = text.slice(open.from, cursor)
-  // Suppress likely prices in prose, but keep products such as "$2 x" live.
-  if (open.close === '$' && /^\d[\d,.]*\s+[a-z]{2,}\b/i.test(draft)) return null
-  return draft
+  draft(text.length)
+  if (!equations.length) return null
+  return { equations, cursor }
 }
 
-const expression = Facet.define<string | null, string | null>({ combine: ([value]) => value })
+type Preview = ReturnType<typeof equationsOnLine>
+const preview = Facet.define<Preview, Preview>({ combine: ([value]) => value })
 
 function createPreview(view: EditorView): TooltipView {
   const dom = document.createElement('div')
@@ -70,37 +82,68 @@ function createPreview(view: EditorView): TooltipView {
   dom.setAttribute('aria-label', 'Inline equation preview')
   dom.hidden = true
   const offset = { x: 0, y: 6 }
-  let last: string | undefined
+  let last: Preview = null
   let macros: string | undefined
   let render: ReturnType<typeof mathRenderer> | undefined
+  let nearest: HTMLElement | undefined
   async function draw() {
-    const source = view.state.facet(expression)
-    if (source === null) return
+    const line = view.state.facet(preview)
+    if (!line) return
     const definitions = settings.macros.join('\n')
-    if (last === source && definitions === macros) return
+    if (last === line && definitions === macros) return
     if (!render || definitions !== macros) {
       // Leave KaTeX off the editor's startup path and ignore late loads.
       const math = await import('./math').catch(() => null)
-      if (!math || !dom.isConnected || view.state.facet(expression) !== source) return
+      if (!math || !dom.isConnected || view.state.facet(preview) !== line) return
       render = math.mathRenderer(definitions)
       macros = definitions
+      last = null
     }
-    last = source
-    const html = render.draft(source, false)
-    dom.hidden = !html
-    dom.innerHTML = html ?? ''
+    const { equations, cursor } = line
+    // Reuse each rendered formula while the caret moves or a neighbor changes.
+    while (dom.childElementCount > equations.length) dom.lastElementChild!.remove()
+    nearest = undefined
+    let distance = Infinity
+    for (const [i, { source, from, to }] of equations.entries()) {
+      let item = dom.children[i] as HTMLElement | undefined
+      if (!item) {
+        item = document.createElement('span')
+        dom.append(item)
+      }
+      if (last?.equations[i]?.source !== source) {
+        const html = render.draft(source, false)
+        item.hidden = !html
+        item.innerHTML = html ?? ''
+      }
+      if (item.hidden) continue
+      const gap = Math.max(0, from - cursor, cursor - to)
+      item.classList.toggle('active', gap === 0)
+      if (gap < distance) {
+        nearest = item
+        distance = gap
+      }
+    }
+    last = line
+    dom.hidden = !nearest
     repositionTooltips(view)
   }
   return {
     dom,
     offset,
     getCoords(pos) {
-      offset.x = -dom.offsetWidth / 2
-      return view.coordsAtPos(pos)!
+      const caret = view.coordsAtPos(pos)
+      if (caret) {
+        const width = dom.offsetWidth
+        const right = document.documentElement.clientWidth - width - 8
+        offset.x = Math.max(8, Math.min(caret.left - width / 2, right)) - caret.left
+      }
+      return caret!
     },
     positioned() {
-      // An unbreakable run can be wider than a phone. Keep the newest terms visible.
-      dom.scrollLeft = dom.scrollWidth
+      if (!nearest) return
+      // Keep the relevant row visible when the equations wrap on a phone.
+      dom.scrollTop = nearest.offsetTop - (dom.clientHeight - nearest.offsetHeight) / 2
+      nearest.scrollLeft = nearest.scrollWidth
     },
     mount: draw,
     update: draw,
@@ -108,9 +151,9 @@ function createPreview(view: EditorView): TooltipView {
 }
 
 export const inlineMath = [
-  expression.compute(['doc', 'selection', liveBlocks], expressionAtCursor),
-  showTooltip.compute([expression, 'selection'], (state) =>
-    state.facet(expression) === null
+  preview.compute(['doc', 'selection', liveBlocks], equationsOnLine),
+  showTooltip.compute([preview, 'selection'], (state) =>
+    state.facet(preview) === null
       ? null
       : {
           pos: state.selection.main.head,

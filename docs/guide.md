@@ -74,7 +74,7 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 
 **Math**
 
-Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small preview follows the cursor while you type. Move back inside the expression to preview it again. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source. Guessed braces and arguments stay out of your note.
+Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source. Guessed braces and arguments stay out of your note.
 
 Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. Ask the agent to add a macro while keeping your other definitions.
 

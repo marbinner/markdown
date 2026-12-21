@@ -178,7 +178,7 @@ If the browser blocks preference storage, settings still work until reload. Down
 
 ## Editing and exporting
 
-- In live view, start inline math with `$` or `\(`. A small preview follows the cursor above the line, or below it if space is tight. Close the formula with `$` or `\)` to dismiss it. Move back inside to see the whole formula again.
+- In live view, start inline math with `$` or `\(`. A small preview follows the cursor above the line, or below it if space is tight. It shows every inline equation on that line in reading order and highlights the one under the cursor. Move to another line to switch previews.
 - Start a display equation with `$$` on its own line. A preview appears below the source. While you type, the editor tries balancing braces and filling missing arguments. These guesses stay out of the Markdown and the exported document.
 - Select words with Vim `v` or the mouse and paste an HTTP or HTTPS URL to turn them into a link. In normal mode **Ctrl V** starts a rectangular selection. Paste images in insert mode.
 - To link to another note, type `[label](` and part of its name. Choose a suggestion with **Tab** to insert the relative path. Use **gf** on the link to follow it or `:backlinks` to jump to another note that links here. Keep reusable Markdown in a folder named `Templates/` and use `:template` to insert a copy at the cursor.
