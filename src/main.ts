@@ -25,7 +25,7 @@ import { appearance, workspace } from './workspace'
 import { recover } from './recovery'
 import { backlinks, linkAt } from './links'
 import { notebookSession } from './notebookSession'
-import { exposeEditor } from './events'
+import { editorEvents, exposeEditor } from './events'
 import { editorSnapshot } from './editorContext'
 import { activity } from './activity'
 import { showGuide } from './guide'
@@ -109,8 +109,22 @@ async function start() {
     notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
     status()
   }
+  function refreshPreview() {
+    live.update({
+      text: current().text,
+      macros: settings.macros.join('\n'),
+      numbered: settings.numbered,
+    })
+  }
+  editorEvents.subscribe((event) => {
+    if (
+      event.type === 'settings.changed' &&
+      (event.fields.includes('macros') || event.fields.includes('numbered'))
+    )
+      refreshPreview()
+  })
   function render() {
-    live.update(current().text, settings.macros.join('\n'))
+    refreshPreview()
     clearTimeout(statsTimer)
     statsTimer = window.setTimeout(() => {
       const words =
@@ -145,14 +159,12 @@ async function start() {
     void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
   function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
-    const macros = settings.macros.join('\n')
     const saved = saveSettings(patch, origin)
     appearance()
     cm.reconfigure()
     agent?.configure()
     tree.show(settings.sidebar, false)
     layout.update()
-    if (macros !== settings.macros.join('\n')) render()
     if (origin === 'user') layout.focus()
     return saved
   }

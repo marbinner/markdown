@@ -15,6 +15,7 @@ const patch = obj({
   wrap: opt(bool()),
   sidebar: opt(bool()),
   outline: opt(bool()),
+  numbered: opt(bool()),
   keys: opt(map(str({ maxLength: 4 }))),
   macros: opt(arr(str())),
   agent: opt(obj({ model: opt(str()), instructions: opt(str()) })),

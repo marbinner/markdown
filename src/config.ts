@@ -49,7 +49,7 @@ export function editConfig(apply: (config: Settings) => boolean) {
         <div class="reference">
           <strong>Writing</strong>
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
-          <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative, off</p>
+          <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative, off<br><code>numbered</code> true to number headings and equations</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
           <strong>Agent</strong>

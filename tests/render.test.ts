@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderer } from '../src/render.ts'
+import { documentRenderer, renderer } from '../src/render.ts'
 import { sample } from '../src/sample.ts'
 
 const render = renderer('\\R = \\mathbb{R}')
@@ -87,4 +87,104 @@ test('a draft ends at the last typed line and keeps its literal source safe for 
   assert.equal(equation.math?.open, false)
   const code = '~~~txt\n$$\nx < y\n~~~'
   assert.deepEqual(render(code, { line: 1, endLine: 3 }), render(code))
+})
+
+test('numbered sections track six levels, siblings, skipped levels and Markdown syntax', () => {
+  const text = [
+    '# Part **one**',
+    '## Topic',
+    '### Item',
+    '#### Case',
+    '##### Note',
+    '###### Detail',
+    '### Sibling',
+    '## Next',
+    '> # Quoted',
+    '',
+    '~~~md',
+    '# Example',
+    '$$fake$$',
+    '~~~',
+    '',
+    '# Part two',
+    '### Jump',
+    '## Another',
+    '',
+    'Section',
+    '-------',
+  ].join('\n')
+  const blocks = documentRenderer()({ text, macros: '', numbered: true })
+  const sections = blocks.flatMap((b) => b.heading ?? [])
+  assert.deepEqual(
+    sections.map((h) => h.number),
+    [
+      '1',
+      '1.1',
+      '1.1.1',
+      '1.1.1.1',
+      '1.1.1.1.1',
+      '1.1.1.1.1.1',
+      '1.1.2',
+      '1.2',
+      '2',
+      '2.1',
+      '2.2',
+      '2.3',
+    ],
+  )
+  assert.equal(sections[0].title, 'Part one')
+  assert.match(blocks[0].html, /<h1><span class="section-number">1<\/span> Part <strong>one<\/strong>/)
+  assert.equal(blocks.filter((b) => b.html.includes('section-number')).length, sections.length)
+  assert.ok(blocks.every((b) => !b.html.includes('equation-number')))
+})
+
+test('display numbers are per document, outside the formula cache, and respect manual tags', () => {
+  const run = documentRenderer()
+  const input = {
+    text: [
+      '$$x$$',
+      '# Heading',
+      'Inline $x$ and \\(x\\).',
+      '',
+      '$$',
+      'x',
+      '$$',
+      '## More',
+      '$$y \\tag{A}$$',
+      '\\[x\\]',
+      '~~~tex',
+      '$$x$$',
+      '~~~',
+      '$$x$$',
+    ].join('\n'),
+    macros: '',
+    numbered: true,
+  }
+  const result = run(input)
+  assert.deepEqual(
+    result.flatMap((b) => b.math?.number ?? []),
+    [1, 2, 3, 4],
+  )
+  const html = result.map((b) => b.html).join('')
+  assert.deepEqual(
+    [...html.matchAll(/class="equation-number">\((\d+)\)/g)].map((m) => m[1]),
+    ['1', '2', '3', '4'],
+  )
+  assert.match(html, /class="katex-tag"/)
+  assert.equal(run({ ...input, text: '$$x$$' })[0].math?.number, 1)
+  assert.deepEqual(run({ ...input, numbered: false }), renderer('')(input.text))
+  assert.deepEqual(run(input), result)
+})
+
+test('unfinished display drafts do not consume numbers or add speculative markup to exports', () => {
+  const [draft, heading, equation] = documentRenderer()({
+    text: '$$\nx < y\n## Next\n\n$$\nz\n$$',
+    macros: '',
+    numbered: true,
+    draft: { line: 0, endLine: 2 },
+  })
+  assert.equal(draft.html, '<pre>$$\nx &lt; y</pre>')
+  assert.equal(draft.math?.number, undefined)
+  assert.equal(heading.heading?.number, '1')
+  assert.equal(equation.math?.number, 1)
 })

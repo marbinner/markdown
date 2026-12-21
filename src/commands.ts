@@ -76,6 +76,11 @@ export const definitions = {
     words: 'preferences settings keymap config.json',
   },
   live: { label: 'Toggle inline live preview', leader: 'vl' },
+  numbered: {
+    label: 'Toggle numbered mode · headings and equations',
+    leader: 'vn',
+    words: 'automatic numbering sections subsections display math equation numbers latex',
+  },
   narrower: { label: 'Decrease editor width', leader: '[', words: 'narrower reduce shrink width' },
   wider: { label: 'Increase editor width', leader: ']', words: 'wider expand width' },
   smaller: { label: 'Zoom out · smaller text', leader: '-', words: 'decrease font size zoom out' },

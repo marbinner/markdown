@@ -85,10 +85,10 @@ export function preview(
     })
     return running
   }
-  function update(text: string, macros: string) {
+  function update(input: Omit<RenderInput, 'draft'>) {
     last = undefined
     revision++
-    pending = { text, macros, draft: view.state.field(liveBlocks).draft }
+    pending = { ...input, draft: view.state.field(liveBlocks).draft }
     if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
 

@@ -13,6 +13,7 @@ export type Settings = {
   layout: 'live' | 'editor'
   sidebar: boolean
   outline: boolean
+  numbered: boolean
   macros: string[]
   keys: typeof bindings
 }
@@ -33,6 +34,7 @@ export function defaults(touch: boolean): Settings {
     layout: 'live',
     sidebar: false,
     outline: true,
+    numbered: false,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
   }
@@ -133,6 +135,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
     'agent',
     'commands',
     'live',
+    'numbered',
     'narrower',
     'wider',
     'smaller',

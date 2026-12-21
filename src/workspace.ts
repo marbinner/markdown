@@ -99,6 +99,10 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
     },
     live: () => change({ layout: settings.layout === 'live' ? 'editor' : 'live' }),
     source: () => change({ layout: 'editor' }),
+    numbered: () => {
+      change({ numbered: !settings.numbered })
+      notify('Numbered mode ' + (settings.numbered ? 'on' : 'off'))
+    },
     position: () => {
       const positions = ['left', 'center', 'right'] as const
       align(positions[(positions.indexOf(settings.alignment) + 1) % 3])
@@ -159,6 +163,7 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
           layout === 'live',
         ],
         ['SquarePen', 'Markdown source', actions.source, ':source', layout === 'editor'],
+        ['ListOrdered', 'Numbered mode', actions.numbered, hint('numbered'), settings.numbered],
         [
           'ListTree',
           'Document outline',

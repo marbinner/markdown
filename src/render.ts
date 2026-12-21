@@ -1,10 +1,11 @@
-import MarkdownIt from 'markdown-it'
+import MarkdownIt, { type Env } from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import { mathRenderer } from './math.ts'
+import { documentNumbers, numberedEquation } from './numbering.ts'
 export { parseMacros } from './math.ts'
 
-export type Heading = { level: number; title: string; line: number }
+export type Heading = { level: number; title: string; line: number; number?: string }
 
 // Zero-based, half-open source lines. Generated footnotes have no editable range.
 export type Block = {
@@ -13,10 +14,17 @@ export type Block = {
   html: string
   heading?: Heading
   fence?: { name: string; text: string }
-  math?: { preview?: string; open: boolean }
+  math?: { preview?: string; open: boolean; number?: number }
 }
 export type MathDraft = { line: number; endLine: number }
-export type RenderInput = { text: string; macros: string; draft?: MathDraft }
+export type RenderInput = { text: string; macros: string; numbered?: boolean; draft?: MathDraft }
+
+type RenderEnvironment = Env & {
+  draft?: MathDraft
+  numbers?: ReturnType<typeof documentNumbers>
+  section?: string
+  equation?: number
+}
 
 // Reuse the parser and its formula cache until the macro definitions change.
 export function documentRenderer() {
@@ -27,7 +35,7 @@ export function documentRenderer() {
       render = renderer(input.macros)
       macros = input.macros
     }
-    return render(input.text, input.draft)
+    return render(input.text, input.draft, input.numbered)
   }
 }
 
@@ -36,10 +44,20 @@ export function renderer(input: string) {
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote).use(tex, {
     delimiters: 'all',
     mathFence: true,
-    render: (content: string, displayMode: boolean): string =>
-      formula(content, displayMode) ||
-      '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>',
+    render(content: string, displayMode: boolean, env: RenderEnvironment): string {
+      const html =
+        formula(content, displayMode) ||
+        '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
+      // Apply labels outside the formula cache. An explicit KaTeX tag wins.
+      if (!displayMode || !env.numbers || html.includes('class="katex-tag"')) return html
+      env.equation = env.numbers.nextEquation()
+      return numberedEquation(html, env.equation)
+    },
   })
+  md.renderer.rules.heading_open = (tokens, i, options, env: RenderEnvironment | undefined, self) => {
+    const tag = self.renderToken(tokens, i, options)
+    return env?.section ? tag + '<span class="section-number">' + env.section + '</span> ' : tag
+  }
   // Bound an unfinished equation before the TeX parser looks for a closing
   // delimiter elsewhere. Keep the literal Markdown as its non-preview output.
   md.block.ruler.before(
@@ -77,8 +95,11 @@ export function renderer(input: string) {
     }
     return self.renderToken(tokens, i, opts)
   }
-  return (source: string, activeDraft?: MathDraft): Block[] => {
-    const env = { draft: activeDraft }
+  return (source: string, activeDraft?: MathDraft, numbered = false): Block[] => {
+    const env: RenderEnvironment = {
+      draft: activeDraft,
+      numbers: numbered ? documentNumbers() : undefined,
+    }
     const lines = source.includes('$$') ? source.split('\n') : undefined
     const tokens = md.parse(source, env)
     const blocks: Block[] = []
@@ -86,11 +107,14 @@ export function renderer(input: string) {
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i]
       if (t.level !== 0 || t.nesting === 1) continue
-      const range = tokens[start].map
+      const first = tokens[start]
+      const range = first.map
       const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
+      env.section =
+        first.type === 'heading_open' ? env.numbers?.section(Number(first.tag[1])) : undefined
+      env.equation = undefined
       const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
       const block: Block = { line, endLine: range?.[1], html }
-      const first = tokens[start]
       if (first.type === 'fence' && first.info && first.content.length <= 64000) {
         const name = first.info.trim().split(/\s+/)[0].toLowerCase()
         if (name && !html.includes('katex-display')) block.fence = { name, text: first.content }
@@ -111,9 +135,14 @@ export function renderer(input: string) {
             !open && body.trim() && html.includes('katex-display') ? undefined : draft(body, true),
         }
       }
+      if (first.type === 'math_block' && env.equation) {
+        block.math ??= { open: false }
+        block.math.number = env.equation
+        if (block.math.preview) block.math.preview = numberedEquation(block.math.preview, env.equation)
+      }
       // Reuse the Markdown parser so fenced code, quotes and formulas
       // cannot produce phantom sections. Strip inline formatting for labels.
-      if (tokens[start].type === 'heading_open') {
+      if (first.type === 'heading_open') {
         const title = tokens[start + 1].children
           ?.map((child) =>
             child.type === 'softbreak' || child.type === 'hardbreak' ? ' ' : child.content,
@@ -121,10 +150,11 @@ export function renderer(input: string) {
           .join('')
           .trim()
         block.heading = {
-          level: Number(tokens[start].tag[1]),
+          level: Number(first.tag[1]),
           line: line + 1,
           title: title || 'Untitled heading',
         }
+        if (env.section) block.heading.number = env.section
       }
       blocks.push(block)
       start = i + 1

@@ -50,8 +50,9 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
       const bar = document.createElement('div')
       const button = document.createElement('button')
       button.className = 'section-link'
-      button.textContent = title
-      button.title = title + ' · Line ' + line
+      const label = heading.number ? heading.number + ' ' + title : title
+      button.textContent = label
+      button.title = label + ' · Line ' + line
       button.onclick = () => {
         if (floats()) close()
         jump(line)
@@ -130,8 +131,11 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
       if (
         next.length === headings.length &&
         next.every(
-          ({ level, line, title }, i) =>
-            level === headings[i].level && line === headings[i].line && title === headings[i].title,
+          ({ level, line, title, number }, i) =>
+            level === headings[i].level &&
+            line === headings[i].line &&
+            title === headings[i].title &&
+            number === headings[i].number,
         )
       )
         return

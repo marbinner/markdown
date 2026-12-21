@@ -34,6 +34,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `theme` | `system`, `light` or `dark` |
 | `layout` | `live` for previews or `editor` for source |
 | `lineNumbers` | `absolute`, `relative` or `off` |
+| `numbered` | Number headings and display equations in every note. Off by default. |
 | `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
 | `wrap` | Wrap long source lines |
 | `sidebar` | Show the file browser |
@@ -62,6 +63,7 @@ Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long
 | Save | Ctrl S | Space w |
 | Settings | Ctrl , | Space c |
 | Toggle live view | | Space vl |
+| Toggle numbered mode | | Space vn or `:numbered` |
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
 | Reset width and zoom | | Space 0 |
@@ -77,6 +79,14 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source. Guessed braces and arguments stay out of your note.
 
 Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. Ask the agent to add a macro while keeping your other definitions.
+
+**Numbered mode**
+
+Choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or ask the agent to turn on numbered mode. The setting applies to all notes in this browser. Each note starts its own sequence.
+
+- Headings from `#` through `######` follow the outline hierarchy. For example, `# Results`, `## Trial A`, `## Trial B` and `# Discussion` become **1 Results**, **1.1 Trial A**, **1.2 Trial B** and **2 Discussion**.
+- Display equations such as `$$x^2$$` get right-aligned labels **(1)**, **(2)** and so on across sections. A manual `\tag{A}` keeps its label and skips the automatic count. Inline math stays unnumbered.
+- Numbers update as you edit. They appear in live view, the heading outline and HTML or PDF exports. Your Markdown and ZIP backups keep the original text.
 
 **Links and structure**
 

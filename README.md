@@ -173,6 +173,7 @@ If the browser blocks preference storage, settings still work until reload. Down
 - Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
 - Set `layout` to `live` for inline rendering or `editor` for plain Markdown. Use `:live` to toggle or `:source` to show plain Markdown. Saved layouts with a separate preview automatically switch to live view.
 - Choose `absolute`, `relative` or `off` for `lineNumbers`. Use `:numbers` to cycle through them.
+- Enable **Layout → Numbered mode** with `:numbered`, **Space vn** or `"numbered": true`. The browser remembers this preference. Each note numbers headings by depth (1, 1.1, 1.1.1) and display equations in order (1), (2), (3). Generated labels appear in live view, the outline and rendered exports. Markdown stays unchanged.
 - In `keys`, `find` and `open` both open the picker. Set the keys after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
 

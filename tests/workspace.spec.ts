@@ -921,3 +921,78 @@ test('Escape returns from controls and overlays to normal mode without losing ed
   await expect(mode).toHaveText('NORMAL')
   await expect(page.locator('.cm-selectionBackground')).toHaveCount(0)
 })
+
+test('numbered mode updates headings, outline and active equations through edits, undo and reload', async ({
+  page,
+}) => {
+  const note = 'Intro\n# Main\n## Details\n\n$$\nx^2\n$$\n\n# Last\n$$y$$'
+  await importNote(page, note)
+  const outline = page.locator('#outline .section-link')
+  const tags = page.locator('.live-block .equation-number')
+  await expect(outline).toHaveText(['Main', 'Details', 'Last'])
+  await expect(tags).toHaveCount(0)
+  await page.locator('#layout').click()
+  const toggle = page.locator('#menu').getByRole('button', { name: /Numbered mode/ })
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await toggle.click()
+  await expect(outline).toHaveText(['1 Main', '1.1 Details', '2 Last'])
+  await expect(page.locator('.live-block .section-number')).toHaveText(['1', '1.1', '2'])
+  await expect(tags).toHaveText(['(1)', '(2)'])
+  await page.keyboard.type('6gg')
+  await expect(page.locator('.math-preview .equation-number')).toHaveText('(1)')
+  await expect(page.locator('.cm-activeLine')).toHaveText('x^2')
+  await page.keyboard.type('gg0i')
+  await page.keyboard.insertText('# Preface\n$$z$$\n')
+  await page.keyboard.press('Escape')
+  await expect(outline).toHaveText(['1 Preface', '2 Main', '2.1 Details', '3 Last'])
+  await expect(tags).toHaveText(['(1)', '(2)', '(3)'])
+  await page.keyboard.type('u')
+  await expect(outline).toHaveText(['1 Main', '1.1 Details', '2 Last'])
+  await expect(tags).toHaveText(['(1)', '(2)'])
+  await page.reload()
+  await expect(tags).toHaveText(['(1)', '(2)'])
+  await page.locator('#layout').click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+p')
+  await page.getByRole('combobox').fill('numbered mode')
+  await page.keyboard.press('Enter')
+  await expect(tags).toHaveCount(0)
+  await expect(outline).toHaveText(['Main', 'Details', 'Last'])
+  await leader(page, 'vn')
+  await expect(tags).toHaveText(['(1)', '(2)'])
+  await leader(page, 'vl')
+  await expect(page.locator('.cm-line')).toHaveText(note.split('\n'))
+  await expect(tags).toHaveCount(0)
+})
+
+test('numbered mode keeps long equations separate from their labels on narrow screens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await importNote(page, 'Intro\n\n$$x$$\n\n$$' + 'x+'.repeat(40) + 'y$$')
+  await page.keyboard.type(':numbered')
+  await page.keyboard.press('Enter')
+  const formulas = page.locator('.numbered-equation')
+  await expect(formulas.locator('.equation-number')).toHaveText(['(1)', '(2)'])
+  await page.evaluate(() => document.fonts.ready)
+  const [short, long] = await formulas.evaluateAll((items) =>
+    items.map((el) => {
+      const row = el.getBoundingClientRect()
+      const math = el.querySelector('.katex-display')!
+      const label = el.querySelector('.equation-number')!.getBoundingClientRect()
+      const box = math.getBoundingClientRect()
+      return {
+        center: box.left + box.width / 2 - row.left - row.width / 2,
+        gap: label.left - box.right,
+        right: label.right,
+        overflow: math.scrollWidth - math.clientWidth,
+      }
+    }),
+  )
+  expect(Math.abs(short.center)).toBeLessThan(1)
+  expect(long.gap).toBeGreaterThanOrEqual(-1)
+  expect(long.overflow).toBeGreaterThan(0)
+  expect(long.right).toEqual(short.right)
+  expect(long.right).toBeLessThan(320)
+})

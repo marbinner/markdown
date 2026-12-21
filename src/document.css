@@ -146,6 +146,32 @@ article > :first-child {
   font-size: 1.14em;
   break-inside: avoid;
 }
+/* Equal outer tracks center short equations. On a narrow line the tag
+   retains its space and only the formula scrolls. */
+:is(article, .live-block) .numbered-equation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  break-inside: avoid;
+}
+:is(article, .live-block) .numbered-equation > :first-child {
+  grid-column: 2;
+  min-width: 0;
+}
+:is(article, .live-block) .numbered-equation > .katex-display {
+  padding-inline: 0.18em;
+}
+:is(article, .live-block) .equation-number {
+  grid-column: 3;
+  justify-self: end;
+  padding-left: 0.8em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:is(article, .live-block) .section-number {
+  padding-right: 0.16em;
+  font-variant-numeric: tabular-nums;
+}
 :is(article, .live-block) .math-error,
 :is(article, .live-block) .image-placeholder {
   color: var(--muted, #687778);

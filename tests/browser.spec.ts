@@ -252,3 +252,30 @@ test('private repo guard, GitHub download, conditional backup and session-only t
   await expect(page.locator('#status')).toContainText('Sign in to sync')
   await expect(page.locator('.cm-activeLine')).toHaveText('# Remote note π!')
 })
+
+test('numbered mode includes labels in HTML and print and keeps Markdown and ZIP unchanged', async ({
+  page,
+  context,
+}) => {
+  const original = await file(page, 'md')
+  await vim(page, ':numbered')
+  await expect(page.locator('.live-block .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+  const tab = await context.newPage()
+  await tab.setContent((await file(page, 'html')).toString())
+  await expect(tab.locator('article h1')).toHaveText('1 The Gaussian integral')
+  await expect(tab.locator('article .section-number')).toHaveText(['1', '1.1', '1.2'])
+  await expect(tab.locator('article .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+  await tab.close()
+  await page.evaluate(() => {
+    window.addEventListener('beforeprint', () => {
+      document.body.dataset.printed = Array.from(
+        document.querySelectorAll('article .section-number,article .equation-number'),
+        (el) => el.textContent,
+      ).join(' ')
+    })
+  })
+  await page.pdf({ preferCSSPageSize: true })
+  await expect(page.locator('body')).toHaveAttribute('data-printed', '1 1.1 (1) 1.2 (2) (3)')
+  expect((await file(page, 'md')).toString()).toBe(original.toString())
+  expect(strFromU8(unzipSync(await file(page, 'zip'))['Gaussian integral.md'])).toBe(original.toString())
+})

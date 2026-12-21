@@ -213,6 +213,29 @@ export const liveBlocks = StateField.define<LiveState>({
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.visible),
     EditorView.decorations.from(field, (s) => s.preview),
+    EditorView.domEventHandlers({
+      beforeinput(event, view) {
+        // Browsers can split one multiline insertion into several DOM edits.
+        // Reading those back across adjacent block widgets loses line breaks.
+        const { state } = view
+        if (
+          event.inputType !== 'insertText' ||
+          !event.data ||
+          !/[\r\n]/.test(event.data) ||
+          !event.cancelable ||
+          event.isComposing ||
+          state.readOnly ||
+          !state.field(field).enabled
+        )
+          return false
+        view.dispatch({
+          ...state.replaceSelection(event.data),
+          userEvent: 'input.type',
+          scrollIntoView: true,
+        })
+        return true
+      },
+    }),
   ],
 })
 
