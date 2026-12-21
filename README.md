@@ -213,11 +213,21 @@ If the browser blocks preference storage, settings still work until reload. Down
 | --- | --- |
 | Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. `src/notebookSession.ts` manages note selection and changes from the editor, other windows, sync and the agent. `src/fileActions.ts` handles file menus, dialogs, imports and exports. |
 | Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` defines commands and bindings. `src/keyboard.ts` routes shortcuts. |
-| Navigation | `src/navigation.ts` tracks jumps. `src/search.ts` ranks matches. `src/searchClient.ts` sends large queries to a worker. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
+| Navigation | `src/navigation.ts` tracks jumps. `src/search.ts` ranks matches. `src/searchClient.ts` sends large queries to a worker. `src/picker.ts` renders results. `src/files.ts` and `src/features/outline/` control the file browser and the editor’s heading tree independently. |
 | Rendering | `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Both the worker and its fallback use the parser in `src/render.ts`. |
 | Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map. `src/persistence.ts` journals pending writes, checks for conflicts, and stores recovery snapshots. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
 | Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
-| Styling | `src/style.css` imports the ordered editor styles from `src/styles/`. Chat and trace styles load with their respective views. |
+| Styling | `src/style.css` imports shared editor styles from `src/styles/`. Math, outline, chat and trace styles load with their respective modules. |
+
+### Adding a feature
+
+Built-in features are ordinary TypeScript modules under `src/features/`. They ship with the offline app. Start with the smallest pattern that fits.
+
+- **React to edits** with a function like `wordCount` in `word-count/index.ts`. Call it once from `src/main.ts`. Use `editor.on('note.opened', update)` and `editor.on('document.changed', update)` to handle navigation, typing, undo, agent edits and changes from another tab. Each subscription returns a function that removes it.
+- **Add a command** like `template` in `templates/index.ts`. Export the command with its label, search phrases and `run(editor)` function. Add it to `src/features/commands.ts` under a unique key. The palette and Vim use that same key. For example, `template` gives you `:template`. An optional `vim` field sets a normal-mode mapping such as `gf`.
+- **Change editor behavior** with a CodeMirror extension like `mathEditing` or `noteLinks`. Include it in the `extensions` array in `src/main.ts` so it works across note switches. Import feature-specific styles from the module.
+
+`src/core/featureEditor.ts` defines the shared API. Read text on demand with `editor.text()` and use `editor.replaceSelection(text)` for undoable edits. For note choices, pass paths to `editor.chooseNote`. It checks the current note and reads the chosen note again before invoking your callback. Keep document contents out of event payloads. The public `window.markdownEditor` interface remains read-only.
 
 ## Verification
 

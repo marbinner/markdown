@@ -1,9 +1,15 @@
-import type { Block, Heading } from './render'
-import { $, icon } from './ui'
+import type { FeatureEditor } from '../../core/featureEditor'
+import type { Block, Heading } from '../../render'
+import { $, icon } from '../../ui'
+import './style.css'
 
 type Row = { heading: Heading; button: HTMLButtonElement; parent?: Row }
 
-export function documentOutline(jump: (line: number) => void, close: () => void) {
+export function documentOutline(
+  editor: Pick<FeatureEditor, 'on' | 'open' | 'position'>,
+  close: () => void,
+) {
+  const jump = (line: number) => editor.open(editor.position().path, line)
   const nav = $('#outline')
   const root = $('#outline-list')
   const floats = () => !nav.hidden && getComputedStyle(nav).position === 'absolute'
@@ -116,17 +122,23 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
       else if (fold) buttons[index + 1]?.button.focus()
     }
   }
+  editor.on('note.opened', ({ line }) => {
+    cursor = line
+    headings = []
+    folded.clear()
+    draw()
+  })
+  editor.on('selection.changed', ({ line }) => {
+    if (cursor === line) return
+    cursor = line
+    highlight()
+  })
   return {
     floats,
     show(on: boolean) {
       if (nav.hidden === !on) return
       nav.hidden = !on
       if (on) draw()
-    },
-    reset() {
-      headings = []
-      folded.clear()
-      draw()
     },
     update(blocks: Block[]) {
       const next = blocks.flatMap((block) => block.heading ?? [])
@@ -143,11 +155,6 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
         return
       headings = next
       draw()
-    },
-    cursor(line: number) {
-      if (cursor === line) return
-      cursor = line
-      highlight()
     },
     move(direction: number) {
       const next =

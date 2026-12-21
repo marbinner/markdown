@@ -107,13 +107,6 @@
 #editor .cm-selectionBackground {
   background: var(--selection) !important;
 }
-#editor .math {
-  color: var(--math);
-}
-#editor .math-delimiter {
-  color: var(--math);
-  font-weight: 640;
-}
 #editor .cm-cursor {
   border-color: var(--accent);
 }
@@ -165,50 +158,6 @@
     flex: 0 1 var(--measure);
     min-width: 0;
   }
-}
-#editor .math-preview {
-  cursor: default;
-  margin-block: 0.25em;
-  background: color-mix(in srgb, var(--tint) 48%, transparent);
-  border-radius: 6px;
-  pointer-events: none;
-}
-#editor .inline-math-preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  width: max-content;
-  max-width: min(32em, calc(100vw - 16px));
-  max-height: min(12em, 30dvh);
-  padding: 4px;
-  border-radius: 8px;
-  box-shadow: 0 3px 12px #1627351f;
-  font-size: calc(var(--size, 15px) * 1.2);
-  line-height: 1.25;
-  overflow: hidden;
-  pointer-events: none;
-  user-select: none;
-}
-#editor .inline-math-preview > span {
-  max-width: 100%;
-  padding: 2px 7px;
-  overflow: hidden;
-  white-space: nowrap;
-  border-radius: 5px;
-}
-#editor .inline-math-preview > span:not(:only-child) {
-  background: var(--soft);
-}
-#editor .inline-math-preview > span.active:not(:only-child) {
-  background: var(--tint);
-  color: var(--accent);
-}
-#editor .inline-math-preview .katex {
-  font-size: 1.07em;
-}
-#editor .cm-editor:not(.cm-focused) .inline-math-preview {
-  visibility: hidden;
 }
 :root[data-theme='dark'] #editor .diagram {
   filter: invert(0.9) hue-rotate(180deg);

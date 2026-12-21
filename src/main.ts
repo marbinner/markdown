@@ -10,8 +10,12 @@ import { editor } from './editor'
 import { fileActions } from './fileActions'
 import { showStatus, backupDetails } from './status'
 import { files } from './files'
-import { documentOutline } from './outline'
-import { availableName, noteName, visible } from './notebook'
+import { createFeatureEditor } from './core/featureEditor'
+import { wordCount } from './features/word-count'
+import { documentOutline } from './features/outline'
+import { mathEditing } from './features/math'
+import { noteLinks } from './features/links/completion'
+import { availableName, noteName } from './notebook'
 import { preview } from './preview'
 import { openStore } from './store'
 import { autosave } from './autosave'
@@ -23,9 +27,8 @@ import { bindKeyboard } from './keyboard'
 import { picker, type PickerSelection } from './picker'
 import { appearance, workspace } from './workspace'
 import { recover } from './recovery'
-import { backlinks, linkAt } from './links'
 import { notebookSession } from './notebookSession'
-import { editorEvents, exposeEditor } from './events'
+import { exposeEditor } from './events'
 import { editorSnapshot } from './editorContext'
 import { activity } from './activity'
 import { showGuide } from './guide'
@@ -39,7 +42,6 @@ async function start() {
   const session = notebookSession(store)
   const { current, list, path: activePath } = session
   const activityLog = activity()
-  let statsTimer = 0
   const local = autosave(store, status, failSave)
   let agent: ReturnType<typeof connectAgent> | undefined
   const sync = new Sync(store, {
@@ -48,20 +50,15 @@ async function start() {
     message: notify,
   })
   await sync.init()
-  const outline = documentOutline(
-    (line) => openNote(activePath(), line),
-    () => command('outline'),
-  )
   const cm = editor($('#editor'), current(), {
     path: activePath,
-    list,
+    extensions: [noteLinks(activePath, list), mathEditing],
     command,
     mode(mode) {
       $('#mode').textContent = mode.toUpperCase()
       $('#mode').classList.toggle('insert', mode === 'insert')
     },
     cursor(head, line, column) {
-      outline.cursor(line)
       $('#position').textContent = 'Ln ' + line + ', Col ' + column
       if (head !== current().cursor) {
         current().cursor = head
@@ -75,15 +72,23 @@ async function start() {
       local.schedule(activePath())
       if (starting) status()
       sync.edit()
-      render()
     },
   })
   const { view } = cm
-  const live = preview(view, notify, outline.update)
+  const api = createFeatureEditor({
+    cm,
+    session,
+    store,
+    openNote: (...args) => openNote(...args),
+    command,
+  })
+  const outline = documentOutline(api, () => command('outline'))
   const layout = workspace(view, outline)
   const tree = files(list, activePath, (path) => openNote(path), layout.focus)
-  const book = session.attach({ cm, tree, outline, sync, local, render, status, failSave })
+  const book = session.attach({ cm, tree, sync, local, status, failSave })
   const { openNote, save, add, moveOrDelete, agentCommit, title } = book
+  const live = preview(view, api, outline.update)
+  wordCount(api)
   exposeEditor(cm.position)
   agent = connectAgent({
     store,
@@ -108,31 +113,6 @@ async function start() {
   function failSave(e: unknown) {
     notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
     status()
-  }
-  function refreshPreview() {
-    live.update({
-      text: current().text,
-      macros: settings.macros.join('\n'),
-      numbered: settings.numbered,
-    })
-  }
-  editorEvents.subscribe((event) => {
-    if (
-      event.type === 'settings.changed' &&
-      (event.fields.includes('macros') || event.fields.includes('numbered'))
-    )
-      refreshPreview()
-  })
-  function render() {
-    refreshPreview()
-    clearTimeout(statsTimer)
-    statsTimer = window.setTimeout(() => {
-      const words =
-        current()
-          .text.replace(/!\[[^\]]*\]\([^)]+\)/g, '')
-          .match(/[\p{L}\d]+/gu)?.length || 0
-      $('#words').textContent = words + ' word' + (words === 1 ? '' : 's')
-    }, 180)
   }
   function status() {
     agent?.refreshAccess()
@@ -168,42 +148,6 @@ async function start() {
     if (origin === 'user') layout.focus()
     return saved
   }
-  async function incoming() {
-    const target = activePath()
-    const matches = await backlinks(target, list())
-    if (target !== activePath() || dialog.open) return
-    if (!matches.size) return notify('No other notes link here yet.')
-    picker('backlinks', {
-      notes: new Map([...matches].map(([path, m]) => [path, m.note])),
-      selected: activePath(),
-      recent: store.recent,
-      run: command,
-      open(path) {
-        const { line, column } = matches.get(path)!
-        openNote(path, line, column)
-      },
-    })
-  }
-  function template() {
-    const templates = list().filter((n) => n.path.startsWith('Templates/'))
-    if (!templates.length) return notify('Save a note in Templates/ to use it as a template.')
-    picker('template', {
-      notes: new Map(templates.map((n) => [n.path, n])),
-      selected: activePath(),
-      recent: store.recent,
-      run: command,
-      open(path) {
-        const note = visible(notes.get(path))
-        if (!note) return notify('Template no longer available')
-        view.dispatch({
-          ...view.state.replaceSelection(note.text),
-          userEvent: 'input.paste',
-          scrollIntoView: true,
-        })
-        view.focus()
-      },
-    })
-  }
   function showPicker(name: 'open' | 'new' | 'grepnotes' | 'commands', restore?: PickerSelection) {
     picker(
       name,
@@ -221,7 +165,7 @@ async function start() {
   function command(name: string, arg?: string) {
     runCommand(name, arg)
   }
-  const runCommand = commands({
+  const runCommand = commands(api, {
     ...layout.actions,
     findtext: cm.findText,
     search: () => openSearchPanel(view),
@@ -280,18 +224,10 @@ async function start() {
         notify(message(e))
       }
     },
-    backlinks: incoming,
-    template,
-    follow: () => {
-      const path = linkAt(current(), view.state.selection.main.head)
-      if (path) openNote(path)
-      else notify('Place the cursor on a Markdown note link')
-    },
   })
   bindKeyboard(view, command, tree, outline, () => agent?.close())
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
   title()
-  render()
   status()
   if (current().cursor)
     view.dispatch({ effects: EditorView.scrollIntoView(current().cursor, { y: 'center' }) })

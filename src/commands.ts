@@ -1,3 +1,5 @@
+import type { FeatureEditor } from './core/featureEditor'
+import { featureCommands } from './features/commands.ts'
 import { fuzzy } from './search.ts'
 import { indexPhrases, paletteTerms } from './paletteMatch.ts'
 
@@ -5,10 +7,15 @@ type Definition = {
   label: string
   leader?: string
   shortcut?: string
+  vim?: string
   /** Comma-separated search phrases. Only aliases are registered with Vim. */
   phrases?: string
   prefix?: string
   aliases?: string[]
+}
+
+export type FeatureCommand = Definition & {
+  run(editor: FeatureEditor, argument?: string): void | Promise<void>
 }
 
 // Stable IDs are shared by the palette, menus, keyboard router and Vim.
@@ -261,11 +268,6 @@ export const definitions = {
     phrases:
       'download all notes, download all files, export all notes, backup, backup notebook, back up all notes, zip backup, download notebook, save everything',
   },
-  follow: {
-    label: 'Follow a Markdown link',
-    shortcut: 'gf',
-    phrases: 'open link, go to link, follow note link, jump to linked note',
-  },
   wq: { label: 'Save and open files', phrases: 'save and quit, save and switch files' },
   back: {
     label: 'Go back',
@@ -284,15 +286,7 @@ export const definitions = {
     phrases: 'open by path, open path, create by filename',
   },
   quit: { label: 'Open the file picker', prefix: 'q', phrases: 'file picker, open picker' },
-  template: {
-    label: 'Insert a note template',
-    phrases: 'use template, insert snippet, insert boilerplate, apply template',
-  },
-  backlinks: {
-    label: 'Find notes linking here',
-    phrases:
-      'backlinks, incoming links, references, links to this note, who links here, linked mentions',
-  },
+  ...featureCommands,
   diagram: {
     label: 'Insert Mermaid diagram',
     phrases: 'draw diagram, create flowchart, flow chart, insert graph, mermaid chart, add diagram',
@@ -311,7 +305,10 @@ export const definitions = {
 } satisfies Record<string, Definition>
 export type CommandId = keyof typeof definitions
 export type ActionId = Exclude<CommandId, `${string} ${string}`>
-export type CommandHandlers = Record<ActionId, (arg?: string) => unknown>
+export type CommandHandlers = Record<
+  Exclude<ActionId, keyof typeof featureCommands>,
+  (arg?: string) => unknown
+>
 export type Bindings = Record<
   | { [K in CommandId]: (typeof definitions)[K] extends { leader: string } ? K : never }[CommandId]
   | 'find'
@@ -327,6 +324,7 @@ export const bindings = Object.fromEntries([
 export const exNames = new Set<string>()
 export const exPrefixes: Record<string, string> = {}
 export const aliases: Record<string, string> = {}
+export const normalKeys = new Map<string, CommandId>()
 export const shortcutKeys = new Map<string, CommandId>()
 for (const [id, def] of entries) {
   if (!id.includes(' ')) exNames.add(id)
@@ -335,13 +333,18 @@ for (const [id, def] of entries) {
     exNames.add(alias)
     aliases[alias] = id
   }
+  if (def.vim) normalKeys.set(def.vim, id)
   if (def.shortcut) shortcutKeys.set(def.shortcut.toLowerCase(), id)
 }
 
-export function commands(handlers: CommandHandlers) {
+export function commands(editor: FeatureEditor, handlers: CommandHandlers) {
+  const actions: Record<string, (arg?: string) => unknown> = { ...handlers }
+  for (const [id, feature] of Object.entries<FeatureCommand>(featureCommands)) {
+    actions[id] = (arg) => feature.run(editor, arg)
+  }
   return (name: string, arg?: string): void => {
     const [id, param] = name.split(' ')
-    if (Object.hasOwn(handlers, id)) void handlers[id as ActionId](arg ?? param)
+    if (Object.hasOwn(actions, id)) void actions[id](arg ?? param)
   }
 }
 
@@ -397,6 +400,7 @@ export function commandSearch(keys: Bindings) {
   const indexed = entries.map(([id, def]) => {
     const shortcuts = [
       def.shortcut,
+      def.vim,
       ...[id, ...(def.aliases ?? [])].map(
         (key) => keys[key as keyof Bindings] && 'Space ' + keys[key as keyof Bindings],
       ),

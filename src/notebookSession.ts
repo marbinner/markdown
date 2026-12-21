@@ -6,7 +6,6 @@ import type { files } from './files'
 import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from './events'
 import { navigation } from './navigation'
-import type { documentOutline } from './outline'
 import type { Store } from './store'
 import type { Sync } from './sync'
 import { $, dialog, notify } from './ui'
@@ -14,10 +13,8 @@ import { $, dialog, notify } from './ui'
 type SessionUI = {
   cm: ReturnType<typeof editor>
   tree: ReturnType<typeof files>
-  outline: ReturnType<typeof documentOutline>
   sync: Sync
   local: ReturnType<typeof autosave>
-  render: () => void
   status: () => void
   failSave: (error: unknown) => void
 }
@@ -38,7 +35,7 @@ export function notebookSession(store: Store) {
   const current = () => notes.get(selected)!
   const history = navigation()
 
-  function attach({ cm, tree, outline, sync, local, render, status, failSave }: SessionUI) {
+  function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
     const { view } = cm
     const locationHere = () => ({ path: selected, offset: view.state.selection.main.head })
     store.watch((paths) => {
@@ -53,7 +50,6 @@ export function notebookSession(store: Store) {
         load(firstNote())
       } else if (paths.includes(selected) && view.state.doc.toString() !== lineFeeds(current().text)) {
         cm.replaceText(current().text, 'external')
-        render()
       }
       tree.draw()
       if (dialog.open) dialog.querySelector('#picker input')?.dispatchEvent(new Event('input'))
@@ -69,10 +65,8 @@ export function notebookSession(store: Store) {
     }
     function load(path: string) {
       selected = path
-      outline.reset()
       cm.load(current())
       title()
-      render()
       status()
     }
     function travel(direction: -1 | 1) {
@@ -120,7 +114,6 @@ export function notebookSession(store: Store) {
           // Map the writing position through incoming edits just as we do for
           // another tab. Reloading the buffer loses selection and undo history.
           cm.replaceText(current().text, 'external')
-          render()
         }
         tree.draw()
       }
@@ -145,7 +138,6 @@ export function notebookSession(store: Store) {
         load(firstNote())
       } else if (active) {
         cm.replaceText(active.text)
-        render()
       }
       tree.draw()
       sync.edit()

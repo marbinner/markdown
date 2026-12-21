@@ -1,9 +1,6 @@
-import { Compartment, EditorState, Transaction } from '@codemirror/state'
+import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state'
 import {
   EditorView,
-  Decoration,
-  ViewPlugin,
-  MatchDecorator,
   keymap,
   drawSelection,
   lineNumbers,
@@ -23,18 +20,16 @@ import {
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { openSearchPanel, searchKeymap } from '@codemirror/search'
-import { noteLinks } from './links'
 import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
-import { inlineMath } from './inlineMath'
 import { editorPosition } from './editorContext'
 import { documentChange } from './changes'
 import { editorEvents } from './events'
 import { settings } from './config'
-import { aliases, exNames, exPrefixes } from './commands'
+import { aliases, exNames, exPrefixes, normalKeys } from './commands'
 import { lineFeeds, type Note } from './notebook'
 
 class BlockNumber extends GutterMarker {
@@ -67,23 +62,10 @@ const style = HighlightStyle.define([
   { tag: tags.list, color: 'var(--text)' },
   { tag: tags.processingInstruction, color: 'var(--accent)' },
 ])
-const maths = new MatchDecorator({
-  regexp: /\$\$|\$[^$\n]+\$|\\[a-zA-Z]+|\\[()[\]]/g,
-  decoration: (match) => Decoration.mark({ class: match[0] === '$$' ? 'math-delimiter' : 'math' }),
-})
-const decorateMath = ViewPlugin.define(
-  (view) => ({
-    set: maths.createDeco(view),
-    update(u) {
-      this.set = maths.updateDeco(u, this.set)
-    },
-  }),
-  { decorations: (p) => p.set },
-)
 
 interface Actions {
   path: () => string
-  list: () => Note[]
+  extensions: Extension
   change: (text: string, transactions: readonly Transaction[]) => void
   cursor: (head: number, line: number, column: number) => void
   command: (name: string, arg?: string) => void
@@ -148,11 +130,9 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           completeHTMLTags: false,
           codeLanguages: languages,
         }),
-        noteLinks(actions.path, actions.list),
         syntaxHighlighting(style),
-        decorateMath,
         liveBlocks,
-        inlineMath,
+        actions.extensions,
         highlightActiveLine(),
         highlightActiveLineGutter(),
         EditorView.contentAttributes.of({
@@ -227,7 +207,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     }
   }
   mapKeys()
-  Vim.map('gf', ':follow<CR>', 'normal')
+  for (const [key, id] of normalKeys) Vim.map(key, ':' + id + '<CR>', 'normal')
   // Cache only recent CodeMirror states. The note map remains
   // authoritative if sync, another tab, or a tool edited an inactive buffer.
   type Buffer = { state: EditorState; scroll: ReturnType<EditorView['scrollSnapshot']> }

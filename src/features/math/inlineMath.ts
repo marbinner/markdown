@@ -1,9 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
 import { Facet, type EditorState } from '@codemirror/state'
 import { repositionTooltips, showTooltip, type EditorView, type TooltipView } from '@codemirror/view'
-import { settings } from './config'
-import { liveBlocks } from './live'
-import type { mathRenderer } from './math'
+import { settings } from '../../config'
+import { liveBlocks } from '../../live'
+import type { mathRenderer } from '../../math'
 
 type Equation = { from: number; to: number; source: string }
 
@@ -93,7 +93,7 @@ function createPreview(view: EditorView): TooltipView {
     if (last === line && definitions === macros) return
     if (!render || definitions !== macros) {
       // Leave KaTeX off the editor's startup path and ignore late loads.
-      const math = await import('./math').catch(() => null)
+      const math = await import('../../math').catch(() => null)
       if (!math || !dom.isConnected || view.state.facet(preview) !== line) return
       render = math.mathRenderer(definitions)
       macros = definitions

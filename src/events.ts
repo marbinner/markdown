@@ -36,6 +36,14 @@ export function createEventStream() {
       listeners.delete(listener)
     }
   }
+  function on<T extends EditorEvent['type']>(
+    type: T,
+    listener: (event: EditorEvent & { type: T }) => void,
+  ) {
+    return subscribe((event) => {
+      if (event.type === type) listener(event as EditorEvent & { type: T })
+    })
+  }
   function publish(payload: Payload) {
     if (payload.type === 'settings.changed') Object.freeze(payload.fields)
     const event: EditorEvent = Object.freeze({
@@ -52,7 +60,7 @@ export function createEventStream() {
       }
     }
   }
-  return { subscribe, publish }
+  return { subscribe, on, publish }
 }
 
 export const editorEvents = createEventStream()

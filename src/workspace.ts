@@ -1,6 +1,6 @@
 import { EditorView } from '@codemirror/view'
 import { liveMode } from './live'
-import type { documentOutline } from './outline'
+import type { documentOutline } from './features/outline'
 import { saveSettings, settings } from './config'
 import { defaultSize, fontRange, widthRange, type Command, type Settings } from './settings'
 import { $, dropdown, notify, setIcon } from './ui'

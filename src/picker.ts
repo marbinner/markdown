@@ -5,7 +5,8 @@ import { noteName, visible, visibleNotes, type Note } from './notebook'
 import { settings } from './config'
 import { definitions, commandSearch, type PaletteAction } from './commands'
 
-type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | 'template' | 'backlinks'
+// A titled subset only offers existing notes supplied by the caller.
+type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | { title: string }
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
 export type PickerSelection = { query: string; path: string; index: number }
 type Options = {
@@ -33,11 +34,12 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const palette = mode === 'commands' ? commandSearch(settings.keys) : undefined
   const read = noteIndex()
-  const subset = mode === 'template' || mode === 'backlinks'
+  const subset = typeof mode === 'object'
+  const title = subset ? mode.title : definitions[mode].label
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
   const placeholder = subset
-    ? definitions[mode].label
+    ? title
     : palette
       ? 'Search actions or keybindings…'
       : content
@@ -46,7 +48,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
           ? 'New path, e.g. Research/Limits.md'
           : 'Search filenames and text or type a new path…'
   modal(
-    definitions[mode].label,
+    title,
     `
     <div id="picker">
       <div class="query"><i></i>

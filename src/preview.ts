@@ -1,3 +1,5 @@
+import type { FeatureEditor } from './core/featureEditor'
+import { settings } from './config'
 import { renderFences } from './fences'
 import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from './render'
@@ -41,7 +43,7 @@ function backgroundRenderer() {
 
 export function preview(
   view: EditorView,
-  error: (msg: string) => void,
+  editor: Pick<FeatureEditor, 'on' | 'text' | 'notify'>,
   outline: (blocks: Block[]) => void,
 ) {
   const render = backgroundRenderer()
@@ -74,7 +76,7 @@ export function preview(
       if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
-      if (!blocks) error('Preview unavailable. Markdown source is preserved.')
+      if (!blocks) editor.notify('Preview unavailable. Markdown source is preserved.')
     }
   }
   function ready() {
@@ -85,10 +87,15 @@ export function preview(
     })
     return running
   }
-  function update(input: Omit<RenderInput, 'draft'>) {
+  function update() {
     last = undefined
     revision++
-    pending = { ...input, draft: view.state.field(liveBlocks).draft }
+    pending = {
+      text: editor.text(),
+      macros: settings.macros.join('\n'),
+      numbered: settings.numbered,
+      draft: view.state.field(liveBlocks).draft,
+    }
     if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
 
@@ -117,5 +124,10 @@ export function preview(
     printed?.remove()
     printed = undefined
   })
-  return { update, html }
+  editor.on('note.opened', update)
+  editor.on('document.changed', update)
+  editor.on('settings.changed', ({ fields }) => {
+    if (fields.includes('macros') || fields.includes('numbered')) update()
+  })
+  return { html }
 }

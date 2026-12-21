@@ -1,7 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { shortcutKeys } from './commands'
 import { $, dialog } from './ui'
-import type { documentOutline } from './outline'
+import type { documentOutline } from './features/outline'
 import type { files } from './files'
 
 export function bindKeyboard(
