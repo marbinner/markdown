@@ -340,6 +340,59 @@ test('live view follows the cursor and selection, rerenders edits and preserves 
   expect(await readFile(await download.path(), 'utf8')).toEqual(source)
 })
 
+test('typing display math above a live preview preserves the following line breaks', async ({
+  page,
+}) => {
+  const after = '\n\nNext paragraph\n\nLast paragraph'
+  await importNote(page, 'Before\n\n' + after)
+  await page.keyboard.type('2ji$$')
+  const preview = page.locator('.math-preview')
+  await expect(preview).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.cm-activeLine + .math-preview')).toBeVisible()
+  await page.keyboard.type('x')
+  await expect(preview.locator('annotation')).toHaveText('x')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('$$')
+  await expect(preview.locator('annotation')).toHaveText('x')
+  await page.keyboard.press('Escape')
+  const downloading = page.waitForEvent('download')
+  await page.keyboard.type(':export md')
+  await page.keyboard.press('Enter')
+  const download = await downloading
+  expect(await readFile(await download.path(), 'utf8')).toEqual('Before\n\n$$\nx\n$$' + after)
+})
+
+test('a new math draft leaves adjacent prose and later equations in place', async ({ page }) => {
+  await importNote(page, 'Before\n\nAfter **this**\n\n$$\ny=2\n$$')
+  await page.keyboard.type('ji$$')
+  const preview = page.locator('.math-preview annotation')
+  const equation = page.locator('.live-block:not(.math-preview) annotation')
+  await expect(preview).toHaveText('\\square')
+  await expect(page.locator('.live-block strong')).toHaveText('this')
+  await expect(equation).toHaveText('y=2')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('x=1')
+  await expect(preview).toHaveText('x=1')
+  await expect(page.locator('.math-preview + .live-block strong')).toHaveText('this')
+  await expect(equation).toHaveText('y=2')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('$$')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('j')
+  await expect(page.locator('.cm-activeLine')).toHaveText('After **this**')
+  await expect(equation).toHaveText(['x=1', 'y=2'])
+
+  // Insert a blank line above the existing equation without reopening it as a draft.
+  await page.keyboard.type('2j0i')
+  await expect(page.locator('#position')).toHaveText('Ln 7, Col 1')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.cm-activeLine')).toHaveText('$$')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('.cm-activeLine')).toHaveText('y=2')
+  await expect(preview).toHaveText('y=2')
+})
+
 test('switching layouts and restoring a long note keep the active source line visible', async ({
   page,
 }) => {
@@ -378,6 +431,31 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
+})
+
+test('command and file queries stay centered as results change and scroll', async ({ page }) => {
+  const query = page.getByRole('combobox')
+  for (const [width, height] of [
+    [1400, 900],
+    [390, 844],
+    [768, 360],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const key of ['Control+p', 'Control+o']) {
+      await page.keyboard.press(key)
+      await expect(query).toBeFocused()
+      await expect(query).toHaveCSS('text-align', 'center')
+      for (const text of ['', 'Gaussian']) {
+        await query.fill(text)
+        await page.keyboard.press('ArrowUp')
+        const box = (await query.boundingBox())!
+        expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
+        expect(box.y + box.height / 2).toBeCloseTo(height / 2, 0)
+        await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
+      }
+    }
+    await page.keyboard.press('Escape')
+  }
 })
 
 test('Ctrl P searches commands and Vim keys, Ctrl O opens notes and both switch pickers', async ({

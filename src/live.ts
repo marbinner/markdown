@@ -4,9 +4,10 @@ import {
   StateField,
   type SelectionRange,
   type Text,
+  type Transaction,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
-import type { Block } from './render'
+import type { Block, MathDraft } from './render'
 import { settings } from './config'
 
 export const rendered = StateEffect.define<Block[]>()
@@ -99,7 +100,7 @@ function replacements(doc: Text, blocks: Block[]) {
     // Markdown-it includes trailing blank lines on some lists. They remain
     // editable separators between blocks, even when the list is rendered.
     let last = endLine
-    while (last > line + 1 && !doc.line(last).text.trim()) last--
+    while (!math?.open && last > line + 1 && !doc.line(last).text.trim()) last--
     const to = doc.line(last).to
     if (to <= from) continue
     const widget = new RenderedBlock(html, to - from, math)
@@ -113,6 +114,33 @@ type LiveState = {
   all: DecorationSet | null
   visible: DecorationSet
   preview: DecorationSet
+  draft?: MathDraft
+}
+
+// Only extend a newly typed opener through lines inserted into it. Existing
+// paragraphs and the next equation's opener belong to the rest of the note.
+function editDraft(tr: Transaction, draft: MathDraft | undefined, first: number, last: number) {
+  if (!tr.isUserEvent('input') && !tr.isUserEvent('delete')) return
+  const doc = tr.newDoc
+  if (draft) {
+    const before = tr.startState.doc
+    const from = before.line(draft.line + 1).from
+    const to = before.line(draft.endLine).to
+    if (first >= from && last <= to) {
+      const end = tr.changes.mapPos(to, 1)
+      if (end - from > 4096) return
+      const text = doc.sliceString(from, end).trimStart()
+      if (text.startsWith('$$') && !/\$\$[ \t]*$/m.test(text.slice(2)))
+        return { line: draft.line, endLine: doc.lineAt(end).number }
+      return
+    }
+  }
+  // Enter before an existing opener also lands on a line containing just $$.
+  const { head } = tr.newSelection.main
+  const line = doc.lineAt(head)
+  if (tr.isUserEvent('input') && head === line.to && /^ {0,3}\$\$$/.test(line.text))
+    return { line: line.number - 1, endLine: line.number }
+  return undefined
 }
 
 // Block replacements must be supplied directly by editor state so that
@@ -125,8 +153,8 @@ export const liveBlocks = StateField.define<LiveState>({
     preview: Decoration.none,
   }),
   update(value, tr) {
-    let { enabled, all } = value
-    if (tr.docChanged && all) {
+    let { enabled, all, draft } = value
+    if (tr.docChanged) {
       // Only check blocks near the edit. CodeMirror can shift the rest of the
       // rendered document without visiting every block on each keystroke.
       let first = tr.startState.doc.length,
@@ -135,19 +163,22 @@ export const liveBlocks = StateField.define<LiveState>({
         first = Math.min(first, from)
         last = to
       })
-      all = all
-        .update({
-          filterFrom: first,
-          filterTo: last,
-          filter: (start, end) => !tr.changes.touchesRange(start, end),
-        })
-        .map(tr.changes)
+      draft = editDraft(tr, draft, first, last)
+      if (all)
+        all = all
+          .update({
+            filterFrom: first,
+            filterTo: last,
+            filter: (start, end) => !tr.changes.touchesRange(start, end),
+          })
+          .map(tr.changes)
     }
     for (const effect of tr.effects) {
       if (effect.is(rendered)) all = replacements(tr.newDoc, effect.value)
       if (effect.is(liveMode)) enabled = effect.value
     }
-    if (all === value.all && enabled === value.enabled && (!enabled || !tr.selection)) return value
+    if (!tr.docChanged && all === value.all && enabled === value.enabled && (!enabled || !tr.selection))
+      return value
     const selected = tr.newSelection.ranges
     const visible =
       enabled && all
@@ -168,14 +199,20 @@ export const liveBlocks = StateField.define<LiveState>({
           if (!math || (head > to && !(math.open && tr.newDoc.lineAt(head).length === 0))) return
           const html = math.preview ?? widget.html
           if (!html.includes('katex-display')) return
+          // Keep the newline on the editable line. A block widget after its
+          // last character can swallow that break when CodeMirror reads input.
+          const end = Math.max(to, head)
+          const following = end < tr.newDoc.length
           preview = Decoration.set([
-            Decoration.widget({ block: true, side: 1, widget: new MathPreview(html) }).range(
-              Math.max(to, head),
-            ),
+            Decoration.widget({
+              block: true,
+              side: following ? -1 : 1,
+              widget: new MathPreview(html),
+            }).range(following ? end + 1 : end),
           ])
         })
     }
-    return { enabled, all, visible, preview }
+    return { enabled, all, visible, preview, draft }
   },
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.visible),

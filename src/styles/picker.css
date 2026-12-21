@@ -1,6 +1,9 @@
 dialog:has(#picker) {
+  /* Keep the query centered while the results grow and scroll below it. */
+  --query-height: 54px;
+  --results-space: calc(50dvh - var(--query-height) / 2 - 18px);
   width: min(580px, 94vw);
-  margin: min(15dvh, 128px) auto auto;
+  margin: calc(50dvh - var(--query-height) / 2 - 1px) auto auto;
   padding: 0;
   border-radius: 14px;
   overflow: hidden;
@@ -26,34 +29,38 @@ dialog:has(#picker)::backdrop {
   gap: 10px;
 }
 .query {
-  padding-inline: 20px;
+  position: relative;
+  padding-inline: 47px;
   color: var(--muted);
 }
 .query svg {
+  position: absolute;
+  left: 20px;
   width: 17px;
   height: 17px;
-  flex: none;
 }
 dialog #picker .query input {
   min-width: 0;
   flex: 1;
+  height: var(--query-height);
+  text-align: center;
   font:
     500 16px/1.5 Inter,
     sans-serif;
   color: var(--heading);
   border: none;
   background: none;
-  padding: 15px 0;
+  padding: 0;
   outline: none;
 }
 .matches {
   display: flex;
   border-top: 1px solid var(--border);
-  height: min(55dvh, 430px);
+  height: min(var(--results-space), 430px);
 }
 #picker:not(:has(#excerpt)) .matches {
   height: auto;
-  max-height: min(55dvh, 410px);
+  max-height: min(var(--results-space), 410px);
 }
 .matches:has(#results:empty) {
   display: none;

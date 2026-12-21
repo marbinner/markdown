@@ -88,7 +88,7 @@ export function preview(
   function update(text: string, macros: string) {
     last = undefined
     revision++
-    pending = { text, macros }
+    pending = { text, macros, draft: view.state.field(liveBlocks).draft }
     if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
 

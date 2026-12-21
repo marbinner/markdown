@@ -14,7 +14,8 @@ export type Block = {
   fence?: { name: string; text: string }
   math?: { preview?: string; open: boolean }
 }
-export type RenderInput = { text: string; macros: string }
+export type MathDraft = { line: number; endLine: number }
+export type RenderInput = { text: string; macros: string; draft?: MathDraft }
 
 // Reuse the parser and its formula cache until the macro definitions change.
 export function documentRenderer() {
@@ -25,7 +26,7 @@ export function documentRenderer() {
       render = renderer(input.macros)
       macros = input.macros
     }
-    return render(input.text)
+    return render(input.text, input.draft)
   }
 }
 
@@ -73,6 +74,28 @@ export function renderer(input: string) {
     mathFence: true,
     render: formula,
   })
+  // Bound an unfinished equation before the TeX parser looks for a closing
+  // delimiter elsewhere. Keep the literal Markdown as its non-preview output.
+  md.block.ruler.before(
+    'math_block_dollar',
+    'math_draft',
+    (state, line, end, silent) => {
+      const range = state.env.draft as MathDraft | undefined
+      if (range?.line !== line || state.level || range.endLine <= line) return false
+      if (!silent) {
+        // CodeMirror includes an empty final line after a trailing newline.
+        state.line = Math.min(end, range.endLine)
+        const token = state.push('math_draft', '', 0)
+        token.map = [line, range.endLine]
+        token.content = state.getLines(line, state.line, 0, false)
+      }
+      return true
+    },
+    { alt: ['paragraph'] },
+  )
+  md.renderer.rules.math_draft = (tokens, i) =>
+    '<pre>' + md.utils.escapeHtml(tokens[i].content) + '</pre>'
+
   function draft(source: string) {
     const text = source.trim()
     if (text.length > 4096) return
@@ -114,8 +137,8 @@ export function renderer(input: string) {
     }
     return self.renderToken(tokens, i, opts)
   }
-  return (source: string): Block[] => {
-    const env = {}
+  return (source: string, activeDraft?: MathDraft): Block[] => {
+    const env = { draft: activeDraft }
     const lines = source.includes('$$') ? source.split('\n') : undefined
     const tokens = md.parse(source, env)
     const blocks: Block[] = []

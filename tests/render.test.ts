@@ -77,3 +77,14 @@ test('draft math stays out of exports and ordinary code never gets speculative m
   assert.equal(render('~~~txt\n$$\nx_\n~~~')[0].math, undefined)
   assert.equal(render('$$\nx^2\n$$')[0].math?.open, false)
 })
+
+test('a draft ends at the last typed line and keeps its literal source safe for export', () => {
+  const text = '$$\nx < y\n## Next\n\n$$\nz\n$$'
+  const [draft, heading, equation] = render(text, { line: 0, endLine: 2 })
+  assert.equal(draft.html, '<pre>$$\nx &lt; y</pre>')
+  assert.match(draft.math?.preview ?? '', /katex-display/)
+  assert.equal(heading.heading?.line, 3)
+  assert.equal(equation.math?.open, false)
+  const code = '~~~txt\n$$\nx < y\n~~~'
+  assert.deepEqual(render(code, { line: 1, endLine: 3 }), render(code))
+})
