@@ -26,6 +26,7 @@ import { recover } from './recovery'
 import { backlinks, linkAt } from './links'
 import { notebookSession } from './notebookSession'
 import { activity } from './activity'
+import { showGuide } from './guide'
 
 const app = $('#app')
 appearance()
@@ -85,8 +86,10 @@ async function start() {
   agent = connectAgent(view, {
     store,
     path: activePath,
-    activity: () => activityLog.summary(store.recent),
+    activity: () => activityLog.summary(activePath(), view.state.doc),
+    clearActivity: activityLog.clear,
     focusEditor: layout.focus,
+    applySettings: (next) => configure(next, false),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
   })
@@ -132,12 +135,13 @@ async function start() {
   $('#mode').onclick = () => command('togglevim')
   $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
+  $('#guide-button').onclick = () => command('guide')
   $('#settings').onclick = () => command('config')
   function timeline() {
     const path = activePath()
     void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
-  function configure(patch: Partial<Settings>) {
+  function configure(patch: Partial<Settings>, focus = true) {
     const macros = settings.macros.join('\n')
     const saved = saveSettings(patch)
     appearance()
@@ -146,7 +150,7 @@ async function start() {
     tree.show(settings.sidebar, false)
     layout.update()
     if (macros !== settings.macros.join('\n')) render()
-    layout.focus()
+    if (focus) layout.focus()
     return saved
   }
   async function incoming() {
@@ -211,6 +215,7 @@ async function start() {
     },
     trace: () => agent?.trace(),
     instructions: () => agent?.open('instructions'),
+    guide: showGuide,
     usage: () => agent?.open('usage'),
     agent: () => agent?.open(),
     notes: () => tree.show(),

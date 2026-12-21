@@ -1,10 +1,11 @@
-import { Agent, type AgentEvent } from '@earendil-works/pi-agent-core'
+import { Agent, type AgentEvent, type AgentTool } from '@earendil-works/pi-agent-core'
 import { normalizeContext, type Message, type Model, type UserMessage } from '@earendil-works/pi-ai'
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions'
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate'
 import {
   compactionCut,
   history,
+  latestEditorContext,
   plain,
   reasoning,
   serializeForSummary,
@@ -42,6 +43,7 @@ function openRouter(id: string): Model<'openai-completions'> {
 
 interface Session {
   book: Notebook
+  editorTools: AgentTool[]
   log: Entry[]
   modelId: string
   instructions: string
@@ -55,6 +57,7 @@ interface Session {
 
 export function createRun({
   book,
+  editorTools,
   log,
   modelId,
   instructions,
@@ -76,7 +79,7 @@ export function createRun({
 
   async function compact(messages: Message[], force: boolean, signal?: AbortSignal) {
     const skipped = (current?.count ?? 0) - previous
-    const tail = messages.slice(skipped)
+    const tail = latestEditorContext(messages.slice(skipped))
     const prefix = current ? [summaryMessage(current.text)] : []
     const input = [...prefix, ...tail]
     // Keep long notebook discussions affordable even on million-token models.
@@ -119,7 +122,12 @@ export function createRun({
   }
 
   const agent = new Agent({
-    initialState: { model, tools: notebookTools(book, run), systemPrompt: prompt, messages: active },
+    initialState: {
+      model,
+      tools: [...notebookTools(book, run), ...editorTools],
+      systemPrompt: prompt,
+      messages: active,
+    },
     getApiKey: () => apiKey,
     identity: { attribution: null },
     toolExecution: 'sequential',

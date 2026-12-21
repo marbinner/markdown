@@ -11,6 +11,32 @@ export function plain(message: Message) {
   return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
 }
 
+// Historical cursor windows and diffs become stale as the user types. Keep
+// the original local trace, but replay only the path, line and explicit selection.
+export function latestEditorContext(messages: Message[]) {
+  const prefix = 'Editor context: '
+  let latest = true
+  const result = messages.slice()
+  for (let i = result.length - 1; i >= 0; i--) {
+    const m = result[i]
+    if (m.role !== 'user' || typeof m.content === 'string' || m.content.length < 2) continue
+    const [first, ...rest] = m.content
+    if (first.type !== 'text' || !first.text.startsWith(prefix)) continue
+    if (latest) {
+      latest = false
+      continue
+    }
+    try {
+      const { path, line, lines, selection } = JSON.parse(first.text.slice(prefix.length))
+      const text = prefix + JSON.stringify({ path, line, lines, selection })
+      result[i] = { ...m, content: [{ type: 'text', text }, ...rest] }
+    } catch {
+      // Keep older, unrecognized snapshots intact.
+    }
+  }
+  return result
+}
+
 // Only render text the provider explicitly shared. A signature can contain opaque replay data.
 export function reasoning(message: Pick<AssistantMessage, 'content'>) {
   return message.content

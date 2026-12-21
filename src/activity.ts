@@ -1,42 +1,127 @@
-import { Transaction } from '@codemirror/state'
+import { type ChangeDesc, type Text, type Transaction } from '@codemirror/state'
 
-type Edit = { path: string; line: number; action: string; inserted: number; removed: number; at: number }
+// Take bounded excerpts only when the user sends a message. A clipped credential
+// or embedded image can otherwise fill the entire context window.
+function excerpt(doc: Text, from: number, to: number) {
+  if (from >= to) return ''
+  const start = Math.max(0, from - 96)
+  const text = doc.sliceString(start, Math.min(doc.length, to + 96))
+  const skip =
+    /data:image\/[^;\s]+;base64,[\w+/=]+|(?:sk-or-|gh[pousr]_|github_pat_)[\w-]+|(?:api[_-]?key|password|secret|token)\s*[:=]\s*["']?[^\s"']+|[\w+/=]{160,}/gi
+  let result = ''
+  for (const match of text.matchAll(skip)) {
+    const a = start + match.index,
+      b = a + match[0].length
+    if (a >= to) break
+    if (b <= from) continue
+    result += doc.sliceString(from, Math.max(from, a)) + '[omitted]'
+    from = Math.min(b, to)
+  }
+  return result + doc.sliceString(from, to)
+}
 
-// CodeMirror user events describe intent (input.type, input.paste, delete,
-// undo...). Keep small summaries, never a keystroke log or deleted text.
+export function cursorContext(doc: Text, offset: number) {
+  const line = doc.lineAt(offset).number
+  const from = Math.max(doc.line(Math.max(1, line - 3)).from, offset - 480)
+  const to = Math.min(doc.line(Math.min(doc.lines, line + 3)).to, offset + 480)
+  return { before: excerpt(doc, from, offset), after: excerpt(doc, offset, to) }
+}
+
+type Edit = {
+  path: string
+  before: Text
+  after: Text
+  changes: ChangeDesc
+  at: number
+}
+
+function changeText(doc: Text, from: number, to: number) {
+  if (to - from <= 180) return excerpt(doc, from, to)
+  return excerpt(doc, from, from + 90) + '…' + excerpt(doc, to - 90, to)
+}
+
+type Diff = {
+  line: number
+  column: number
+  before: string
+  after: string
+  removed: number
+  inserted: number
+  secondsAgo: number
+}
+
+function diffs(edit: Edit, limit: number) {
+  const result: Diff[] = []
+  const secondsAgo = Math.max(0, Math.floor((Date.now() - edit.at) / 1000))
+  edit.changes.iterChangedRanges((from, to, start, end) => {
+    if (result.length >= limit) return
+    const before = changeText(edit.before, from, to)
+    const after = changeText(edit.after, start, end)
+    if (before === after && to - from === end - start) return
+    const line = edit.before.lineAt(from)
+    result.push({
+      line: line.number,
+      column: from - line.from + 1,
+      before,
+      after,
+      removed: to - from,
+      inserted: end - start,
+      secondsAgo,
+    })
+  })
+  return result
+}
+
 export function activity() {
+  // Compose adjacent typing, corrections and deletions into a single net edit.
+  // CodeMirror text is immutable and shares unchanged lines across snapshots.
   const edits: Edit[] = []
   function record(path: string, tr: Transaction) {
-    const action = tr.annotation(Transaction.userEvent) ?? 'edit'
+    if (!tr.docChanged || tr.isUserEvent('agent') || tr.isUserEvent('external')) return
     const now = Date.now()
-    const line = tr.startState.doc.lineAt(tr.startState.selection.main.head).number
-    let edit = edits[0]
-    if (
-      !edit ||
-      edit.path !== path ||
-      edit.action !== action ||
-      edit.line !== line ||
-      now - edit.at > 3000
-    ) {
-      edit = { path, line, action, inserted: 0, removed: 0, at: now }
-      edits.unshift(edit)
-      edits.length = Math.min(edits.length, 12)
+    const previous = edits[0]
+    let merge = false
+    if (previous?.path === path && previous.after === tr.startState.doc && now - previous.at <= 5000) {
+      previous.changes.iterChangedRanges((_a, _b, from, to) => {
+        if (!merge && tr.changes.touchesRange(from, to)) merge = true
+      })
     }
-    edit.at = now
-    tr.changes.iterChangedRanges((from, to, a, b) => {
-      edit.removed += to - from
-      edit.inserted += b - a
-    })
+    if (merge) {
+      previous.changes = previous.changes.composeDesc(tr.changes.desc)
+      previous.after = tr.newDoc
+      previous.at = now
+    } else {
+      edits.unshift({
+        path,
+        at: now,
+        before: tr.startState.doc,
+        after: tr.newDoc,
+        changes: tr.changes.desc,
+      })
+      if (edits.length > 6) edits.pop()
+    }
+  }
+  function summary(path: string, doc: Text) {
+    const recent = edits.filter((edit) => Date.now() - edit.at < 600000)
+    const recentActions = []
+    for (const edit of recent) {
+      if (edit.path !== path) continue
+      // An agent edit or a replacement from another tab starts a new baseline.
+      if (edit.after !== doc) break
+      recentActions.push(...diffs(edit, 3 - recentActions.length))
+      if (recentActions.length >= 3) break
+      doc = edit.before
+    }
+    return {
+      recentlyEdited: [...new Set(recent.map((e) => e.path))].slice(0, 3),
+      recentActions: recentActions.length ? recentActions : undefined,
+    }
   }
   return {
     record,
-    summary: (recent: string[]) => ({
-      recentlyViewed: recent.slice(0, 6),
-      recentlyEdited: [...new Set(edits.map((e) => e.path))].slice(0, 5),
-      recentActions: edits.slice(0, 6).map(({ at, ...e }) => ({
-        ...e,
-        secondsAgo: Math.max(0, Math.floor((Date.now() - at) / 1000)),
-      })),
-    }),
+    summary,
+    clear: () => {
+      edits.length = 0
+    },
   }
 }

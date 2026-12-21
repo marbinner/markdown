@@ -1,6 +1,7 @@
 import {
   createElement,
   type IconNode,
+  BookOpen,
   ArrowUp,
   Square,
   PanelLeft,
@@ -37,6 +38,7 @@ import {
   FolderOpen,
 } from 'lucide'
 const icons = {
+  BookOpen,
   ArrowUp,
   Square,
   PanelLeft,

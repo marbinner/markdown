@@ -96,6 +96,7 @@ export const definitions = {
   },
   trace: { label: 'Open agent trace', shortcut: 'Ctrl Shift Enter' },
   instructions: { label: 'Edit agent instructions' },
+  guide: { label: 'Editor guide', words: 'documentation manual help settings how to' },
   usage: { label: 'Agent token usage and cost' },
   source: { label: 'Show Markdown source' },
   left: { label: 'Align editor left' },

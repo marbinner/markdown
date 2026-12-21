@@ -1,4 +1,4 @@
-import type { activity } from '../activity'
+import { cursorContext, type activity } from '../activity'
 import { getCM } from '@replit/codemirror-vim'
 import type { EditorView } from '@codemirror/view'
 import { $, dialog, message, notify } from '../ui'
@@ -47,7 +47,10 @@ export function connectAgent(view: EditorView, host: EditorHost) {
                   offset,
                   column: offset - line.from + 1,
                   mode: vim ? vim.mode || 'normal' : 'text',
-                  ranges: selection.ranges.slice(0, 64).map(({ anchor, head }) => ({ anchor, head })),
+                  cursorContext: cursorContext(doc, offset),
+                  ranges: empty
+                    ? undefined
+                    : selection.ranges.slice(0, 64).map(({ anchor, head }) => ({ anchor, head })),
                   ...host.activity(),
                 }
               : {}

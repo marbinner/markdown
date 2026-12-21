@@ -1,6 +1,9 @@
 import type { Message, UserMessage } from '@earendil-works/pi-ai'
 import { $, icon, notify, message } from '../ui'
 import { settings } from '../config'
+import { showGuide } from '../guide'
+import { editorTools } from './editorTools'
+import { showContext, type Snapshot } from './snapshot'
 import { createTranscript, promptText } from './transcript'
 import { traceChannel, type Store } from '../store'
 import { undoRun, type Entry, type Notebook } from './notebook'
@@ -13,7 +16,9 @@ import './chat.css'
 
 export type Host = Notebook & {
   store: Store
-  context: (includeText?: boolean) => { path: string; line: number; selection?: string; lines?: string }
+  applySettings: Parameters<typeof editorTools>[0]
+  clearActivity: () => void
+  context: (includeText?: boolean) => Snapshot
   focusEditor: () => void
   trace: () => void
   repositoryKey: () => RepoKey | undefined
@@ -32,6 +37,7 @@ function prompt(text: string, context: ReturnType<Host['context']>): UserMessage
 
 export async function createChat(host: Host) {
   const { store } = host
+  const editor = editorTools(host.applySettings)
   const log = await store.db.getAll('chat')
   const keys = await credentials(store, host.repositoryKey)
   let activity = ''
@@ -65,7 +71,7 @@ export async function createChat(host: Host) {
         <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
         <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <small>Save only on trusted devices. Note content goes to the model. Edits sync automatically.</small>
+      <small>Save only on trusted devices. Messages share nearby text, selections and recent changes, including deleted text. Use /context to preview.</small>
     </form>
     <div id="chat-compose">
       <div id="chat-note"></div>
@@ -200,7 +206,7 @@ export async function createChat(host: Host) {
     }
   }
   const help =
-    '/ · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
+    '/guide · editor guide     / · commands     Ctrl F · search     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
   get('#chat-close').append(icon('X'))
   get('#chat-close').onclick = close
   function resize() {
@@ -223,6 +229,16 @@ export async function createChat(host: Host) {
     if (/sk-or-v1-[a-z0-9]{10,}/i.test(text))
       return info('Remove the API key from your message. Use /key to enter it privately.')
     info()
+    if (text === '/context') {
+      reset()
+      showContext(host.context())
+      return
+    }
+    if (text === '/guide') {
+      reset()
+      await showGuide()
+      return
+    }
     if (text === '/instructions' || text === '/usage') {
       reset()
       panels.show(text === '/instructions' ? 'instructions' : 'usage')
@@ -248,6 +264,11 @@ export async function createChat(host: Host) {
     if (text === '/help') {
       reset()
       info(help)
+      return
+    }
+    if (text === '/undo-settings') {
+      reset()
+      info(editor.undo())
       return
     }
     if (text === '/key') {
@@ -305,6 +326,8 @@ export async function createChat(host: Host) {
       await refreshLog()
       if (text === '/clear yes') {
         await store.clearChat()
+        editor.clear()
+        host.clearActivity()
         transcript.clear()
         requests = requestHistory()
         panels.refresh()
@@ -319,6 +342,7 @@ export async function createChat(host: Host) {
       status('Thinking')
       run = createRun({
         book,
+        editorTools: editor.tools,
         log,
         apiKey,
         modelId: settings.agent.model,
@@ -416,5 +440,9 @@ export async function createChat(host: Host) {
     if (!store.agentBusy) void refreshLog().catch((e) => info(message(e)))
     if (panel) panels.show(panel)
   }
-  return { open, close, note, refreshAccess, configure: transcript.configure }
+  function configure() {
+    get('#chat-title').title = settings.agent.model + ' · /help'
+    transcript.configure()
+  }
+  return { open, close, note, refreshAccess, configure }
 }

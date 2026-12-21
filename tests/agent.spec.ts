@@ -179,6 +179,9 @@ test('a direct multi-file edit, cross-note context, restart and undo', async ({ 
     'read',
     'edit',
     'write',
+    'read_guide',
+    'read_settings',
+    'update_settings',
   ])
   expect(JSON.stringify(requests[0].messages.at(-1))).toContain('The Gaussian integral')
   expect(JSON.stringify(requests[1].messages.at(-1))).toContain('bell-shaped')
@@ -976,6 +979,8 @@ test('agent receives the editing position and disjoint edits leave the cursor on
   expect(text).toContain('"line":2')
   expect(text).toContain('"recentlyEdited":["Cursor.md"]')
   expect(text).toContain('"recentActions":[{')
+  expect(text).toContain('"cursorContext":{"before":"Above\\nUnch","after":"anged\\nBelow"}')
+  expect(text).toContain('"before":"","after":"Above\\nUnchanged\\nBelow"')
   await close(page)
   await expect(page.locator('.cm-content')).toContainText('A much longer beginning')
   await expect(page.locator('#position')).toHaveText('Ln 2, Col 5')
@@ -1005,4 +1010,124 @@ test('two editors use one agent conversation without interleaving runs', async (
   await other.keyboard.press('Enter')
   await expect(other.locator('#chat-log')).toContainText('Second answer.')
   expect(JSON.stringify(second.requests[0].messages)).toContain('First answer.')
+})
+
+test('editor guide is available locally, in chat and on demand to the agent', async ({ page }) => {
+  const { requests, errors } = await router(page, [
+    [['read_guide', { topic: 'Settings' }]],
+    'Use the gear icon.',
+  ])
+  await page.getByRole('button', { name: 'Editor guide' }).click()
+  await expect(page.locator('#chapter h2')).toHaveText('Overview')
+  await page.locator('#guide nav').getByText('Settings').click()
+  await expect(page.locator('#chapter')).toContainText('editorWidth')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/guide')
+  await expect(page.locator('#chapter h2')).toHaveText('Overview')
+  await page.keyboard.press('Escape')
+  expect(requests).toHaveLength(0)
+  await ask(page, 'How can I change the writing column width?')
+  await expect(page.locator('#chat-log')).toContainText('Use the gear icon.')
+  expect(requests).toHaveLength(2)
+  expect(JSON.stringify(requests[0].messages)).not.toContain('320–3200 px')
+  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('320–3200 px')
+  expect(JSON.stringify(requests[1].messages.at(-1))).not.toContain('## Writing')
+  expect(errors).toEqual([])
+})
+
+test('agent reads, validates, applies, persists and reverses browser settings without editing notes', async ({
+  page,
+}) => {
+  const { requests, errors } = await router(page, [
+    [['read_settings', {}]],
+    [['update_settings', { theme: 'dark', fontSize: 19, layout: 'editor', keys: { outline: 'z' } }]],
+    'Preferences applied.',
+    [['update_settings', { fontSize: 22, keys: { outline: 'o' } }]],
+    'The shortcut conflicts.',
+    [['update_settings', { fontSize: 18, wrap: false }]],
+    'Size saved.',
+  ])
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Use 19px text, dark source mode and Space z for outline.')
+  await expect(page.locator('#chat-log')).toContainText('Preferences applied.')
+  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('fontSize')
+  expect(JSON.stringify(requests[2].messages.at(-1))).toContain('Saved in this browser')
+  expect(JSON.stringify(requests)).not.toContain(key)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '19px')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'editor')
+  await expect(page.getByLabel('Message agent')).toBeFocused()
+  await ask(page, 'Use 22px and Space o for outline.')
+  await expect(page.locator('#chat-log')).toContainText('The shortcut conflicts.')
+  expect(JSON.stringify(requests[4].messages.at(-1))).toContain('conflicts with')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '19px')
+  await ask(page, '/undo-settings')
+  await expect(page.locator('#chat-alert')).toContainText('Previous settings restored')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '15px')
+  await expect(page.locator('#app')).toHaveAttribute('data-layout', 'live')
+  await ask(page, 'Set 18px text, no wrapping.')
+  await expect(page.locator('#chat-log')).toContainText('Size saved.')
+  await page.reload()
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '18px')
+  await expect(page.locator('.cm-content')).not.toHaveClass(/cm-lineWrapping/)
+  await expect(page.locator('#filename')).toHaveText(sample)
+  await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
+  expect(errors).toEqual([])
+})
+
+test('context preview matches the outgoing message and older automatic excerpts drop out', async ({
+  page,
+}) => {
+  const { requests, errors } = await router(page, ['First answer.', 'Second answer.'])
+  await page.keyboard.type('ggA today')
+  await page.keyboard.press('Escape')
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/context')
+  await expect(page.locator('#agent-context mark')).toHaveCount(1)
+  await expect(page.locator('#agent-context ins')).toContainText('today')
+  await expect(page.locator('#agent-context pre').first()).toContainText('toda│y')
+  expect(requests).toHaveLength(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('Message agent')).toBeFocused()
+  await ask(page, 'What did I just add?')
+  await expect(page.locator('#chat-log')).toContainText('First answer.')
+  expect(JSON.stringify(requests[0].messages.at(-1))).toContain('today')
+  await ask(page, 'What is on this line?')
+  await expect(page.locator('#chat-log')).toContainText('Second answer.')
+  const prompts = requests[1].messages.filter((m) => m.role === 'user')
+  expect(prompts).toHaveLength(2)
+  expect(JSON.stringify(prompts[0])).not.toContain('cursorContext')
+  expect(JSON.stringify(prompts[1])).toContain('cursorContext')
+  expect(errors).toEqual([])
+})
+
+test('agent cannot silently switch model or lose later manual preferences', async ({ page }) => {
+  const { requests, errors } = await router(page, [
+    [['update_settings', { agent: { model: 'example/model' }, fontSize: 21 }]],
+    'Cancelled.',
+    [['update_settings', { fontSize: 16 }]],
+    'Size set.',
+  ])
+  await open(page)
+  await enterKey(page)
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await ask(page, 'Switch models and increase text size.')
+  await expect(page.locator('#chat-log')).toContainText('Cancelled.')
+  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('declined')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '15px')
+  await ask(page, 'Try 16px.')
+  await expect(page.locator('#chat-log')).toContainText('Size set.')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '16px')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(' +')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '17px')
+  await ask(page, '/undo-settings')
+  await expect(page.locator('#chat-alert')).toContainText('preserve the newer values')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '17px')
+  expect(errors).toEqual([])
 })

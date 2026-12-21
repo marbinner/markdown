@@ -3,12 +3,15 @@ const commands = [
   ['/search', 'Search chat', 'Ctrl F'],
   ['/instructions', 'Agent preferences'],
   ['/usage', 'Tokens and cost'],
-  ['/undo', 'Undo last run'],
+  ['/undo', 'Undo last note edits'],
+  ['/undo-settings', 'Undo last settings change'],
   ['/compact', 'Summarize history'],
   ['/key', 'Change API key'],
   ['/forget', 'Forget key'],
   ['/clear', 'Clear chat'],
   ['/help', 'Show shortcuts'],
+  ['/guide', 'Read the editor guide'],
+  ['/context', 'Preview cursor and recent edits'],
   ['/stop', 'Stop agent', 'Ctrl C'],
 ]
 

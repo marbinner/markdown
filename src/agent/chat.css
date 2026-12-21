@@ -415,3 +415,38 @@
 #chat-panel textarea:focus {
   border-color: var(--accent);
 }
+dialog:has(#agent-context) {
+  width: min(680px, 94vw);
+}
+#agent-context {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#agent-context pre {
+  margin: 8px 0 16px;
+  background: var(--soft);
+  padding: 12px;
+  border-radius: 7px;
+  font: 13px/1.6 var(--mono);
+  white-space: pre-wrap;
+  max-height: 28dvh;
+  overflow: auto;
+}
+#agent-context mark {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 700;
+}
+#agent-context :is(small, ins, del) {
+  display: block;
+  text-decoration: none;
+}
+#agent-context small {
+  color: var(--muted);
+}
+#agent-context ins {
+  color: var(--accent);
+}
+#agent-context del {
+  color: var(--danger);
+}

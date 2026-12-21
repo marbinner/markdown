@@ -4,7 +4,7 @@ import { RE2JS } from 're2js'
 import { isNote, lineFeeds, visible } from '../notebook.ts'
 import type { Notebook, Change } from './notebook.ts'
 
-function tool<S extends Schema>(
+export function tool<S extends Schema>(
   name: string,
   description: string,
   parameters: S,

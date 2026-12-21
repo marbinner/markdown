@@ -1,0 +1,127 @@
+# Editor guide
+
+## Overview
+
+Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a rendered paragraph, equation or diagram to edit it.
+
+| To do this | Press |
+| --- | --- |
+| Find a command or shortcut | **Ctrl P** |
+| Open or create a note | **Ctrl O** |
+| Ask the notebook agent | **Ctrl K** |
+| Edit settings | **Ctrl ,** |
+| Save now | **Ctrl S** |
+
+Use **Cmd** on a Mac. If you see **NORMAL** in the bottom bar, press **i** to type and **Esc** to return to normal mode. Click the mode badge to switch Vim off or on.
+
+**Try asking the agent**
+
+- “Make my text two pixels larger and keep the writing column centered.”
+- “How do I preview equations while typing?”
+- “Show relative line numbers and bind Space z to toggle the outline.”
+
+Open this guide from the book icon, search **Editor guide** in the command palette, type `:guide` in Vim, or use `/guide` in chat.
+
+## Settings
+
+Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save with **Ctrl S**. The layout menu has sliders for text size and column width. Preferences stay in this browser. Use **Download** and **Import** to move them between profiles. **Defaults** and **Import** fill the form for review before you save.
+
+| Setting | Values |
+| --- | --- |
+| `fontSize` | 11–28 px, default 15. Scales source, prose and math. |
+| `editorWidth` | 320–3200 px, default 820. The column shrinks to fit the window. |
+| `alignment` | `left`, `center` or `right` |
+| `theme` | `system`, `light` or `dark` |
+| `layout` | `live` for previews or `editor` for source |
+| `lineNumbers` | `absolute`, `relative` or `off` |
+| `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
+| `wrap` | Wrap long source lines |
+| `sidebar` | Show the file browser |
+| `outline` | Show the heading outline on desktop |
+| `keys` | Vim shortcuts after Space. See Shortcuts. |
+| `macros` | One TeX definition per string. See Writing. |
+| `agent.model` | OpenRouter model ID with tool support |
+| `agent.instructions` | Personal guidance for future replies and edits |
+
+Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long lines and set the width to 940 pixels.” The agent can read your preferences and update individual settings. You review changes to the agent model or personal instructions before they take effect. It reports if the browser cannot save them. Use `/undo-settings` in the same chat tab to revert the last update before reloading.
+
+## Shortcuts
+
+**Ctrl P** lists commands and current keybindings. Use **↑** and **↓** or **Ctrl K** and **Ctrl J** to move through results. **Enter** selects and **Esc** cancels.
+
+| Action | Shortcut | Default Vim keys |
+| --- | --- | --- |
+| Commands | Ctrl P | Space p |
+| Open or create | Ctrl O | Space o or Space s |
+| Search all notes | Ctrl Shift F | Space fg |
+| Find and replace | Ctrl F | `:search` |
+| File browser | Ctrl B | Space e |
+| Heading outline | Ctrl Shift O | Space m |
+| Back or forward | Alt ← or Alt → | `:back` or `:forward` |
+| Agent | Ctrl K | Space a |
+| Save | Ctrl S | Space w |
+| Settings | Ctrl , | Space c |
+| Toggle live view | | Space vl |
+| Zoom out or in | | Space - or Space + |
+| Narrow or widen | | Space [ or Space ] |
+| Reset width and zoom | | Space 0 |
+
+**Customize Vim keys**
+
+Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"outline": "z"` for Space z. Use an empty string to disable a binding. Choose up to four characters from lowercase a–z, digits, `?`, `+`, `-`, `[` and `]`. Each binding must be unique and cannot start with another binding. The Ctrl and Cmd shortcuts stay available.
+
+## Writing
+
+**Math**
+
+Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small preview follows the cursor while you type. Move back inside the expression to preview it again. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source. Guessed braces and arguments stay out of your note.
+
+Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. Ask the agent to add a macro while keeping your other definitions.
+
+**Links and structure**
+
+- Start a heading with `# ` or `## `. Click a heading in the outline or use **Alt ↑** and **Alt ↓** with the outline open.
+- Type `[label](` and choose a note with **Tab**. Use `gf` in Vim to follow a link or `:backlinks` to find incoming links.
+- Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
+- Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.
+
+## Notes
+
+**Find or create**
+
+Press **Ctrl O** and type a filename or a few words from a passage. Preview a match and press **Enter** to open it. To create a note, type a path like `Research/Ideas` and press **Ctrl Enter**. Use the filename menu in the bottom bar to rename, move, export or delete a note.
+
+**Save and recover**
+
+Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note.
+
+**Back up and export**
+
+Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To export just the current note, search for Markdown, HTML or PDF export in the palette. Settings and chat history stay out of note exports.
+
+## Agent
+
+Press **Ctrl K** and enter an OpenRouter key in the key form. **Use once** keeps it in this tab until reload. A linked notebook can also supply a key. Keep credentials out of messages, notes and settings. Model requests use your OpenRouter credits.
+
+Select text before opening chat to give the agent a passage to discuss. **Enter** sends, **Shift Enter** inserts a line break and **Ctrl C** stops a run. **Esc** returns to the editor. Press **Ctrl K** in chat to hide it.
+
+**What the agent sees**
+
+Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.
+
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
+
+| Chat command | What it does |
+| --- | --- |
+| `/guide` | Open this guide locally |
+| `/context` | Preview nearby text and recent edits locally |
+| `/undo-settings` | Revert the last agent settings update in this tab |
+| `/undo` | Reverse the last run that edited notes |
+| `/instructions` | Edit your personal instructions |
+| `/usage` | Review token use and cost |
+| `/trace` | Inspect model requests and tool results |
+| `/search` | Search this conversation |
+| `/compact` | Summarize older messages |
+| `/key` or `/forget` | Change or remove the browser key |
+
+OpenRouter and the model provider receive messages, editor context, personal instructions, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.

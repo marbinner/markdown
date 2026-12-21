@@ -1,0 +1,108 @@
+dialog:has(#guide) {
+  width: min(840px, 94vw);
+  padding: 0;
+  overflow: hidden;
+}
+dialog:has(#guide) .dialog-head {
+  padding: 14px 18px 14px 24px;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+}
+#guide {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  height: min(68dvh, 600px);
+}
+#guide nav {
+  padding: 14px 10px;
+  background: var(--soft);
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+#guide button {
+  width: 100%;
+  justify-content: start;
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#guide button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 620;
+}
+#chapter {
+  padding: 24px 28px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  scrollbar-width: thin;
+}
+#chapter h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+  letter-spacing: -0.6px;
+}
+#chapter h2,
+#chapter strong {
+  color: var(--heading);
+}
+#chapter p,
+#chapter li {
+  font-size: 14px;
+}
+#chapter ul {
+  margin: 0 0 18px;
+  padding-left: 20px;
+}
+#chapter li + li {
+  margin-top: 5px;
+}
+#chapter table {
+  width: 100%;
+  margin: 16px 0 22px;
+  font-size: 13px;
+  border-collapse: collapse;
+  text-align: left;
+}
+#chapter :is(th, td) {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+#chapter th {
+  font-weight: 580;
+  background: var(--soft);
+}
+#chapter td:first-child {
+  font: inherit;
+  color: inherit;
+  overflow-wrap: normal;
+}
+#chapter code {
+  font: 0.92em var(--mono);
+  color: var(--accent);
+}
+@media (max-width: 640px) {
+  #guide {
+    grid-template-columns: 100%;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: min(72dvh, 680px);
+  }
+  #guide nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 6px;
+    border: 0;
+  }
+  #guide button {
+    padding: 6px 2px;
+    justify-content: center;
+  }
+  #chapter {
+    padding: 16px;
+  }
+  #chapter :is(th, td) {
+    padding: 6px 4px;
+  }
+}

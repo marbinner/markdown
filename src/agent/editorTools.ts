@@ -1,0 +1,100 @@
+import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
+import { settings } from '../config'
+import { readGuide, topics } from '../guide'
+import { fontRange, parseSettings, widthRange, type Settings } from '../settings'
+import { tool } from './tools'
+
+const patch = obj({
+  fontSize: opt(int({ minimum: fontRange[0], maximum: fontRange[1] })),
+  editorWidth: opt(int({ minimum: widthRange[0], maximum: widthRange[1] })),
+  theme: opt(oneOf(['system', 'light', 'dark'])),
+  alignment: opt(oneOf(['left', 'center', 'right'])),
+  layout: opt(oneOf(['live', 'editor'])),
+  lineNumbers: opt(oneOf(['absolute', 'relative', 'off'])),
+  vim: opt(bool()),
+  wrap: opt(bool()),
+  sidebar: opt(bool()),
+  outline: opt(bool()),
+  keys: opt(map(str({ maxLength: 4 }))),
+  macros: opt(arr(str())),
+  agent: opt(obj({ model: opt(str()), instructions: opt(str()) })),
+})
+
+type Key = keyof Settings
+type Apply = (next: Partial<Settings>) => boolean
+
+function pick(config: Settings, fields: Key[]) {
+  return Object.fromEntries(fields.map((key) => [key, config[key]]))
+}
+
+export function editorTools(apply: Apply) {
+  let last: { before: Partial<Settings>; after: string; fields: Key[] } | undefined
+  const tools = [
+    tool(
+      'read_guide',
+      'Read one chapter of the built-in editor guide. Use this for site features and how-to questions.',
+      obj({ topic: oneOf(topics) }),
+      ({ topic }) => readGuide(topic),
+    ),
+    tool(
+      'read_settings',
+      'Read current browser preferences. Defaults to appearance and editing options. Choose keys, macros or agent for those sections.',
+      obj({ section: opt(oneOf(['editor', 'keys', 'macros', 'agent'])) }),
+      ({ section = 'editor' }) => {
+        const { keys, macros, agent, ...editor } = settings
+        return JSON.stringify({ editor, keys, macros, agent }[section])
+      },
+    ),
+    tool(
+      'update_settings',
+      'Apply only explicitly requested changes in this browser. Send changed fields together. keys and agent merge. macros replaces the list, so read it first. Model and instruction changes require local review.',
+      patch,
+      (changes) => {
+        const fields = Object.keys(changes) as Key[]
+        if (!fields.length || fields.some((k) => !Object.hasOwn(settings, k)))
+          throw new Error('Provide named editor settings to change.')
+        // Validate the complete result before updating any live controls.
+        const next = parseSettings(
+          JSON.stringify({
+            ...settings,
+            ...changes,
+            keys: { ...settings.keys, ...changes.keys },
+            agent: { ...settings.agent, ...changes.agent },
+          }),
+          matchMedia('(pointer:coarse)').matches,
+        )
+        const before = pick(settings, fields)
+        const after = JSON.stringify(pick(next, fields))
+        if (JSON.stringify(before) === after) return 'Already set. ' + after
+        if (
+          JSON.stringify(next.agent) !== JSON.stringify(settings.agent) &&
+          !confirm('Change the agent for future messages?\n\n' + JSON.stringify(changes.agent, null, 2))
+        )
+          throw new Error(
+            'The user declined the agent preference change. No settings changed. Do not retry.',
+          )
+        const saved = apply(next)
+        last = { before, after, fields }
+        return (
+          (saved ? 'Saved in this browser. ' : 'Applied until reload only. Storage unavailable. ') +
+          after
+        )
+      },
+    ),
+  ]
+  function undo() {
+    if (!last) return 'No agent settings change to undo in this tab.'
+    if (JSON.stringify(pick(settings, last.fields)) !== last.after)
+      return 'These settings changed again. Undo stopped to preserve the newer values.'
+    const saved = apply(last.before)
+    last = undefined
+    return saved ? 'Previous settings restored.' : 'Previous settings restored until reload.'
+  }
+  return {
+    tools,
+    undo,
+    clear: () => {
+      last = undefined
+    },
+  }
+}
