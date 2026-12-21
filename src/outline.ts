@@ -52,6 +52,8 @@ export function documentOutline(jump: (line: number) => void, close: () => void)
       button.className = 'section-link'
       const label = heading.number ? heading.number + ' ' + title : title
       button.textContent = label
+      button.dataset.line = String(line)
+      button.setAttribute('aria-label', label)
       button.title = label + ' · Line ' + line
       button.onclick = () => {
         if (floats()) close()

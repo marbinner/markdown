@@ -156,7 +156,7 @@ Use **Ctrl P** and search for “GitHub repo” or type `:repo` to open the note
 
 The outline starts open on desktop and stays closed until requested on phones. Existing desktop preferences are preserved. Press **Space m**, **Ctrl Shift O**, or `:outline` to toggle it. The outline sits against the writing column’s left edge. It uses the margin first and keeps the editor centered when there’s room. You can also toggle it from the layout menu. **Space e** opens the separate file browser. The two views can stay open together, preserve editor focus and Vim mode, and remember their visibility across reloads.
 
-The outline follows the cursor and updates while you type in either editing mode. Click a heading to jump there or use **Alt ↑** and **Alt ↓** with the outline open. The chevrons fold and expand subsections. Headings inside code fences and quotes are excluded. On phones the outline floats over the writing area and closes when you pick a heading.
+The outline follows the cursor and updates while you type in either editing mode. Each heading’s starting line appears faintly on the right, even with numbered mode off. Click a heading or its line number to jump there or use **Alt ↑** and **Alt ↓** with the outline open. The chevrons fold and expand subsections. Headings inside code fences and quotes are excluded. On phones the outline floats over the writing area and closes when you pick a heading.
 
 ![Fuzzy file picker with a preview of the matching note](docs/picker.png)
 
@@ -173,7 +173,7 @@ If the browser blocks preference storage, settings still work until reload. Down
 - Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
 - Set `layout` to `live` for inline rendering or `editor` for plain Markdown. Use `:live` to toggle or `:source` to show plain Markdown. Saved layouts with a separate preview automatically switch to live view.
 - Choose `absolute`, `relative` or `off` for `lineNumbers`. Use `:numbers` to cycle through them.
-- Enable **Layout → Numbered mode** with `:numbered`, **Space vn** or `"numbered": true`. The browser remembers this preference. Each note numbers headings by depth (1, 1.1, 1.1.1) and display equations in order (1), (2), (3). Generated labels appear in live view, the outline and rendered exports. Markdown stays unchanged.
+- **Numbered mode** is on by default. Toggle it in **Layout**, with `:numbered` or with **Space vn**. The browser remembers this preference. Each note numbers headings by depth (1, 1.1, 1.1.1) and display equations in order (1), (2), (3). Generated labels appear in live view, the outline and rendered exports. Markdown stays unchanged.
 - In `keys`, `find` and `open` both open the picker. Set the keys after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.
 

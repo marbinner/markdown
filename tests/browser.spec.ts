@@ -67,7 +67,7 @@ test('Vim edits, undo, leader, file creation, cursor and local recovery', async 
   await expect(page.locator('#toast')).toHaveText('Saved on this device')
   await expect(page.locator('.cm-activeLine')).toHaveText('$x^2 + y^2$')
   await page.reload()
-  await expect(page.locator('.live-block h1')).toHaveText('A note')
+  await expect(page.locator('.live-block h1')).toHaveText('1 A note')
   await expect(page.locator('#filename')).toHaveText('Math/Test.md')
   await expect(page).toHaveTitle('Math/Test.md')
   await expect(page.locator('#position')).toContainText('Ln 2')
@@ -94,7 +94,7 @@ test('editing, live math, outline and export survive a blocked rendering worker'
   await page.keyboard.type('A revisited')
   await page.keyboard.press('Escape')
   await expect(page.locator('#outline .section-link').first()).toHaveText(
-    'The Gaussian integral revisited',
+    '1 The Gaussian integral revisited',
   )
   const html = (await file(page, 'html')).toString()
   expect(html).toContain('The Gaussian integral revisited')
@@ -111,6 +111,8 @@ test('PWA can reload and export offline, self contained HTML, Markdown and ZIP',
   await context.setOffline(true)
   await page.reload()
   await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
+  await vim(page, ':numbered')
+  await expect(page.locator('.live-block .equation-number')).toHaveCount(0)
   const source = await file(page, 'md')
   expect(source.toString()).toContain('## The identity')
   const archive = unzipSync(await file(page, 'zip'))
@@ -258,7 +260,6 @@ test('numbered mode includes labels in HTML and print and keeps Markdown and ZIP
   context,
 }) => {
   const original = await file(page, 'md')
-  await vim(page, ':numbered')
   await expect(page.locator('.live-block .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
   const tab = await context.newPage()
   await tab.setContent((await file(page, 'html')).toString())

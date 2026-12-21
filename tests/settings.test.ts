@@ -245,11 +245,12 @@ test('palette aliases work without overriding an existing custom Space p prefix'
   assert.equal(migrated.keys.palette, '')
 })
 
-test('numbered mode is opt-in, independent of line numbers, and preserves existing Space vn bindings', () => {
-  assert.equal(parseSettings('{}', false).numbered, false)
-  assert.equal(defaults(true).numbered, false)
+test('numbered mode defaults on and preserves saved preferences and custom Space vn bindings', () => {
+  assert.equal(parseSettings('{}', false).numbered, true)
+  assert.equal(defaults(true).numbered, true)
+  assert.equal(parseSettings('{"numbered":false}', false).numbered, false)
   assert.equal(defaults(false).keys.numbered, 'vn')
-  const config = parseSettings('{"numbered":true,"lineNumbers":"off","keys":{"copy":"vn"}}', false)
+  const config = parseSettings('{"lineNumbers":"off","keys":{"copy":"vn"}}', false)
   assert.equal(config.numbered, true)
   assert.equal(config.lineNumbers, 'off')
   assert.equal(config.keys.numbered, '')

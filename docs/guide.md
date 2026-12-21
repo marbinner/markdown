@@ -34,7 +34,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `theme` | `system`, `light` or `dark` |
 | `layout` | `live` for previews or `editor` for source |
 | `lineNumbers` | `absolute`, `relative` or `off` |
-| `numbered` | Number headings and display equations in every note. Off by default. |
+| `numbered` | Number headings and display equations in every note. On by default. |
 | `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
 | `wrap` | Wrap long source lines |
 | `sidebar` | Show the file browser |
@@ -82,7 +82,7 @@ Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}
 
 **Numbered mode**
 
-Choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or ask the agent to turn on numbered mode. The setting applies to all notes in this browser. Each note starts its own sequence.
+Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or ask the agent. The setting applies to all notes in this browser. Each note starts its own sequence.
 
 - Headings from `#` through `######` follow the outline hierarchy. For example, `# Results`, `## Trial A`, `## Trial B` and `# Discussion` become **1 Results**, **1.1 Trial A**, **1.2 Trial B** and **2 Discussion**.
 - Display equations such as `$$x^2$$` get right-aligned labels **(1)**, **(2)** and so on across sections. A manual `\tag{A}` keeps its label and skips the automatic count. Inline math stays unnumbered.
@@ -90,7 +90,7 @@ Choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or
 
 **Links and structure**
 
-- Start a heading with `# ` or `## `. Click a heading in the outline or use **Alt ↑** and **Alt ↓** with the outline open.
+- Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
 - Type `[label](` and choose a note with **Tab**. Use `gf` in Vim to follow a link or `:backlinks` to find incoming links.
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
 - Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.

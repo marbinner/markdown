@@ -1,5 +1,5 @@
 #outline {
-  --branch: 17px;
+  --branch: clamp(11px, 2vw - 11px, 17px);
   --indent: 18px;
   flex: 0 0 var(--outline-width);
   align-self: flex-start;
@@ -96,11 +96,22 @@
 }
 #outline .section-link {
   grid-column: 2;
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
   padding: 4px 6px 4px 0;
   white-space: normal;
   overflow-wrap: anywhere;
   scroll-margin: 24px;
+}
+#outline .section-link::after {
+  content: attr(data-line);
+  color: var(--weak);
+  font: 400 11px/1.5 var(--mono);
+  white-space: nowrap;
+}
+#outline .section-link:is(:hover, :focus-visible)::after {
+  color: var(--muted);
 }
 #outline li > div:hover {
   background: var(--hover);
@@ -119,12 +130,12 @@
 }
 @media (max-width: 1000px) {
   #outline {
-    --branch: 13px;
     padding-inline: 6px;
   }
 }
 @media (max-width: 720px) {
   #outline {
+    --branch: 17px;
     position: absolute;
     z-index: 4;
     inset: 6px auto auto 6px;

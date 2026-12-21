@@ -34,7 +34,7 @@ export function defaults(touch: boolean): Settings {
     layout: 'live',
     sidebar: false,
     outline: true,
-    numbered: false,
+    numbered: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     keys: { ...bindings },
   }

@@ -1240,21 +1240,24 @@ test.describe('on-demand model runtime', () => {
   })
 })
 
-test('numbered mode can be enabled and undone from chat without touching the note', async ({ page }) => {
+test('numbered mode can be disabled and restored from chat without touching the note', async ({
+  page,
+}) => {
   const { requests, errors } = await router(page, [
     [['read_settings', {}]],
-    [['update_settings', { numbered: true }]],
-    'Numbered mode is on.',
+    [['update_settings', { numbered: false }]],
+    'Numbered mode is off.',
   ])
   await open(page)
   await enterKey(page)
-  await ask(page, 'Number the sections and display equations.')
-  await expect(page.locator('#chat-log')).toContainText('Numbered mode is on.')
-  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('numbered')
   const labels = page.locator('.live-block .equation-number')
   await expect(labels).toHaveText(['(1)', '(2)', '(3)'])
-  await ask(page, '/undo-settings')
+  await ask(page, 'Turn off numbering for sections and display equations.')
+  await expect(page.locator('#chat-log')).toContainText('Numbered mode is off.')
+  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('numbered')
   await expect(labels).toHaveCount(0)
+  await ask(page, '/undo-settings')
+  await expect(labels).toHaveText(['(1)', '(2)', '(3)'])
   await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
   expect(errors).toEqual([])
 })

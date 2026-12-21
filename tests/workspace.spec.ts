@@ -310,7 +310,7 @@ test('live view follows the cursor and selection, rerenders edits and preserves 
   await expect(active).toHaveText('# Title')
   await expect(page.locator('.live-block strong')).toHaveText('bold')
   await page.keyboard.type('j')
-  await expect(page.locator('.live-block h1')).toHaveText('Title')
+  await expect(page.locator('.live-block h1')).toHaveText('1 Title')
   await page.keyboard.type('j')
   await expect(active).toHaveText('This **bold** sentence contains $x+1$.')
   await page.keyboard.type('V3j')
@@ -800,6 +800,7 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   page,
 }) => {
   await importNote(page, '# Paper\n\n## Theory\n\n### Proof\n\nBody\n\n## Results\n\n~~~\n# Ignore\n~~~')
+  await leader(page, 'vn')
   const nav = page.getByRole('navigation', { name: 'Document outline' })
   const headings = nav.locator('.section-link')
   await expect(nav).toBeVisible()
@@ -843,6 +844,30 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await headings.first().click()
   await expect(nav).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('outline line numbers follow edits and remain clickable with section numbering off', async ({
+  page,
+}) => {
+  await importNote(page, '# Paper\n\n## Theory\n\n' + 'Text\n'.repeat(96) + '# Results')
+  const links = page.locator('#outline .section-link')
+  const lines = () =>
+    links.evaluateAll((buttons) =>
+      buttons.map((button) => getComputedStyle(button, '::after').content.replaceAll('"', '')),
+    )
+  await expect(links).toHaveText(['1 Paper', '1.1 Theory', '2 Results'])
+  await expect.poll(lines).toEqual(['1', '3', '101'])
+  await page.keyboard.type('OIntroduction')
+  await page.keyboard.press('Escape')
+  await expect.poll(lines).toEqual(['2', '4', '102'])
+  await leader(page, 'vn')
+  await expect(links).toHaveText(['Paper', 'Theory', 'Results'])
+  await expect.poll(lines).toEqual(['2', '4', '102'])
+  const results = page.getByRole('button', { name: 'Results', exact: true })
+  const { width } = (await results.boundingBox())!
+  await results.click({ position: { x: width - 12, y: 12 } })
+  await expect(page.locator('.cm-activeLine')).toHaveText('# Results')
+  await expect(page.locator('#position')).toHaveText('Ln 102, Col 1')
 })
 
 test('outline uses the left margin, stays attached at every alignment, and supports six levels', async ({
@@ -929,12 +954,19 @@ test('numbered mode updates headings, outline and active equations through edits
   await importNote(page, note)
   const outline = page.locator('#outline .section-link')
   const tags = page.locator('.live-block .equation-number')
-  await expect(outline).toHaveText(['Main', 'Details', 'Last'])
-  await expect(tags).toHaveCount(0)
+  await expect(outline).toHaveText(['1 Main', '1.1 Details', '2 Last'])
+  await expect(tags).toHaveText(['(1)', '(2)'])
   await page.locator('#layout').click()
   const toggle = page.locator('#menu').getByRole('button', { name: /Numbered mode/ })
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
   await toggle.click()
+  await expect(outline).toHaveText(['Main', 'Details', 'Last'])
+  await expect(tags).toHaveCount(0)
+  await page.reload()
+  await expect(outline).toHaveText(['Main', 'Details', 'Last'])
+  await expect(tags).toHaveCount(0)
+  await page.keyboard.type(':numbered')
+  await page.keyboard.press('Enter')
   await expect(outline).toHaveText(['1 Main', '1.1 Details', '2 Last'])
   await expect(page.locator('.live-block .section-number')).toHaveText(['1', '1.1', '2'])
   await expect(tags).toHaveText(['(1)', '(2)'])
@@ -971,8 +1003,6 @@ test('numbered mode keeps long equations separate from their labels on narrow sc
 }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await importNote(page, 'Intro\n\n$$x$$\n\n$$' + 'x+'.repeat(40) + 'y$$')
-  await page.keyboard.type(':numbered')
-  await page.keyboard.press('Enter')
   const formulas = page.locator('.numbered-equation')
   await expect(formulas.locator('.equation-number')).toHaveText(['(1)', '(2)'])
   await page.evaluate(() => document.fonts.ready)
