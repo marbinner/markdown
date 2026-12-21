@@ -75,6 +75,7 @@ test('keyboard help searches keys and actions, rename and delete require deliber
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Untitled.md')
+  await expect(page.locator('dialog')).toBeHidden()
   await page.reload()
   await expect(page.locator('#filename')).toHaveText('Untitled.md')
   await expect(page.locator('.cm-content')).toBeFocused()
@@ -85,6 +86,62 @@ test('keyboard help searches keys and actions, rename and delete require deliber
   await expect(page.locator('#title')).toHaveText('New note')
   await page.keyboard.press('Escape')
   await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('file picker Ctrl D confirms the highlighted note and restores the search and active draft', async ({
+  page,
+}) => {
+  for (const name of ['Draft A', 'Draft B', 'Draft C', 'Writing']) {
+    await page.keyboard.type(':e ' + name)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#filename')).toHaveText(name + '.md')
+  }
+  await page.keyboard.type('iKeep this text')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+o')
+  const input = page.getByRole('combobox')
+  const selected = page.getByRole('option', { selected: true })
+  await input.fill('Draft')
+  await page.keyboard.press('ArrowDown')
+  await expect(selected).toHaveText('Draft B.md')
+  await page.keyboard.press('Control+d')
+  await expect(page.locator('dialog p').first()).toContainText('Draft B.md')
+  await expect(page.locator('#cancel-delete')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Draft')
+  await expect(selected).toHaveText('Draft B.md')
+  await page.keyboard.press('Meta+d')
+  await page.locator('#delete').click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Draft')
+  await expect(page.locator('#results')).not.toContainText('Draft B.md')
+  await expect(selected).toHaveText('Draft C.md')
+  await expect(page.locator('#filename')).toHaveText('Writing.md')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.cm-activeLine')).toHaveText('Keep this text')
+  await page.reload()
+  await expect(page.locator('.cm-activeLine')).toHaveText('Keep this text')
+  await page.keyboard.press('Control+o')
+  await expect(page.locator('#results')).toContainText('Draft A.md')
+  await expect(page.locator('#results')).not.toContainText('Draft B.md')
+})
+
+test('file picker Ctrl D skips new paths and can delete the active note', async ({ page }) => {
+  await page.keyboard.press('Control+o')
+  const input = page.getByRole('combobox')
+  await input.fill('AbsentXYZ')
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Create AbsentXYZ.md')
+  await page.keyboard.press('Control+d')
+  await expect(input).toBeFocused()
+  await input.fill('')
+  await page.keyboard.press('Control+d')
+  await expect(page.locator('dialog p').first()).toContainText('Gaussian integral.md')
+  await page.locator('#delete').click()
+  await expect(input).toBeFocused()
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Untitled.md')
+  await page.reload()
+  await expect(page.locator('#filename')).toHaveText('Untitled.md')
 })
 
 test('collapsed file folders survive navigation and changes to the list', async ({ page }) => {
@@ -283,6 +340,7 @@ test('Space o picks recent files first until a query is entered, including after
   await page.getByLabel('File name').fill('Updated.md')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Updated.md')
+  await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.press('Control+o')
   await expect(paths).toHaveText(['Draft.md', 'Ideas.md', 'Gaussian integral.md', 'Updated.md'])
   await page.keyboard.press('Escape')
@@ -647,6 +705,30 @@ test('Ctrl P searches commands and Vim keys, Ctrl O opens notes and both switch 
   }
 })
 
+test('the command palette finds plain language actions offline and runs only the selected command', async ({
+  page,
+  context,
+}) => {
+  const selected = page.getByRole('option', { selected: true })
+  const input = page.getByRole('combobox')
+  await expect(page.locator('.live-block .equation-number')).toHaveCount(3)
+  await context.setOffline(true)
+  await page.keyboard.press('Control+p')
+  await input.fill('find in all files')
+  await expect(selected).toContainText('Search note contents')
+  await expect(selected.locator('kbd')).toHaveText('Ctrl Shift F')
+  await input.fill('equation numbres')
+  await expect(selected).toContainText('Toggle numbered mode')
+  await input.fill('make my text bigger')
+  await expect(selected).toContainText('Zoom in')
+  await expect(selected.locator('mark')).toHaveText('text')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '15px')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#editor')).toHaveCSS('font-size', '16px')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('.live-block .equation-number')).toHaveCount(3)
+})
+
 test('width and text size adjust immediately from Vim, sliders and the palette and persist', async ({
   page,
 }) => {
@@ -844,6 +926,25 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await headings.first().click()
   await expect(nav).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('default relative gutter follows the cursor while outline lines and section numbers stay fixed', async ({
+  page,
+}) => {
+  await importNote(page, '# Title\n\nA\n\n## Test\n\nB\n\n$$z$$')
+  const gutter = page.locator('.cm-lineNumbers .cm-gutterElement:visible')
+  const headings = page.locator('#outline .section-link')
+  await expect(headings).toHaveText(['1 Title', '1.1 Test'])
+  await expect(gutter).toHaveText(['1', '1', '2', '3', '4', '5', '6', '7', '8'])
+  await page.keyboard.type('5gg')
+  await expect(gutter).toHaveText(['4', '3', '2', '1', '5', '1', '2', '3', '4'])
+  await expect(headings.last()).toHaveAttribute('data-line', '5')
+  await expect(page.locator('.equation-number')).toHaveText('(1)')
+  await leader(page, 'vl')
+  await page.keyboard.type('3gg')
+  await expect(gutter).toHaveText(['2', '1', '3', '1', '2', '3', '4', '5', '6'])
+  await expect(headings).toHaveText(['1 Title', '1.1 Test'])
+  await expect(headings.last()).toHaveAttribute('data-line', '5')
 })
 
 test('outline line numbers follow edits and remain clickable with section numbering off', async ({

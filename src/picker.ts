@@ -7,12 +7,14 @@ import { definitions, commandSearch, type PaletteAction } from './commands'
 
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | 'template' | 'backlinks'
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
+export type PickerSelection = { query: string; path: string; index: number }
 type Options = {
   notes: ReadonlyMap<string, Note>
   selected: string
   recent: string[]
   run: (name: string, arg?: string) => void
   open: (path: string, line?: number, column?: number) => void
+  remove?: (note: Note, selection: PickerSelection) => void
 }
 
 function mark(target: HTMLElement, text: string, positions: number[]) {
@@ -28,7 +30,7 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
   target.append(text.slice(start))
 }
 
-export function picker(mode: Mode, opts: Options) {
+export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const palette = mode === 'commands' ? commandSearch(settings.keys) : undefined
   const read = noteIndex()
   const subset = mode === 'template' || mode === 'backlinks'
@@ -59,6 +61,7 @@ export function picker(mode: Mode, opts: Options) {
   )
   $('#picker .query i').replaceWith(icon(palette ? 'Keyboard' : 'Search'))
   const input = $<HTMLInputElement>('#picker input')
+  if (restore) input.value = restore.query
   const results = $('#results')
   const recent = new Map(opts.recent.map((path, i) => [path, i]))
   const rank = (path: string) =>
@@ -135,7 +138,7 @@ export function picker(mode: Mode, opts: Options) {
     results.removeAttribute('aria-busy')
     if (palette) {
       rows = palette(q)
-      paint('No matches')
+      paint('No matches. Try “bigger text” or “Ctrl O”.')
       return
     }
     const notes = visibleNotes(opts.notes)
@@ -169,6 +172,14 @@ export function picker(mode: Mode, opts: Options) {
           empty = (e as Error).message
         }
       }
+      // Cancellation returns to the same path. After deletion, prefer the
+      // next note (or the previous one at the end) over the Create row.
+      if (restore && input.value === restore.query) {
+        const same = rows.findIndex((row) => row.hit?.path === restore?.path)
+        const last = rows.findLastIndex((row) => row.hit)
+        move += same >= 0 ? same : Math.max(0, Math.min(restore.index, last))
+      }
+      restore = undefined
       paint(empty)
       if (accept) choose(rows[index])
     }
@@ -241,6 +252,20 @@ export function picker(mode: Mode, opts: Options) {
   input.oninput = draw
   input.onkeydown = (e) => {
     if (e.isComposing) return
+    if (
+      mode === 'open' &&
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      !e.shiftKey &&
+      e.key.toLowerCase() === 'd'
+    ) {
+      e.preventDefault()
+      const hit = rows[index]?.hit
+      if (waiting || e.repeat || !hit) return
+      const note = visible(opts.notes.get(hit.path))
+      if (note) opts.remove?.(note, { query: input.value, path: hit.path, index })
+      return
+    }
     if (e.key === 'Enter') {
       e.preventDefault()
       const create = !palette && !content && !subset && (e.ctrlKey || e.metaKey)

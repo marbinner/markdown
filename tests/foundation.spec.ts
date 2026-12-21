@@ -173,6 +173,7 @@ test('local recovery restores a deleted note as a new copy after reload', async 
   await page.keyboard.type(' d')
   await page.locator('#delete').click()
   await expect(page.locator('#filename')).not.toHaveText('Gone.md')
+  await expect(page.locator('dialog')).toBeHidden()
   await page.reload()
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.type(':recover')

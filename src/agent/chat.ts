@@ -57,6 +57,10 @@ export async function createChat(host: Host) {
       <div id="chat-queue"></div>
     </div>
     <div id="chat-alert" role="status"></div>
+    <div id="chat-clear" hidden>
+      Clear chat and agent undo history in this browser? Your notes stay unchanged.
+      <div><button id="cancel-clear">Cancel</button><button id="confirm-clear" class="danger">Clear chat</button></div>
+    </div>
     <form id="chat-key">
       <input name="password" aria-label="OpenRouter API key" type="password" placeholder="OpenRouter API key" autocomplete="off" required>
       <div>
@@ -79,6 +83,7 @@ export async function createChat(host: Host) {
     keyForm = get<HTMLFormElement>('#chat-key')
   const password = get<HTMLInputElement>('[name=password]')
   const alert = get('#chat-alert'),
+    clearPrompt = get('#chat-clear'),
     stop = get('#chat-stop'),
     send = get<HTMLButtonElement>('#chat-send')
   const statusButton = $('#agent-status')
@@ -111,18 +116,33 @@ export async function createChat(host: Host) {
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
 
-  let logChanged = false
-  traceChannel?.addEventListener('message', (e) => {
-    if (e.data === 'append' || e.data === 'clear') logChanged = true
-    if (e.data === 'ready') traceChannel?.postMessage({ activity })
-  })
   const panels = chatPanels(root, host, log)
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
+  let logChanged = false
+  let generation = 0
+  function clearConversation() {
+    generation++
+    logChanged = false
+    clearPrompt.hidden = true
+    info()
+    editor.clear()
+    host.clearActivity()
+    transcript.clear()
+    requests = requestHistory()
+    panels.refresh()
+  }
+  traceChannel?.addEventListener('message', (e) => {
+    if (e.data === 'clear') clearConversation()
+    if (e.data === 'append') logChanged = true
+    if (e.data === 'ready') traceChannel?.postMessage({ activity })
+  })
   async function refreshLog() {
     if (!logChanged || store.failedEdit) return
     logChanged = false
+    const version = generation
     const fresh = await store.db.getAll('chat')
+    if (generation !== version) return
     log.length = 0
     requests = requestHistory()
     for (const entry of fresh) {
@@ -208,7 +228,18 @@ export async function createChat(host: Host) {
     field.style.height = field.scrollHeight + 'px'
     send.disabled = !field.value.trim()
   }
-  field.oninput = resize
+  field.oninput = () => {
+    clearPrompt.hidden = true
+    resize()
+  }
+  get('#cancel-clear').onclick = () => {
+    clearPrompt.hidden = true
+    field.focus()
+  }
+  get('#confirm-clear').onclick = () => {
+    field.value = '/clear yes'
+    void submit()
+  }
   const hideCommands = slashMenu(field, () => void submit())
   function reset() {
     hideCommands()
@@ -288,7 +319,8 @@ export async function createChat(host: Host) {
     }
     if (text === '/clear') {
       reset()
-      info('Type /clear yes to erase this notebook’s chat and undo history from this browser.')
+      clearPrompt.hidden = false
+      get('#cancel-clear').focus()
       return
     }
     if (text.startsWith('/') && !['/undo', '/clear yes', '/compact'].includes(text)) return info(help)
@@ -317,16 +349,13 @@ export async function createChat(host: Host) {
     reset()
     store.agentBusy = true
     try {
-      await refreshLog()
       if (text === '/clear yes') {
         await store.clearChat()
-        editor.clear()
-        host.clearActivity()
-        transcript.clear()
-        requests = requestHistory()
-        panels.refresh()
+        clearConversation()
+        traceChannel?.postMessage('clear')
         return
       }
+      await refreshLog()
       if (text === '/undo') {
         const { entry, changes } = undoRun(log, host.notes)
         await book.commit(entry, ...changes)
@@ -397,7 +426,8 @@ export async function createChat(host: Host) {
     }
     if (e.key === 'Escape' && !e.isComposing) {
       e.preventDefault()
-      if (!searchBox.hidden) toggleSearch(false)
+      if (!clearPrompt.hidden) get('#cancel-clear').click()
+      else if (!searchBox.hidden) toggleSearch(false)
       else if (!keyForm.hidden && keys.current()) access(false)
       else host.focusEditor()
       return
@@ -416,6 +446,7 @@ export async function createChat(host: Host) {
 
   function close() {
     password.value = ''
+    clearPrompt.hidden = true
     hideCommands()
     transcript.close()
     root.remove()

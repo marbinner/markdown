@@ -28,7 +28,7 @@ export function defaults(touch: boolean): Settings {
     theme: 'system',
     vim: !touch,
     wrap: true,
-    lineNumbers: 'absolute',
+    lineNumbers: 'relative',
     ...defaultSize,
     alignment: 'center',
     layout: 'live',
@@ -70,7 +70,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
   for (const old of ['preview', 'split', 'flip', 'stack', 'zen']) delete obj?.keys?.[old]
   if (
     typeof obj?.lineNumbers === 'boolean' ||
-    (obj?.lineNumbers === undefined && obj?.relativeNumbers === true)
+    (obj?.lineNumbers === undefined && typeof obj?.relativeNumbers === 'boolean')
   ) {
     obj.lineNumbers = obj.lineNumbers === false ? 'off' : obj.relativeNumbers ? 'relative' : 'absolute'
   }
@@ -172,7 +172,7 @@ export function migrate(storage: Pick<Storage, 'getItem'>, touch: boolean) {
   if (get('layout') === 'editor') config.layout = 'editor'
   if (get('vim') !== null) config.vim = get('vim') !== 'off'
   config.wrap = get('wrap') !== 'off'
-  if (get('relative') === 'on') config.lineNumbers = 'relative'
+  if (get('relative') === 'off') config.lineNumbers = 'absolute'
   const size = Number(get('size'))
   if (size >= 11 && size <= 28) config.fontSize = Math.round(size)
   const macros = get('macros')

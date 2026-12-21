@@ -131,6 +131,17 @@
   max-height: 25%;
   overflow: auto;
 }
+#chat-clear {
+  padding: 8px var(--pad);
+  background: var(--soft);
+  font-size: 12px;
+}
+#chat-clear > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
 #chat-key,
 #chat-search {
   padding: 6px var(--pad);

@@ -258,9 +258,15 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
       bottom()
     },
     clear() {
-      traceChannel?.postMessage('clear')
       log.length = 0
       shown = 80
+      saved = beforeSearch = undefined
+      search.value = ''
+      if (searchBox.contains(document.activeElement)) field.focus()
+      searchBox.hidden = true
+      progress.finish()
+      stream.replaceChildren()
+      queue.replaceChildren()
       draw()
     },
     close() {

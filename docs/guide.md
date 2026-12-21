@@ -33,7 +33,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `alignment` | `left`, `center` or `right` |
 | `theme` | `system`, `light` or `dark` |
 | `layout` | `live` for previews or `editor` for source |
-| `lineNumbers` | `absolute`, `relative` or `off` |
+| `lineNumbers` | `relative` by default. The cursor line shows its line number and other lines show their distance from it. Also accepts `absolute` or `off`. |
 | `numbered` | Number headings and display equations in every note. On by default. |
 | `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
 | `wrap` | Wrap long source lines |
@@ -50,10 +50,13 @@ Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long
 
 **Ctrl P** lists commands and current keybindings. Use **↑** and **↓** or **Ctrl K** and **Ctrl J** to move through results. **Enter** selects and **Esc** cancels.
 
+Describe what you want in your own words. Try “make the text bigger”, “equation numbers”, “find in all files” or “download as PDF”. Search works offline and accepts partial words, different word orders and small typos. The result shows the command that **Enter** will run. A toggle switches the current setting.
+
 | Action | Shortcut | Default Vim keys |
 | --- | --- | --- |
 | Commands | Ctrl P | Space p |
 | Open or create | Ctrl O | Space o or Space s |
+| Delete the highlighted note in the file picker | Ctrl D | |
 | Search all notes | Ctrl Shift F | Space fg |
 | Find and replace | Ctrl F | `:search` |
 | File browser | Ctrl B | Space e |
@@ -101,6 +104,8 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 
 Press **Ctrl O** and type a filename or a few words from a passage. Preview a match and press **Enter** to open it. To create a note, type a path like `Research/Ideas` and press **Ctrl Enter**. Use the filename menu in the bottom bar to rename, move, export or delete a note.
 
+Press **Ctrl D** in the file picker to delete the highlighted note. Check the filename, then choose **Delete note** or press **Esc** to cancel. The picker keeps your search. Deleting a different note leaves your current draft open.
+
 **Save and recover**
 
 Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note.
@@ -132,6 +137,7 @@ The agent can look up this guide, read settings and edit notes. Questions can be
 | `/trace` | Inspect model requests and tool results |
 | `/search` | Search this conversation |
 | `/compact` | Summarize older messages |
+| `/clear` | Choose **Clear chat** to erase the conversation, trace and agent undo history in this browser. Open chat windows clear immediately. Your notes stay unchanged. |
 | `/key` or `/forget` | Change or remove the browser key |
 
 OpenRouter and the model provider receive messages, editor context, personal instructions, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.

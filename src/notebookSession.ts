@@ -166,23 +166,31 @@ export function notebookSession(store: Store) {
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
-    function moveOrDelete(note: Note, destination?: string) {
+    async function moveOrDelete(note: Note, destination?: string) {
       if (destination === note.path) return
-      if (sync.busy || current() !== note)
+      const active = current() === note
+      if (sync.busy || visible(notes.get(note.path)) !== note || (destination && !active))
         throw new Error('Sync in progress or note changed. Try again.')
       if (destination && notes.has(destination))
         throw new Error('That file already exists or has a pending deletion.')
-      // The rename/delete transaction already contains the latest editor text.
-      // Do not queue a second, redundant autosave in front of it.
-      local.cancel()
+      // A picker deletion can target a different note. Leave the active
+      // buffer and its pending autosave alone in that case.
+      if (active) local.cancel()
       const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
       if (destination)
         changes.unshift({ ...note, path: destination, dirty: true, base: undefined, example: false })
-      void store.apply(...changes).catch(failSave)
+      const saved = store.apply(...changes).catch(failSave)
       sync.edit()
       history.move(note.path, destination)
       if (destination) cm.remember(destination)
-      load(destination ?? firstNote())
+      else cm.forget(note.path)
+      if (active) load(destination ?? firstNote())
+      else {
+        tree.draw()
+        status()
+      }
+      // Keep the confirmation open until the local transaction settles.
+      await saved
     }
     async function save() {
       const path = selected

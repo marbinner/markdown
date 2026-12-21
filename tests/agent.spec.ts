@@ -1012,6 +1012,47 @@ test('two editors use one agent conversation without interleaving runs', async (
   expect(JSON.stringify(second.requests[0].messages)).toContain('First answer.')
 })
 
+test('clearing agent chat empties the conversation immediately in every open window', async ({
+  page,
+  context,
+}) => {
+  const { requests, errors } = await router(page, ['Earlier response.', 'New response.'])
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Earlier question')
+  await expect(page.locator('#chat-log')).toContainText('Earlier response.')
+  await expect(page.locator('#chat-progress')).toBeHidden()
+  const other = await context.newPage()
+  await other.goto('./')
+  await expect(other.locator('.cm-content')).toBeFocused()
+  await open(other)
+  await expect(other.locator('#chat-log')).toContainText('Earlier response.')
+  await other.keyboard.press('Control+f')
+  await other.getByLabel('Search chat').fill('Earlier')
+  await ask(page, '/clear')
+  await expect(page.locator('#cancel-clear')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#chat-log')).toContainText('Earlier response.')
+  await ask(page, '/clear')
+  await page.getByRole('button', { name: 'Clear chat', exact: true }).click()
+  for (const tab of [page, other]) {
+    await expect(tab.locator('#chat-history')).toHaveText('')
+    await expect(tab.locator('#chat-alert')).toBeEmpty()
+    await expect(tab.locator('#chat-search')).toBeHidden()
+    await expect(tab.getByLabel('Message agent')).toHaveValue('')
+    await expect(tab.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
+  }
+  await expect(page.getByLabel('Message agent')).toBeFocused()
+  await close(page)
+  await open(page)
+  await expect(page.locator('#chat-history')).toHaveText('')
+  await ask(page, 'New question')
+  await expect(page.locator('#chat-log')).toContainText('New response.')
+  expect(requests).toHaveLength(2)
+  expect(JSON.stringify(requests[1].messages)).not.toContain('Earlier question')
+  expect(errors).toEqual([])
+})
+
 test('editor guide is available locally, in chat and on demand to the agent', async ({ page }) => {
   const { requests, errors } = await router(page, [
     [['read_guide', { topic: 'Settings' }]],

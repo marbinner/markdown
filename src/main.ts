@@ -20,7 +20,7 @@ import { editConfig, saveSettings, settings } from './config'
 import type { Settings } from './settings'
 import { commands } from './commands'
 import { bindKeyboard } from './keyboard'
-import { picker } from './picker'
+import { picker, type PickerSelection } from './picker'
 import { appearance, workspace } from './workspace'
 import { recover } from './recovery'
 import { backlinks, linkAt } from './links'
@@ -204,8 +204,19 @@ async function start() {
       },
     })
   }
-  function showPicker(name: 'open' | 'new' | 'grepnotes' | 'commands') {
-    picker(name, { notes, selected: activePath(), recent: store.recent, run: command, open: openNote })
+  function showPicker(name: 'open' | 'new' | 'grepnotes' | 'commands', restore?: PickerSelection) {
+    picker(
+      name,
+      {
+        notes,
+        selected: activePath(),
+        recent: store.recent,
+        run: command,
+        open: openNote,
+        remove: (note, selection) => actions.remove(note, () => showPicker('open', selection)),
+      },
+      restore,
+    )
   }
   function command(name: string, arg?: string) {
     runCommand(name, arg)
@@ -235,7 +246,7 @@ async function start() {
     agent: () => agent?.open(),
     notes: () => tree.show(),
     rename: actions.rename,
-    remove: actions.remove,
+    remove: () => actions.remove(),
     copy: actions.copyMarkdown,
     import: actions.upload,
     previous: book.previous,

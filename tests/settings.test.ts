@@ -163,7 +163,7 @@ test('old picker shortcuts merge into a single binding and line number preferenc
     }),
     false,
   )
-  assert.deepEqual(saved, defaults(false))
+  assert.deepEqual(saved, { ...defaults(false), lineNumbers: 'absolute' })
   const custom = parseSettings(
     JSON.stringify({
       keys: { open: 'o', findnote: 'fc', commands: 'a', shortcuts: 'xk', export: 'm' },
@@ -245,9 +245,18 @@ test('palette aliases work without overriding an existing custom Space p prefix'
   assert.equal(migrated.keys.palette, '')
 })
 
-test('numbered mode defaults on and preserves saved preferences and custom Space vn bindings', () => {
-  assert.equal(parseSettings('{}', false).numbered, true)
-  assert.equal(defaults(true).numbered, true)
+test('relative lines and numbered sections default on and preserve saved preferences', () => {
+  for (const touch of [false, true]) {
+    const settings = parseSettings('{}', touch)
+    assert.equal(settings.numbered, true)
+    assert.equal(settings.lineNumbers, 'relative')
+  }
+  assert.equal(parseSettings('{"lineNumbers":"absolute"}', false).lineNumbers, 'absolute')
+  assert.equal(parseSettings('{"relativeNumbers":false}', false).lineNumbers, 'absolute')
+  assert.equal(
+    migrate({ getItem: (key) => (key === 'relative' ? 'off' : null) }, false).lineNumbers,
+    'absolute',
+  )
   assert.equal(parseSettings('{"numbered":false}', false).numbered, false)
   assert.equal(defaults(false).keys.numbered, 'vn')
   const config = parseSettings('{"lineNumbers":"off","keys":{"copy":"vn"}}', false)

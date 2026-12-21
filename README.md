@@ -113,6 +113,8 @@ There is one conversation across this notebook. Try “Find the other notes that
 
 Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands and shortcuts. Press **Ctrl O** for the file picker. You can switch directly between them. Use **Cmd** in place of **Ctrl** on a Mac. Vim starts enabled on desktop and disabled on touch-first devices. Click the mode badge to switch. For the Space shortcuts, press **Esc** to leave insert mode and then type the keys in sequence. Repeated **Esc** backs out of nested controls and returns you to the editor in normal mode when Vim is enabled.
 
+Try plain language in the command palette, such as “make text bigger”, “table of contents” or “find in all files”. Search runs locally and accepts partial words, reordered phrases and small typos. Each result shows the command and its shortcut. Check the selected action before pressing **Enter**, especially for switches like **Toggle dark mode**.
+
 | Action | Vim normal mode | Other keys |
 | --- | --- | --- |
 | Search commands and shortcuts | Space p or Space ? | Ctrl P |
@@ -125,6 +127,7 @@ Press **Ctrl P** or click the keyboard icon in the bottom bar to search commands
 | Insert a note from Templates/ | :template | |
 | Recover an earlier local copy | :recover | |
 | Find a note by name or content, or create one | Space s or Space o | Ctrl O |
+| Delete the highlighted note in the file picker with confirmation | | Ctrl D |
 | Open or focus notebook agent | Space a | Ctrl K or :agent |
 | Inspect agent trace | :trace | Ctrl Shift Enter |
 | Search across note text | Space fg | Ctrl Shift F |
@@ -172,7 +175,7 @@ If the browser blocks preference storage, settings still work until reload. Down
 
 - Set `alignment` to `left`, `center` or `right`. The commands `:left`, `:center` and `:right` move the column. Use `editorWidth` and `fontSize` to enter exact pixel values.
 - Set `layout` to `live` for inline rendering or `editor` for plain Markdown. Use `:live` to toggle or `:source` to show plain Markdown. Saved layouts with a separate preview automatically switch to live view.
-- Choose `absolute`, `relative` or `off` for `lineNumbers`. Use `:numbers` to cycle through them.
+- `lineNumbers` defaults to `relative`. The cursor line shows its absolute line number. Other lines show their distance from it. Use `:numbers` to cycle through `relative`, `off` and `absolute`.
 - **Numbered mode** is on by default. Toggle it in **Layout**, with `:numbered` or with **Space vn**. The browser remembers this preference. Each note numbers headings by depth (1, 1.1, 1.1.1) and display equations in order (1), (2), (3). Generated labels appear in live view, the outline and rendered exports. Markdown stays unchanged.
 - In `keys`, `find` and `open` both open the picker. Set the keys after Space for each action. For example, change `"notes": "e"` to `"notes": "l"` for **Space l**. An empty string disables a binding. Duplicate bindings and overlapping prefixes are rejected. The fixed Ctrl shortcuts also work with Vim disabled.
 - Use one string per math macro. JSON requires doubled backslashes, as in `"\\R = \\mathbb{R}"`.

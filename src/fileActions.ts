@@ -19,7 +19,7 @@ type Options = {
   command: (name: ActionId) => void
   html: () => Promise<string>
   add: (path: string, text: string) => void
-  moveOrDelete: (note: Note, destination?: string) => void
+  moveOrDelete: (note: Note, destination?: string) => Promise<void>
   linked: () => boolean
 }
 
@@ -36,13 +36,20 @@ export function fileActions(view: EditorView, options: Options) {
     field.setSelectionRange(0, note.path.length - 3)
     submit((data) => moveOrDelete(note, noteName(String(data.get('name')))))
   }
-  function remove() {
-    const note = current()
+  function remove(note = current(), resume?: () => void) {
     modal(
       'Delete note?',
       '<form><p></p><div class="actions"><button type="button" id="cancel-delete" class="outline">Cancel</button><button type="submit" id="delete" class="danger">Delete note</button></div></form>',
     )
     $('#cancel-delete').onclick = () => dialog.close()
+    if (resume)
+      dialog.addEventListener(
+        'close',
+        () => {
+          if (!dialog.open) resume()
+        },
+        { once: true },
+      )
     $('#cancel-delete').focus()
     $('dialog p').textContent =
       'Remove ' +

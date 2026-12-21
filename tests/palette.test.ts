@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { bindings, commandSearch, definitions, exNames, type CommandId } from '../src/commands.ts'
+
+const search = commandSearch(bindings)
+
+test('the palette ranks natural descriptions, reordered terms and partial words', () => {
+  const examples: [string, CommandId][] = [
+    ['How do I make my text bigger?', 'larger'],
+    ['font size down', 'smaller'],
+    ['make the writing column wider', 'wider'],
+    ['switch to night mode', 'theme'],
+    ['table of contents', 'outline'],
+    ['open the file explorer', 'notes'],
+    ['turn off vim keybindings', 'togglevim'],
+    ['wordwrap', 'togglewrap'],
+    ['show raw Markdown', 'source'],
+    ['preview math', 'live'],
+    ['turn on equation numbers', 'numbered'],
+    ['num equat', 'numbered'],
+    ['show relative line numbers', 'numbers'],
+    ['ask AI', 'agent'],
+    ['how much did I spend?', 'usage'],
+    ['agent rules', 'instructions'],
+    ['draw a flowchart', 'diagram'],
+    ['ZIP all my notes', 'export zip'],
+    ['save as a PDF', 'export pdf'],
+    ['what are the keyboard shortcuts?', 'commands'],
+    ['equation numbres', 'numbered'],
+    ['keybord shortcuts', 'commands'],
+    ['preferenses', 'config'],
+    ['tglwrp', 'togglewrap'],
+  ]
+  for (const [query, id] of examples) assert.equal(search(query)[0]?.action.execute, id, query)
+})
+
+test('the palette distinguishes search scopes, file actions and export formats', () => {
+  const examples: [string, CommandId][] = [
+    ['find a file', 'open'],
+    ['open files', 'open'],
+    ['find in this file', 'search'],
+    ['find in files', 'grepnotes'],
+    ['search in all notes', 'grepnotes'],
+    ['find in all files', 'grepnotes'],
+    ['delete this note', 'remove'],
+    ['restore a deleted note', 'recover'],
+    ['save this note', 'write'],
+    ['download the current note', 'export md'],
+    ['download all my notes', 'export zip'],
+  ]
+  for (const [query, id] of examples) assert.equal(search(query)[0]?.action.execute, id, query)
+})
+
+test('search phrases preserve original shortcuts, reference rows and label offsets', () => {
+  assert.equal(search('')[0].action.execute, 'agent')
+  for (const id of Object.keys(definitions)) assert.equal(search(id)[0]?.action.execute, id, id)
+  assert.equal(search(':settings')[0].action.execute, 'config')
+  assert.equal(search('Control-Shift-F')[0].action.execute, 'grepnotes')
+  assert.equal(search('command p')[0].action.execute, 'commands')
+  assert.equal(search('go to next heading')[0].action.execute, undefined)
+  assert.equal(search('go to next heading')[0].action.keys[0], 'Alt ↑ / ↓')
+  assert.equal(exNames.has('night mode'), false)
+  const custom = commandSearch({ ...bindings, theme: 'zz' })
+  assert.equal(custom('night mode')[0].action.keys[0], 'Space zz')
+  assert.equal(custom('Space zz')[0].action.execute, 'theme')
+  const [match] = search('bigger text')
+  assert.equal(match.positions.map((pos) => match.label[pos]).join(''), 'text')
+  assert.deepEqual(search('zzzzzzzz unrelated'), [])
+})
