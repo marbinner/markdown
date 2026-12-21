@@ -1,5 +1,6 @@
 import type { AssistantMessage, Message, UserMessage } from '@earendil-works/pi-ai'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
+import type { EditorSnapshot } from '../editorContext.ts'
 import type { Entry, Summary } from './notebook.ts'
 
 export function user(content: string): UserMessage {
@@ -11,28 +12,51 @@ export function plain(message: Message) {
   return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
 }
 
-// Historical cursor windows and diffs become stale as the user types. Keep
-// the original local trace, but replay only the path, line and explicit selection.
+const editorPrefix = 'Editor context: '
+
+export function editorPrompt(text: string, context: EditorSnapshot): UserMessage {
+  return {
+    role: 'user',
+    timestamp: Date.now(),
+    content: [
+      { type: 'text', text: editorPrefix + JSON.stringify(context) },
+      { type: 'text', text },
+    ],
+  }
+}
+
+// Unversioned snapshots are still present in older local transcripts.
+export function readEditorContext(text: string) {
+  if (!text.startsWith(editorPrefix)) return
+  try {
+    const value = JSON.parse(text.slice(editorPrefix.length))
+    if (typeof value?.path === 'string' && Number.isInteger(value.line))
+      return value as Pick<EditorSnapshot, 'path' | 'line'> & Partial<EditorSnapshot>
+  } catch {
+    // Leave malformed messages untouched in the trace and replay.
+  }
+  return undefined
+}
+
+// Keep only the newest automatic excerpts. Preserve the original local trace
+// and the user's explicit selections in earlier requests.
 export function latestEditorContext(messages: Message[]) {
-  const prefix = 'Editor context: '
   let latest = true
   const result = messages.slice()
   for (let i = result.length - 1; i >= 0; i--) {
     const m = result[i]
     if (m.role !== 'user' || typeof m.content === 'string' || m.content.length < 2) continue
     const [first, ...rest] = m.content
-    if (first.type !== 'text' || !first.text.startsWith(prefix)) continue
+    if (first.type !== 'text') continue
+    const context = readEditorContext(first.text)
+    if (!context) continue
     if (latest) {
       latest = false
       continue
     }
-    try {
-      const { path, line, lines, selection } = JSON.parse(first.text.slice(prefix.length))
-      const text = prefix + JSON.stringify({ path, line, lines, selection })
-      result[i] = { ...m, content: [{ type: 'text', text }, ...rest] }
-    } catch {
-      // Keep older, unrecognized snapshots intact.
-    }
+    const { version, path, line, lines, selection } = context
+    const text = editorPrefix + JSON.stringify({ version, path, line, lines, selection })
+    result[i] = { ...m, content: [{ type: 'text', text }, ...rest] }
   }
   return result
 }
@@ -44,7 +68,7 @@ export function reasoning(message: Pick<AssistantMessage, 'content'>) {
     .join('\n')
 }
 
-// Count only replayable messages. Snapshots and UI events never leave the device.
+// Only replay conversation messages. Local undo records and raw request traces stay on this device.
 export function history(log: Entry[]) {
   const messages: Message[] = []
   let summary: Summary | undefined

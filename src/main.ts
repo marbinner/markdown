@@ -25,6 +25,8 @@ import { appearance, workspace } from './workspace'
 import { recover } from './recovery'
 import { backlinks, linkAt } from './links'
 import { notebookSession } from './notebookSession'
+import { exposeEditor } from './events'
+import { editorSnapshot } from './editorContext'
 import { activity } from './activity'
 import { showGuide } from './guide'
 
@@ -60,7 +62,6 @@ async function start() {
     },
     cursor(head, line, column) {
       outline.cursor(line)
-      agent?.note()
       $('#position').textContent = 'Ln ' + line + ', Col ' + column
       if (head !== current().cursor) {
         current().cursor = head
@@ -83,13 +84,15 @@ async function start() {
   const tree = files(list, activePath, (path) => openNote(path), layout.focus)
   const book = session.attach({ cm, tree, outline, sync, local, render, status, failSave })
   const { openNote, save, add, moveOrDelete, agentCommit, title } = book
-  agent = connectAgent(view, {
+  exposeEditor(cm.position)
+  agent = connectAgent({
     store,
-    path: activePath,
-    activity: () => activityLog.summary(activePath(), view.state.doc),
+    position: cm.position,
+    context: () =>
+      editorSnapshot(view.state, cm.position(), activityLog.summary(activePath(), view.state.doc)),
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
-    applySettings: (next) => configure(next, false),
+    applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
   })
@@ -141,16 +144,16 @@ async function start() {
     const path = activePath()
     void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
-  function configure(patch: Partial<Settings>, focus = true) {
+  function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
     const macros = settings.macros.join('\n')
-    const saved = saveSettings(patch)
+    const saved = saveSettings(patch, origin)
     appearance()
     cm.reconfigure()
     agent?.configure()
     tree.show(settings.sidebar, false)
     layout.update()
     if (macros !== settings.macros.join('\n')) render()
-    if (focus) layout.focus()
+    if (origin === 'user') layout.focus()
     return saved
   }
   async function incoming() {

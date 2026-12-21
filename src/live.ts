@@ -8,6 +8,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import type { Block, MathDraft } from './render'
+import { changeInfo, touches } from './changes'
 import { settings } from './config'
 
 export const rendered = StateEffect.define<Block[]>()
@@ -157,19 +158,14 @@ export const liveBlocks = StateField.define<LiveState>({
     if (tr.docChanged) {
       // Only check blocks near the edit. CodeMirror can shift the rest of the
       // rendered document without visiting every block on each keystroke.
-      let first = tr.startState.doc.length,
-        last = 0
-      tr.changes.iterChangedRanges((from, to) => {
-        first = Math.min(first, from)
-        last = to
-      })
+      const { from: first, to: last, ranges } = changeInfo(tr)
       draft = editDraft(tr, draft, first, last)
       if (all)
         all = all
           .update({
             filterFrom: first,
             filterTo: last,
-            filter: (start, end) => !tr.changes.touchesRange(start, end),
+            filter: (start, end) => !touches(ranges, start, end),
           })
           .map(tr.changes)
     }
@@ -185,7 +181,7 @@ export const liveBlocks = StateField.define<LiveState>({
         ? all.update({
             filterFrom: selected[0].from,
             filterTo: selected[selected.length - 1].to,
-            filter: (start, end) => !selected.some(({ from, to }) => from <= end && to >= start),
+            filter: (start, end) => !touches(selected, start, end),
           })
         : Decoration.none
     let preview = Decoration.none

@@ -1,3 +1,4 @@
+import { editorEvents } from './events'
 import { defaults, migrate, parseSettings, type Settings } from './settings'
 import { $, body, message, modal, notify, submit } from './ui'
 import { download } from './export'
@@ -28,9 +29,14 @@ function load() {
 }
 export const settings = load()
 
-export function saveSettings(patch: Partial<Settings>) {
+export function saveSettings(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
+  const fields = (Object.keys(patch) as (keyof Settings)[]).filter(
+    (key) => JSON.stringify(patch[key]) !== JSON.stringify(settings[key]),
+  )
   Object.assign(settings, patch)
-  return persist(JSON.stringify(settings))
+  const saved = persist(JSON.stringify(settings))
+  if (fields.length) editorEvents.publish({ type: 'settings.changed', fields, origin, saved })
+  return saved
 }
 
 export function editConfig(apply: (config: Settings) => boolean) {

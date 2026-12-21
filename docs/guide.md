@@ -125,3 +125,40 @@ The agent can look up this guide, read settings and edit notes. Questions can be
 | `/key` or `/forget` | Change or remove the browser key |
 
 OpenRouter and the model provider receive messages, editor context, personal instructions, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
+
+## Integrations
+
+Tools running on the editor page can use `window.markdownEditor` after the notebook opens. Call `position()` for the active note and cursor. Call `subscribe(listener)` to receive new events in this tab. The returned function stops that subscription.
+
+```js
+const editor = window.markdownEditor
+let charactersInserted = 0
+const stop = editor.subscribe((event) => {
+  if (event.version !== 1) return
+  if (event.type === 'document.changed' && event.origin === 'user') {
+    charactersInserted += event.inserted
+  }
+})
+// Call stop() when the tool closes.
+```
+
+**Version 1**
+
+Every event has a `type`, a schema `version`, a per-tab `sequence` number and a `time` in milliseconds since the Unix epoch. Listeners run synchronously. Keep them short and move heavy work to a worker. The stream has no replay or network transport. Events can include private note paths. They omit note text, selection text, setting values, chat messages and credentials.
+
+| Event | Data |
+| --- | --- |
+| `note.opened` | Active note and cursor after opening a buffer or changing its path |
+| `selection.changed` | Current position after moving, selecting or editing |
+| `mode.changed` | Note `path` and editing `mode` |
+| `document.changed` | Active note `path`, `origin`, `from`, `to`, `rangeCount`, `inserted`, `removed` and resulting `length` |
+| `note.persisted` | Local save of changed note data, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
+| `settings.changed` | Changed top-level `fields`, `origin` (user or agent) and whether the browser `saved` them |
+
+A position contains `path`, `mode`, `line`, `column`, `offset`, `rangeCount` and optional selected `lines`. Lines and columns start at 1. Offsets and lengths count UTF-16 code units in Markdown with LF line endings. Offsets start at 0.
+
+Document changes come from `user`, `undo`, `redo`, `agent` or `external` (sync or another tab). The range from `from` up to but excluding `to` bounds all changes in the old document. Counts exclude unchanged gaps between edits.
+
+**Agent snapshots**
+
+The chat builds one snapshot when you send a message. It includes the position, text on both sides of the cursor, up to 64 selection ranges sharing a 12,000-character text budget, up to three recently edited paths and up to three recent edits. Each edit records its original line and column, clipped before and after text, inserted and removed lengths and age in seconds. Use `/context` to inspect the excerpts. Tools that need a complete passage should read the note.

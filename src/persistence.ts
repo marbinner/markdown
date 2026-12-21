@@ -1,3 +1,4 @@
+import { editorEvents } from './events'
 import { availableName, visible, type Note } from './notebook'
 import type { Change, Undo } from './agent/notebook'
 import type { openDatabase } from './store'
@@ -89,7 +90,13 @@ export function persistence(db: Database, notes: Map<string, Note>) {
           if (local.text === note.text) local.dirty = note.dirty
         }
       }
-      if (published.length) channel?.postMessage(published)
+      if (published.length) {
+        channel?.postMessage(published)
+        const changed = new Set(published)
+        for (const { path, dirty, deleted } of savedNow)
+          if (changed.has(path))
+            editorEvents.publish({ type: 'note.persisted', path, dirty: !!dirty, deleted: !!deleted })
+      }
       if (refreshAfter.length) void refresh(refreshAfter).catch(console.error)
     } catch (error) {
       await db.delete('pending', key).catch(() => {})

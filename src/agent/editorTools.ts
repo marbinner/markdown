@@ -2,7 +2,7 @@ import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-sc
 import { settings } from '../config'
 import { readGuide, topics } from '../guide'
 import { fontRange, parseSettings, widthRange, type Settings } from '../settings'
-import { tool } from './tools'
+import { tool } from './tool'
 
 const patch = obj({
   fontSize: opt(int({ minimum: fontRange[0], maximum: fontRange[1] })),

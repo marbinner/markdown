@@ -1,13 +1,16 @@
-import type { Message, UserMessage } from '@earendil-works/pi-ai'
+import type { Message } from '@earendil-works/pi-ai'
 import { $, icon, notify, message } from '../ui'
 import { settings } from '../config'
 import { showGuide } from '../guide'
 import { editorTools } from './editorTools'
-import { showContext, type Snapshot } from './snapshot'
+import { showContext } from './snapshot'
+import { editorPrompt } from './context'
+import type { EditorPosition, EditorSnapshot } from '../editorContext'
+import { editorEvents } from '../events'
 import { createTranscript, promptText } from './transcript'
 import { traceChannel, type Store } from '../store'
 import { undoRun, type Entry, type Notebook } from './notebook'
-import { createRun } from './runtime'
+import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
 import { chatPanels, type Panel } from './panels'
@@ -18,21 +21,11 @@ export type Host = Notebook & {
   store: Store
   applySettings: Parameters<typeof editorTools>[0]
   clearActivity: () => void
-  context: (includeText?: boolean) => Snapshot
+  position: () => EditorPosition
+  context: () => EditorSnapshot
   focusEditor: () => void
   trace: () => void
   repositoryKey: () => RepoKey | undefined
-}
-
-function prompt(text: string, context: ReturnType<Host['context']>): UserMessage {
-  return {
-    role: 'user',
-    timestamp: Date.now(),
-    content: [
-      { type: 'text', text: 'Editor context: ' + JSON.stringify(context) },
-      { type: 'text', text },
-    ],
-  }
 }
 
 export async function createChat(host: Host) {
@@ -96,9 +89,11 @@ export async function createChat(host: Host) {
   function info(text = '') {
     alert.textContent = text
   }
-  function note() {
+  editorEvents.subscribe((event) => {
+    if (event.type === 'selection.changed' || event.type === 'note.opened') note(event)
+  })
+  function note({ lines }: EditorPosition) {
     if (!root.isConnected) return
-    const { lines } = host.context(false)
     const label = lines ? 'selection · ' + lines : ''
     const el = get('#chat-note')
     if (el.textContent !== label) el.textContent = label
@@ -163,7 +158,6 @@ export async function createChat(host: Host) {
         throw new Error('Changes are visible but the local save failed. Press Ctrl S to retry.')
       }
       recorded(entry)
-      if (root.isConnected) note()
     },
   }
   function access(show: boolean) {
@@ -258,7 +252,7 @@ export async function createChat(host: Host) {
       return info('Stop this run before using a command.')
     if (text === '/stop') {
       reset()
-      if (run) stop.click()
+      if (activity) stop.click()
       return
     }
     if (text === '/help') {
@@ -311,10 +305,10 @@ export async function createChat(host: Host) {
         if (field.value.trim() === text) await submit(true)
       })
     }
-    const input = prompt(text, host.context())
+    const input = local || text === '/compact' ? undefined : editorPrompt(text, host.context())
     transcript.bottom()
     if (store.agentBusy) {
-      if (!run) return
+      if (!run || !input) return
       run.steer(input)
       reset()
       transcript.queue(run.pending())
@@ -339,6 +333,11 @@ export async function createChat(host: Host) {
         transcript.bottom()
         return
       }
+      // The conversation, guide and context preview work without loading
+      // the model client or search engine. Stop can cancel a cold start.
+      status('Loading')
+      const { createRun } = await import('./runtime')
+      if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
       run = createRun({
         book,
@@ -353,8 +352,8 @@ export async function createChat(host: Host) {
         thinking: progress.thinking,
         update,
       })
-      if (text === '/compact') await run.compact()
-      else await run.send(input)
+      if (input) await run.send(input)
+      else await run.compact()
       const pending = run.pending()
       if (pending.length) {
         field.value = [...pending.map(promptText), field.value].filter(Boolean).join('\n')
@@ -363,6 +362,10 @@ export async function createChat(host: Host) {
       if (!root.isConnected)
         notify('Agent · ' + (activity === 'Stopping' ? 'Stopped' : 'Open chat to see the result'))
     } catch (e) {
+      if (!run && input) {
+        field.value = [text, field.value].filter(Boolean).join('\n')
+        resize()
+      }
       info(activity === 'Stopping' ? 'Stopped.' : message(e).replaceAll(apiKey || '\0', '[redacted]'))
       if (!root.isConnected) notify('Agent stopped. Open chat for details.')
     } finally {
@@ -400,7 +403,7 @@ export async function createChat(host: Host) {
       return
     }
     if (
-      run &&
+      activity &&
       e.ctrlKey &&
       e.key.toLowerCase() === 'c' &&
       !window.getSelection()?.toString() &&
@@ -431,7 +434,7 @@ export async function createChat(host: Host) {
     $('#source').append(root)
     get('#chat-title').title = settings.agent.model + ' · /help'
     status(activity)
-    note()
+    note(host.position())
     resize()
     access(!keys.current())
     if (keys.error) info(keys.error)
@@ -444,5 +447,5 @@ export async function createChat(host: Host) {
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, note, refreshAccess, configure }
+  return { open, close, refreshAccess, configure }
 }

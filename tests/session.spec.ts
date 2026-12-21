@@ -360,3 +360,32 @@ test('two windows share the repository binding and signing out pauses both', asy
   await expect(second.locator('.cm-content')).toContainText('private draft')
   expect(github.writes).toHaveLength(0)
 })
+
+test('remote edits above the cursor preserve the active line and local undo history', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub()
+  github.changeRemote('First\nMiddle\nLast')
+  await github.install(context)
+  await page.goto('./')
+  await connect(page)
+  await expect(page.locator('#status')).toHaveText('Local draft')
+  await page.keyboard.press('Control+o')
+  await page.getByRole('combobox').fill('Draft')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Draft.md')
+  await page.keyboard.type('2ggA local')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => github.writes).toEqual(['First\nMiddle local\nLast'])
+  await expect(page.locator('#status')).toHaveText('Synced')
+  github.changeRemote('New beginning\nFirst\nMiddle local\nLast')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#position')).toHaveText('Ln 3, Col 12')
+  await expect(page.locator('.cm-activeLine')).toHaveText('Middle local')
+  await page.keyboard.type('u')
+  await expect(page.locator('.cm-activeLine')).toHaveText('Middle')
+  await expect(page.locator('.cm-content')).toContainText('New beginning')
+  expect(github.writes).toHaveLength(1)
+})

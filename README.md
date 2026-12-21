@@ -8,6 +8,10 @@ Open the [Editor guide](docs/guide.md) for writing, shortcuts, settings, backups
 
 **Space vl** switches between live preview and plain Markdown in Vim normal mode. In live preview, move the cursor into a paragraph, equation, list or code block to edit its source. The block renders again when you leave it. Clicking or tapping a rendered block also opens its source. A selection reveals every block it touches. The saved file is always Markdown.
 
+## Editor integrations
+
+The [integration guide](docs/guide.md#integrations) describes the local `window.markdownEditor` API and the version 1 event schema. [Events](src/events.ts) carry metadata. [Editor snapshots](src/editorContext.ts) supply bounded text to chat on demand. [Change analysis](src/changes.ts) is shared by live rendering, event summaries and recent edits.
+
 ## Run locally
 
 Use Node.js 22.22+ or 24 and npm. Install dependencies with `npm ci`. Use `npm run dev` for development, or run the production build for offline use.
@@ -206,7 +210,7 @@ If the browser blocks preference storage, settings still work until reload. Down
 | Navigation | `src/navigation.ts` tracks jumps. `src/search.ts` ranks matches. `src/searchClient.ts` sends large queries to a worker. `src/picker.ts` renders results. `src/files.ts` and `src/outline.ts` control the file browser and the editor’s heading tree independently. |
 | Rendering | `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Both the worker and its fallback use the parser in `src/render.ts`. |
 | Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map. `src/persistence.ts` journals pending writes, checks for conflicts, and stores recovery snapshots. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
-| Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep snapshots and trace records out of prompts. |
+| Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
 | Styling | `src/style.css` imports the ordered editor styles from `src/styles/`. Chat and trace styles load with their respective views. |
 
 ## Verification

@@ -1021,6 +1021,9 @@ test('editor guide is available locally, in chat and on demand to the agent', as
   await expect(page.locator('#chapter h2')).toHaveText('Overview')
   await page.locator('#guide nav').getByText('Settings').click()
   await expect(page.locator('#chapter')).toContainText('editorWidth')
+  await page.locator('#guide nav').getByText('Integrations').click()
+  await expect(page.locator('#chapter')).toContainText('window.markdownEditor')
+  await expect(page.locator('#chapter')).toContainText('document.changed')
   await page.keyboard.press('Escape')
   await expect(page.locator('.cm-content')).toBeFocused()
   await open(page)
@@ -1130,4 +1133,109 @@ test('agent cannot silently switch model or lose later manual preferences', asyn
   await expect(page.locator('#chat-alert')).toContainText('preserve the newer values')
   await expect(page.locator('#editor')).toHaveCSS('font-size', '17px')
   expect(errors).toEqual([])
+})
+
+test('local editor events follow typing, undo, agent edits, saves and settings without sharing text', async ({
+  page,
+}) => {
+  const { errors, requests } = await router(page, [
+    [
+      ['edit', { path: 'Events.md', edits: [{ oldText: 'private sentence', newText: 'replacement' }] }],
+      ['update_settings', { fontSize: 19 }],
+    ],
+    'Done.',
+  ])
+  const events = await page.evaluateHandle(() => {
+    const seen: import('../src/events').EditorEvent[] = []
+    window.markdownEditor.subscribe((event) => seen.push(event))
+    return seen
+  })
+  await page.keyboard.type(':e Events')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Events.md')
+  await page.keyboard.type('i')
+  await page.keyboard.insertText('private sentence')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('u')
+  await page.keyboard.press('Control+r')
+  const position = await page.evaluate(() => window.markdownEditor.position())
+  expect(position).toMatchObject({ path: 'Events.md', line: 1, mode: 'normal' })
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Replace the sentence and use 19px text')
+  await expect(page.locator('#chat-log')).toContainText('Done.')
+  const seen = await events.jsonValue()
+  expect(seen.map((e) => e.sequence)).toEqual(seen.map((_, i) => seen[0].sequence + i))
+  expect(seen.every((e) => e.version === 1 && e.time > 0)).toBeTruthy()
+  expect(seen.filter((e) => e.type === 'document.changed').map((e) => e.origin)).toEqual([
+    'user',
+    'undo',
+    'redo',
+    'agent',
+  ])
+  expect(seen).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ type: 'note.opened', path: 'Events.md' }),
+      expect.objectContaining({ type: 'mode.changed', mode: 'insert' }),
+      expect.objectContaining({ type: 'selection.changed', offset: position.offset }),
+      expect.objectContaining({
+        type: 'note.persisted',
+        path: 'Events.md',
+        dirty: true,
+        deleted: false,
+      }),
+      expect.objectContaining({
+        type: 'settings.changed',
+        origin: 'agent',
+        fields: ['fontSize'],
+        saved: true,
+      }),
+    ]),
+  )
+  expect(JSON.stringify(seen)).not.toMatch(/private sentence|replacement|sk-or-|19px/)
+  expect(JSON.stringify(requests[0].messages.at(-1))).not.toMatch(/document.changed|selection.changed/)
+  expect(errors).toEqual([])
+})
+
+test.describe('on-demand model runtime', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('local commands skip model startup and stopping a delayed load restores the draft', async ({
+    page,
+  }) => {
+    let release!: () => void
+    const paused = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let loads = 0
+    await page.route(
+      /\/(?:assets\/runtime-[^/]+\.js|src\/agent\/runtime\.ts)(?:\?.*)?$/,
+      async (route) => {
+        loads++
+        await paused
+        await route.continue()
+      },
+    )
+    const { requests, errors } = await router(page, ['Ready.'])
+    await open(page)
+    await enterKey(page)
+    await ask(page, '/context')
+    await expect(page.locator('#agent-context')).toBeVisible()
+    await page.keyboard.press('Escape')
+    expect(loads).toBe(0)
+    try {
+      await ask(page, 'Keep this draft')
+      await expect.poll(() => loads).toBe(1)
+      await expect(page.locator('#chat-state')).toHaveText('Loading')
+      await page.locator('#chat-stop').click()
+    } finally {
+      release()
+    }
+    await expect(page.getByLabel('Message agent')).toHaveValue('Keep this draft')
+    expect(requests).toHaveLength(0)
+    await page.getByLabel('Message agent').press('Enter')
+    await expect(page.locator('#chat-log')).toContainText('Ready.')
+    expect(requests).toHaveLength(1)
+    expect(errors).toEqual([])
+  })
 })

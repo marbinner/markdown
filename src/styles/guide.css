@@ -79,6 +79,16 @@ dialog:has(#guide) .dialog-head {
   color: inherit;
   overflow-wrap: normal;
 }
+#chapter pre {
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  background: var(--soft);
+  overflow: auto;
+  scrollbar-width: thin;
+}
 #chapter code {
   font: 0.92em var(--mono);
   color: var(--accent);
@@ -98,6 +108,12 @@ dialog:has(#guide) .dialog-head {
   #guide button {
     padding: 6px 2px;
     justify-content: center;
+  }
+  #guide button:last-child:nth-child(3n + 1) {
+    grid-column: 1 / -1;
+  }
+  #chapter td:first-child code {
+    overflow-wrap: anywhere;
   }
   #chapter {
     padding: 16px;

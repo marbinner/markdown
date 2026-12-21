@@ -100,3 +100,10 @@ test('only the latest snapshot replays automatic excerpts, leaving the trace and
   assert.match(JSON.stringify(messages[0]), /stale/)
   assert.equal(result[1], messages[1])
 })
+
+test('automatic context omits quoted credentials even when the cursor splits the value', () => {
+  const doc = EditorState.create({ doc: 'before password="private two words" after' }).doc
+  const { before, after } = cursorContext(doc, 27)
+  assert.equal(before, 'before [omitted]')
+  assert.equal(after, '[omitted] after')
+})

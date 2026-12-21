@@ -1,6 +1,6 @@
 import { openDatabase, traceChannel } from '../store'
 import type { Entry } from './notebook'
-import { plain } from './context'
+import { plain, readEditorContext } from './context'
 import { requestHistory } from './requests'
 import './trace.css'
 
@@ -72,8 +72,8 @@ function traceRow(event: Entry, number: number, requests: Requests) {
         else
           for (const b of m.content)
             if (b.type === 'text') {
-              if (b === m.content[0] && b.text.startsWith('Editor context: '))
-                extra('Editor context', b.text.slice(16))
+              const context = b === m.content[0] && readEditorContext(b.text)
+              if (context) extra('Editor context', context)
               else text(b.text)
             }
         break

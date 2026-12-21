@@ -1,16 +1,7 @@
-import type { activity, cursorContext } from '../activity'
+import type { EditorSnapshot } from '../editorContext'
 import { $, modal } from '../ui'
 
-export type Snapshot = Partial<ReturnType<ReturnType<typeof activity>['summary']>> & {
-  path: string
-  line: number
-  column?: number
-  lines?: string
-  selection?: string
-  cursorContext?: ReturnType<typeof cursorContext>
-}
-
-export function showContext(snapshot: Snapshot) {
+export function showContext(snapshot: EditorSnapshot) {
   modal('Editor context', '<div id="agent-context"></div>')
   const panel = $('#agent-context')
   function add(tag: string, text: string, parent = panel) {
@@ -21,9 +12,9 @@ export function showContext(snapshot: Snapshot) {
   }
   add('p', 'This is the editor context for your next message. It updates as you type.')
   add('strong', snapshot.path + ' · Line ' + snapshot.line + ', column ' + snapshot.column)
-  const caret = add('pre', snapshot.cursorContext?.before ?? '')
+  const caret = add('pre', snapshot.cursorContext.before)
   add('mark', '│', caret).setAttribute('aria-label', 'Cursor')
-  caret.append(snapshot.cursorContext?.after ?? '')
+  caret.append(snapshot.cursorContext.after)
   if (snapshot.selection) {
     add('strong', 'Selection · ' + snapshot.lines)
     add('pre', snapshot.selection)

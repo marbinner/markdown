@@ -1,27 +1,8 @@
-import { arr, bool, int, obj, opt, str, type Schema, type Static } from '@earendil-works/pi-schema'
-import type { AgentTool } from '@earendil-works/pi-agent-core'
+import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
+import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
 import { isNote, lineFeeds, visible } from '../notebook.ts'
 import type { Notebook, Change } from './notebook.ts'
-
-export function tool<S extends Schema>(
-  name: string,
-  description: string,
-  parameters: S,
-  run: (args: Static<S>) => string | Promise<string>,
-): AgentTool<S> {
-  return {
-    name,
-    label: name,
-    description,
-    parameters,
-    async execute(_id, args, signal) {
-      signal?.throwIfAborted()
-      const text = await run(args)
-      return { content: [{ type: 'text', text }], details: undefined }
-    },
-  }
-}
 
 const path = str({ description: 'Markdown path relative to the notebook root, including .md' })
 const pattern = str({ minLength: 1, maxLength: 512 })

@@ -16,6 +16,8 @@ export default defineConfig({
               name: 'codemirror',
               test: /node_modules\/(?:@codemirror\/(?!lang-|legacy-modes)[^/]+|@lezer\/(?:common|highlight|lr)|@marijn|style-mod|w3c-keyname|crelt)\//,
             },
+            // Cache the provider SDK independently from our agent runtime.
+            { name: 'provider', test: /node_modules\/openai\// },
             { name: 'vim', test: /node_modules\/@replit\// },
           ],
         },

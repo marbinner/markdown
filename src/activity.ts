@@ -1,13 +1,14 @@
+import { changeInfo, touches } from './changes.ts'
 import { type ChangeDesc, type Text, type Transaction } from '@codemirror/state'
 
 // Take bounded excerpts only when the user sends a message. A clipped credential
 // or embedded image can otherwise fill the entire context window.
 function excerpt(doc: Text, from: number, to: number) {
   if (from >= to) return ''
-  const start = Math.max(0, from - 96)
-  const text = doc.sliceString(start, Math.min(doc.length, to + 96))
+  const start = Math.max(0, from - 192)
+  const text = doc.sliceString(start, Math.min(doc.length, to + 192))
   const skip =
-    /data:image\/[^;\s]+;base64,[\w+/=]+|(?:sk-or-|gh[pousr]_|github_pat_)[\w-]+|(?:api[_-]?key|password|secret|token)\s*[:=]\s*["']?[^\s"']+|[\w+/=]{160,}/gi
+    /data:image\/[^;\s]+;base64,[\w+/=]+|(?:sk-or-|gh[pousr]_|github_pat_)[\w-]+|(?:api[_-]?key|password|secret|token)\s*[:=]\s*(?:"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s"']+)|[\w+/=]{160,}/gi
   let result = ''
   for (const match of text.matchAll(skip)) {
     const a = start + match.index,
@@ -72,18 +73,39 @@ function diffs(edit: Edit, limit: number) {
   return result
 }
 
+export type ActivitySummary = { recentlyEdited: string[]; recentActions?: Diff[] }
+
+const lifetime = 10 * 60 * 1000
+
 export function activity() {
   // Compose adjacent typing, corrections and deletions into a single net edit.
   // CodeMirror text is immutable and shares unchanged lines across snapshots.
   const edits: Edit[] = []
+  let timer: ReturnType<typeof setTimeout> | undefined
+  function clear() {
+    clearTimeout(timer)
+    timer = undefined
+    edits.length = 0
+  }
+  // Release old document references even when the editor stays idle.
+  function expire() {
+    const now = Date.now()
+    while (edits.length && now - edits.at(-1)!.at >= lifetime) edits.pop()
+    const oldest = edits.at(-1)
+    if (!oldest) return clear()
+    timer = setTimeout(expire, lifetime - (now - oldest.at))
+    timer.unref?.()
+  }
   function record(path: string, tr: Transaction) {
-    if (!tr.docChanged || tr.isUserEvent('agent') || tr.isUserEvent('external')) return
+    if (!tr.docChanged) return
+    const { origin, ranges } = changeInfo(tr)
+    if (origin === 'agent' || origin === 'external') return
     const now = Date.now()
     const previous = edits[0]
     let merge = false
     if (previous?.path === path && previous.after === tr.startState.doc && now - previous.at <= 5000) {
       previous.changes.iterChangedRanges((_a, _b, from, to) => {
-        if (!merge && tr.changes.touchesRange(from, to)) merge = true
+        if (!merge && touches(ranges, from, to)) merge = true
       })
     }
     if (merge) {
@@ -99,10 +121,11 @@ export function activity() {
         changes: tr.changes.desc,
       })
       if (edits.length > 6) edits.pop()
+      if (timer === undefined) expire()
     }
   }
-  function summary(path: string, doc: Text) {
-    const recent = edits.filter((edit) => Date.now() - edit.at < 600000)
+  function summary(path: string, doc: Text): ActivitySummary {
+    const recent = edits.filter((edit) => Date.now() - edit.at < lifetime)
     const recentActions = []
     for (const edit of recent) {
       if (edit.path !== path) continue
@@ -117,11 +140,5 @@ export function activity() {
       recentActions: recentActions.length ? recentActions : undefined,
     }
   }
-  return {
-    record,
-    summary,
-    clear: () => {
-      edits.length = 0
-    },
-  }
+  return { record, summary, clear }
 }

@@ -4,6 +4,7 @@ import type { autosave } from './autosave'
 import type { editor } from './editor'
 import type { files } from './files'
 import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
+import { editorEvents } from './events'
 import { navigation } from './navigation'
 import type { documentOutline } from './outline'
 import type { Store } from './store'
@@ -62,6 +63,7 @@ export function notebookSession(store: Store) {
       $('#filename').textContent = selected
       $('#file').title = selected + ' · Note actions'
       document.title = selected
+      editorEvents.publish({ type: 'note.opened', ...cm.position() })
       void store.opened(selected).catch(() => notify('Could not save recent files in this browser.'))
       tree.draw()
     }
@@ -113,8 +115,15 @@ export function notebookSession(store: Store) {
         selected = conflict.path
         title()
       } else if (!current() || current().deleted) load(firstNote())
-      else if (current().text !== old.text) load(selected)
-      else tree.draw()
+      else {
+        if (current().text !== old.text) {
+          // Map the writing position through incoming edits just as we do for
+          // another tab. Reloading the buffer loses selection and undo history.
+          cm.replaceText(current().text, 'external')
+          render()
+        }
+        tree.draw()
+      }
       if (conflict) notify('Sync conflict. Review ' + conflict.path)
       try {
         await action

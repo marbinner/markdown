@@ -30,6 +30,9 @@ import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
 import { inlineMath } from './inlineMath'
+import { editorPosition } from './editorContext'
+import { documentChange } from './changes'
+import { editorEvents } from './events'
 import { settings } from './config'
 import { aliases, exNames, exPrefixes } from './commands'
 import { lineFeeds, type Note } from './notebook'
@@ -160,29 +163,43 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         wrapping.of(wrap()),
         placeholder('Write your note here…'),
         EditorView.updateListener.of((u) => {
-          // Agent edits are already committed with their undo snapshot.
-          if (
-            u.docChanged &&
-            !u.transactions.some((tr) => tr.isUserEvent('agent') || tr.isUserEvent('external'))
-          )
-            actions.change(u.state.doc.toString(), u.transactions)
-          if (u.selectionSet || u.docChanged) report(u.state)
+          if (u.docChanged) {
+            const changes = u.transactions
+              .filter((tr) => tr.docChanged)
+              .map((tr) => documentChange(actions.path(), tr))
+            // Agent and external replacements already have a persistence transaction.
+            if (changes.some(({ origin }) => origin !== 'agent' && origin !== 'external'))
+              actions.change(u.state.doc.toString(), u.transactions)
+            for (const change of changes) editorEvents.publish(change)
+          }
+          if (u.docChanged || !u.state.selection.eq(u.startState.selection)) report(u.state)
         }),
       ],
     })
   }
-  function report(s: EditorState) {
-    const head = s.selection.main.head
-    const line = s.doc.lineAt(head)
-    actions.cursor(head, line.number, head - line.from + 1)
-  }
   const view = new MarkdownView({ state: state(note), parent })
-  function attach() {
-    actions.mode(enabled ? 'normal' : 'text')
+  let mode = ''
+  function position() {
+    const vim = getCM(view)?.state.vim
+    return editorPosition(view.state, actions.path(), mode, vim?.visualMode ? vim.sel?.head : undefined)
+  }
+  function report(state: EditorState, opened = false) {
+    const pos = position()
+    actions.cursor(state.selection.main.head, pos.line, pos.column)
+    if (!opened) editorEvents.publish({ type: 'selection.changed', ...pos })
+  }
+  function setMode(next: string) {
+    if (mode === next) return
+    mode = next
+    actions.mode(next)
+    editorEvents.publish({ type: 'mode.changed', path: actions.path(), mode })
+  }
+  function attach(opened = true) {
+    setMode(enabled ? 'normal' : 'text')
     getCM(view)?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
-      actions.mode(subMode === 'blockwise' ? 'visual block' : mode),
+      setMode(subMode === 'blockwise' ? 'visual block' : mode),
     )
-    report(view.state)
+    report(view.state, opened)
   }
   attach()
   for (const name of exNames) {
@@ -241,6 +258,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   return {
     view,
+    position,
     remember,
     replaceText,
     forget: (path: string) => buffers.delete(path),
@@ -272,7 +290,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       const effects = [wrapping.reconfigure(wrap()), gutter.reconfigure(numbers())]
       if (changed) effects.push(vimMode.reconfigure(vimKeys()))
       view.dispatch({ effects })
-      if (changed) attach()
+      if (changed) attach(false)
       mapKeys()
     },
   }
