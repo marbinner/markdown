@@ -45,6 +45,10 @@ const pairs: Row[] = [
   ['$$\nx\n$$‸', '<Enter>', '$$\nx\n$$\n‸'],
   ['$$‸\nx\n$$', '<Enter>', '$$\n‸\nx\n$$'],
   ['', '$$<Enter>x$$', '$$\nx$$‸'],
+  // A bracket that stays open has no mark that ends up behind the equation below.
+  ['', '(see<Enter><Enter>$$x$$', '(see\n\n$$x$$‸'],
+  ['', '(a<Enter>b) c', '(a\nb) c‸'],
+  ['$$\n‸\n$$', '(a<Enter>b', '$$\n(a\nb‸)\n$$'],
   // Marks that belong to the next equation stay.
   ['$$\na\n$$\n‸\n$$\nb\n$$', '$$x$$', '$$\na\n$$\n$$x$$‸\n$$\nb\n$$'],
 ]
