@@ -2,6 +2,7 @@ import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-sc
 import { settings, touch } from '../core/config'
 import { readGuide, topics } from '../ui/guide'
 import { fontRange, parseSettings, widthRange, type Settings } from '../core/settings'
+import type { Question } from './question'
 import { tool } from './tool'
 
 const patch = obj({
@@ -29,7 +30,10 @@ function pick(config: Settings, fields: Key[]) {
   return Object.fromEntries(fields.map((key) => [key, config[key]]))
 }
 
-export function editorTools(apply: Apply) {
+const describe = ({ model, instructions }: Settings['agent']) =>
+  'Model: ' + model + '\n' + (instructions || 'No personal instructions')
+
+export function editorTools(apply: Apply, ask: (question: Question) => Promise<boolean>) {
   let last: { before: Partial<Settings>; after: string; fields: Key[] } | undefined
   const tools = [
     tool(
@@ -51,31 +55,42 @@ export function editorTools(apply: Apply) {
       'update_settings',
       'Apply only explicitly requested changes in this browser. Send changed fields together. keys, plugins and agent merge. macros replaces the list, so read it first. Model and instruction changes require local review.',
       patch,
-      (changes) => {
+      async (changes) => {
         const fields = Object.keys(changes) as Key[]
         if (!fields.length || fields.some((k) => !Object.hasOwn(settings, k)))
           throw new Error('Provide named editor settings to change.')
         // Validate the complete result before updating any live controls.
-        const next = parseSettings(
-          JSON.stringify({
-            ...settings,
-            ...changes,
-            keys: { ...settings.keys, ...changes.keys },
-            plugins: { ...settings.plugins, ...changes.plugins },
-            agent: { ...settings.agent, ...changes.agent },
-          }),
-          touch(),
-        )
+        const merge = () =>
+          parseSettings(
+            JSON.stringify({
+              ...settings,
+              ...changes,
+              keys: { ...settings.keys, ...changes.keys },
+              plugins: { ...settings.plugins, ...changes.plugins },
+              agent: { ...settings.agent, ...changes.agent },
+            }),
+            touch(),
+          )
+        let next = merge()
+        const current = JSON.stringify(pick(settings, fields))
+        if (JSON.stringify(pick(next, fields)) === current) return 'Already set. ' + current
+        const agent = describe(settings.agent)
+        if (describe(next.agent) !== agent) {
+          const allowed = await ask({
+            title: 'Let the agent change its own settings?',
+            detail: 'This applies to every later message.',
+            before: agent,
+            after: describe(next.agent),
+          })
+          if (!allowed)
+            throw new Error(
+              'The user declined the agent preference change. No settings changed. Do not retry.',
+            )
+          // Keep whatever else changed while the question was open.
+          next = merge()
+        }
         const before = pick(settings, fields)
         const after = JSON.stringify(pick(next, fields))
-        if (JSON.stringify(before) === after) return 'Already set. ' + after
-        if (
-          JSON.stringify(next.agent) !== JSON.stringify(settings.agent) &&
-          !confirm('Change the agent for future messages?\n\n' + JSON.stringify(changes.agent, null, 2))
-        )
-          throw new Error(
-            'The user declined the agent preference change. No settings changed. Do not retry.',
-          )
         const saved = apply(next)
         last = { before, after, fields }
         return (

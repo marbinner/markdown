@@ -131,12 +131,14 @@
   max-height: 25%;
   overflow: auto;
 }
-#chat-clear {
+#chat-clear,
+#chat-question {
   padding: 8px var(--pad);
   background: var(--soft);
   font-size: 12px;
 }
-#chat-clear > div {
+#chat-clear > div,
+#chat-question > div:last-child {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -449,6 +451,157 @@
 }
 #chat-panel textarea:focus {
   border-color: var(--accent);
+}
+#chat-question {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  max-height: 65%;
+}
+@media (max-width: 720px) {
+  /* There is no room for both. The text to agree to matters more. */
+  #chat:has(#chat-question:not([hidden])) #chat-history {
+    flex-basis: 0;
+    min-height: 0;
+  }
+  #chat-question {
+    max-height: none;
+  }
+}
+#chat-question p {
+  margin: 0;
+}
+#chat-question p:first-child {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#chat-question p + p {
+  color: var(--muted);
+}
+#chat-question .chat-diff {
+  overflow: auto;
+}
+#chat-question .allow {
+  color: var(--accent);
+  background: var(--tint);
+}
+.chat-change {
+  margin: 6px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.chat-change header {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chat-change header span {
+  flex: none;
+}
+#chat .chat-change header button {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 3px;
+  font-size: 12px;
+  color: var(--accent);
+}
+.chat-change header small {
+  margin-left: auto;
+  flex: none;
+  font: 11px var(--mono);
+}
+.chat-change :is(ins, del) {
+  text-decoration: none;
+}
+.chat-change header ins {
+  color: var(--accent);
+}
+.chat-change header del,
+.chat-report {
+  color: var(--danger);
+}
+.chat-report {
+  margin: 0;
+  padding: 7px 9px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.chat-diff {
+  background: var(--bg);
+  border-top: 1px solid var(--faint);
+  font: 11px/1.55 var(--mono);
+  scrollbar-width: thin;
+}
+.chat-diff :is(div, ins, del) {
+  display: block;
+  position: relative;
+  padding: 1px 8px 1px 21px;
+  text-decoration: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chat-diff.folded :is(ins, del) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 9;
+  overflow: hidden;
+}
+.chat-diff .diff-same,
+.chat-diff .diff-gap {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+  color: var(--muted);
+}
+.chat-diff .diff-gap {
+  color: var(--weak);
+}
+.diff-added {
+  background: color-mix(in srgb, var(--accent) 11%, var(--bg));
+}
+.diff-removed {
+  background: color-mix(in srgb, var(--danger) 10%, var(--bg));
+}
+.chat-diff :is(ins, del)::before {
+  position: absolute;
+  left: 8px;
+}
+.diff-added::before {
+  content: '+';
+  color: var(--accent);
+}
+.diff-removed::before {
+  content: '−';
+  color: var(--danger);
+}
+.chat-diff mark {
+  color: inherit;
+  border-radius: 3px;
+}
+.diff-added mark {
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg));
+}
+.diff-removed mark {
+  background: color-mix(in srgb, var(--danger) 26%, var(--bg));
+}
+#chat .diff-more {
+  display: block;
+  width: 100%;
+  border-radius: 0;
+  border-top: 1px solid var(--faint);
+  background: var(--bg);
+  font:
+    500 11px/1.5 Inter,
+    sans-serif;
+  color: var(--accent);
 }
 dialog:has(#agent-context) {
   width: min(680px, 94vw);

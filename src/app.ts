@@ -108,6 +108,7 @@ export async function start() {
       editorSnapshot(view.state, cm.position(), activityLog.summary(activePath(), view.state.doc)),
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
+    openNote,
     applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
