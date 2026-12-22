@@ -1,0 +1,110 @@
+/* Find and replace, and the line to go to, at the end of the writing column. */
+#editor :is(.cm-search, .cm-dialog) {
+  margin: 0 12px 12px;
+  padding: 10px 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--bg);
+  font:
+    13px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
+}
+#editor .cm-search {
+  --control: 30px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+}
+/* CodeMirror brings a few rules for its own panel. */
+#editor .cm-search :is(button, input, label) {
+  position: static;
+  margin: 0;
+  font-size: 1em;
+}
+.cm-search :is(button, input:not([type='checkbox'])) {
+  height: var(--control);
+}
+:is(.cm-search, .cm-dialog) input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--soft);
+}
+:is(.cm-search, .cm-dialog) ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+/* The number of matches sits inside the field, after the words. */
+.find-field {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--soft);
+}
+.find-field:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cm-search .find-field input {
+  flex: 1;
+  height: calc(var(--control) - 2px);
+  border: 0;
+  outline: 0;
+  background: none;
+}
+.find-field output {
+  padding-right: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.no-match output {
+  color: var(--danger);
+}
+.find-buttons {
+  display: flex;
+  gap: 4px;
+}
+.find-buttons button {
+  flex: 1;
+  padding: 0 10px;
+}
+.find-options {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  padding-left: 2px;
+  color: var(--muted);
+}
+.find-options label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--control);
+  cursor: pointer;
+}
+#editor .find-options button {
+  margin-left: auto;
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  #editor .cm-search {
+    --control: 40px;
+  }
+  .find-options {
+    column-gap: 12px;
+    font-size: 12.5px;
+  }
+  /* Several cursors need a keyboard with arrow keys. */
+  .find-options button {
+    display: none;
+  }
+}

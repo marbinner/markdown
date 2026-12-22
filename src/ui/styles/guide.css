@@ -4,9 +4,8 @@ dialog:has(#guide) {
   overflow: hidden;
 }
 dialog:has(#guide) .dialog-head {
-  padding: 14px 18px 14px 24px;
+  padding: 14px var(--pad);
   border-bottom: 1px solid var(--border);
-  margin: 0;
 }
 #guide {
   display: grid;
@@ -50,6 +49,7 @@ dialog:has(#guide) .dialog-head {
 #chapter p,
 #chapter li {
   font-size: 14px;
+  color: var(--text);
 }
 #chapter ul {
   margin: 0 0 18px;
@@ -82,7 +82,7 @@ dialog:has(#guide) .dialog-head {
 #chapter pre {
   margin: 16px 0;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-panel);
   font-size: 13px;
   line-height: 1.55;
   background: var(--soft);
@@ -116,7 +116,7 @@ dialog:has(#guide) .dialog-head {
     overflow-wrap: anywhere;
   }
   #chapter {
-    padding: 16px;
+    padding: 16px var(--pad);
   }
   #chapter :is(th, td) {
     padding: 6px 4px;

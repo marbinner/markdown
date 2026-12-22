@@ -12,7 +12,7 @@ dialog:has(#sides) {
   gap: 30px;
   border: 1px solid var(--border);
   border-bottom: 0;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--r) var(--r) 0 0;
   font-size: 13px;
   font-weight: 560;
 }
@@ -28,7 +28,7 @@ dialog:has(#sides) {
   max-height: 52dvh;
   overflow: auto;
   border: 1px solid var(--border);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--r) var(--r);
   background: var(--editor);
 }
 #versions .cm-focused {
@@ -83,7 +83,7 @@ dialog:has(#sides) {
   margin: 0;
   padding: 4px 9px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--bg);
   color: var(--text);
   font:
@@ -95,9 +95,6 @@ dialog:has(#sides) {
   #sides {
     gap: 0;
     font-size: 12px;
-  }
-  dialog:has(#sides) {
-    padding: 16px;
   }
   #diff {
     max-height: 44dvh;

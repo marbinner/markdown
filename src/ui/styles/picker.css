@@ -7,21 +7,13 @@ dialog:has(#picker) {
   width: min(580px, 94vw);
   margin: var(--query-top) auto auto;
   padding: 0;
-  border-radius: 14px;
   overflow: hidden;
-  box-shadow:
-    0 16px 60px #16273522,
-    0 3px 10px #1829330c;
 }
 dialog:has(#excerpt) {
   width: min(960px, 94vw);
 }
 dialog:has(#picker) .dialog-head {
   display: none;
-}
-dialog:has(#picker)::backdrop {
-  background: #1627352b;
-  backdrop-filter: blur(2px);
 }
 .query,
 #results [role='option'],
@@ -55,12 +47,18 @@ dialog #picker .query input {
   padding: 0;
   outline: none;
 }
+#picker input::placeholder {
+  font-weight: 400;
+  color: var(--muted);
+  opacity: 1;
+}
 .matches {
   display: flex;
   border-top: 1px solid var(--border);
   height: min(var(--results-space), 430px);
 }
-#picker:not(:has(#excerpt)) .matches {
+/* Without a note to show, the list is as high as its rows. */
+#picker:not(:has(#excerpt:not([hidden]))) .matches {
   height: auto;
   max-height: min(var(--results-space), 410px);
 }
@@ -75,15 +73,17 @@ dialog #picker .query input {
   scrollbar-width: thin;
 }
 #results p {
-  padding: 12px;
+  padding: 9px 13px;
   margin: 0;
+  font-size: 13px;
+  line-height: 20px;
 }
 #results [role='option'] {
   padding: 9px 13px;
   font-size: 13px;
   line-height: 20px;
   cursor: pointer;
-  border-radius: 7px;
+  border-radius: var(--r);
 }
 #results [role='option']:hover {
   background: var(--soft);
@@ -110,7 +110,6 @@ dialog #picker .query input {
 .path .directory {
   font-weight: 400;
   color: var(--muted);
-  opacity: 0.78;
   flex: 0 2 auto;
   max-width: 62%;
 }
@@ -166,17 +165,22 @@ kbd {
 #excerpt .match {
   background: var(--active);
 }
-/* Leave room for the on-screen keyboard, which covers the lower half. */
-@media (pointer: coarse) {
+/* A low window has no room to spare above the query. On touch, the on-screen
+   keyboard covers the lower half. */
+@media (pointer: coarse), (max-height: 520px) {
   dialog:has(#picker) {
     --query-top: calc(env(safe-area-inset-top) + 8px);
     --visible: var(--visible-height, 100dvh);
   }
 }
+@media (max-width: 740px) {
+  #picker .matches {
+    height: auto;
+  }
+}
 @media (pointer: coarse) and (max-width: 740px) {
   #picker .matches,
-  #picker:not(:has(#excerpt)) .matches {
-    height: auto;
+  #picker:not(:has(#excerpt:not([hidden]))) .matches {
     max-height: var(--results-space);
   }
 }

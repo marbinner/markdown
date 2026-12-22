@@ -7,7 +7,7 @@
   min-width: 0;
   font: inherit;
   text-align: left;
-  border-radius: 4px;
+  border-radius: var(--r-small);
 }
 #outline:not(:has(.section-link)) {
   visibility: hidden;
@@ -62,7 +62,7 @@
   display: grid;
   grid-template-columns: var(--indent) 1fr;
   align-items: start;
-  border-radius: 5px;
+  border-radius: var(--r-small);
   font-weight: 430;
   color: var(--muted);
 }

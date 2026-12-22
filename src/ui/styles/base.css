@@ -13,7 +13,7 @@
   --text: #283138;
   --heading: #18242a;
   --muted: #627079;
-  --weak: #909ca4;
+  --weak: #68757e;
   --accent: #116f62;
   --tint: #e7f4f0;
   --hover: #edf1f2;
@@ -24,6 +24,11 @@
   --selection: #a9ceff;
   --danger: #b74437;
   --shadow: 0 12px 40px #18293316, 0 2px 8px #18293309;
+  /* Controls in the bars, other controls and rows, and what floats over text. */
+  --r-small: 5px;
+  --r: 7px;
+  --r-panel: 10px;
+  accent-color: var(--accent);
   --mono: 'JetBrains Mono', monospace;
   font:
     14px/1.5 Inter,
@@ -80,7 +85,7 @@ button {
   cursor: pointer;
   background: none;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r);
   white-space: nowrap;
   padding: 7px;
   font-weight: 500;
@@ -111,6 +116,11 @@ summary:focus-visible {
 }
 a {
   color: var(--accent);
+}
+/* It is blue everywhere else on the page. */
+input[type='search']::-webkit-search-cancel-button {
+  filter: grayscale(1);
+  cursor: pointer;
 }
 #app {
   height: 100vh;

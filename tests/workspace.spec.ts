@@ -656,7 +656,7 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
 })
 
-test('command and file queries stay just above center as results change and scroll', async ({
+test('command and file queries stay in place as results change and scroll', async ({
   page,
 }) => {
   const query = page.getByRole('combobox')
@@ -675,7 +675,9 @@ test('command and file queries stay just above center as results change and scro
         await page.keyboard.press('ArrowUp')
         const box = (await query.boundingBox())!
         expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
-        expect(box.y + box.height / 2).toBeCloseTo(height * 0.42, 0)
+        // Just above the center, or at the top of a low window.
+        if (height > 520) expect(box.y + box.height / 2).toBeCloseTo(height * 0.42, 0)
+        else expect(box.y).toBeLessThan(20)
         await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
       }
     }

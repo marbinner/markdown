@@ -44,7 +44,7 @@
 }
 #chat button {
   padding: 5px;
-  border-radius: 5px;
+  border-radius: var(--r-small);
 }
 #chat button svg {
   width: 15px;
@@ -99,7 +99,7 @@
   font: 11px/1.5 var(--mono);
   padding: 8px;
   max-height: 220px;
-  border-radius: 5px;
+  border-radius: var(--r-small);
   margin: 4px 0;
 }
 #chat-history summary,
@@ -166,7 +166,7 @@
 #chat input,
 .chat-entry {
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--bg);
   padding: 5px 8px;
   min-width: 0;
@@ -250,7 +250,7 @@
   overscroll-behavior: contain;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   padding: 3px;
   box-shadow: var(--shadow);
   z-index: 1;
@@ -317,7 +317,7 @@
   margin: 4px 11px 0;
   padding: 6px 9px;
   gap: 8px;
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--tint);
   color: var(--accent);
   font-size: 12px;
@@ -488,7 +488,7 @@
   background: var(--bg);
   padding: 9px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   max-height: none;
   min-height: 95px;
 }
@@ -539,7 +539,7 @@
 .chat-change {
   margin: 6px 0 12px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   overflow: hidden;
 }
 .chat-change header {
@@ -664,7 +664,7 @@ dialog:has(#agent-context) {
   margin: 8px 0 16px;
   background: var(--soft);
   padding: 12px;
-  border-radius: 7px;
+  border-radius: var(--r);
   font: 13px/1.6 var(--mono);
   white-space: pre-wrap;
   max-height: 28dvh;

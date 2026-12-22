@@ -97,7 +97,16 @@
   min-width: 0;
 }
 #editor .cm-panels {
-  border-color: var(--border);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+#editor .cm-vim-panel {
+  border-top: 1px solid var(--border);
+}
+/* The Vim package makes errors pure red. */
+#editor .cm-vim-message {
+  color: var(--danger) !important;
 }
 /* CodeMirror draws selections underneath the content. An opaque active
    line would cover the selected text on the line containing the cursor. */
@@ -136,6 +145,9 @@
 #editor .cm-searchMatch {
   background: #e9bd6555;
 }
+#editor .cm-searchMatch-selected {
+  background: #e9bd65bb;
+}
 #editor .cm-scroller,
 #files {
   scrollbar-width: thin;
@@ -171,7 +183,7 @@
     background: var(--bg);
     box-shadow: var(--shadow);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--r-panel);
   }
   #source:has(> #chat) .side-panel {
     max-height: calc(57% - 12px);
