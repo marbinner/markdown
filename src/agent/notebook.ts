@@ -9,7 +9,8 @@ export type Change = {
   before?: Pick<Note, 'text' | 'example' | 'cursor'>
   after: string
 }
-export type Undo = { kind: 'undo'; run: string; paths: string[] }
+/** `kept` names the notes of the run that changed since and stayed as they were. */
+export type Undo = { kind: 'undo'; run: string; paths: string[]; kept?: string[] }
 export type Summary = { kind: 'summary'; count: number; text: string; usage?: Usage; thinking?: string }
 export type Entry =
   | { kind: 'message'; message: Message }
@@ -19,38 +20,66 @@ export type Entry =
   | RequestEntry
   | { kind: 'failedSummary'; usage: Usage }
 
+export const cleanPath = (path: string) => path.replace(/^(?:\.\/)+/, '')
+
 export interface Notebook {
   notes: Map<string, Note>
   commit: (entry: Change | Undo, ...notes: Note[]) => Promise<void>
 }
 
-// Undo the whole run, even after a reload. Never roll back intervening manual
-// edits, a remote change or the repository's latest GitHub blob SHA.
-export function undoRun(log: Entry[], notes: Map<string, Note>) {
-  const undone = new Set(log.filter((e) => e.kind === 'undo').map((e) => e.run))
-  const last = log.findLast((e) => e.kind === 'change' && !undone.has(e.run))
-  if (!last || last.kind !== 'change') throw new Error('No agent edits to undo.')
-  const originals = new Map<string, Change>()
-  const latest = new Map<string, string>()
-  const conflict = (path: string) => {
-    throw new Error(path + ' changed outside this run. Undo stopped to keep those edits.')
-  }
+// What a run did to each note. Text that did not come from the run, before or
+// between its edits, means that the note can no longer simply be put back.
+function runChanges(log: Entry[], run: string) {
+  const changes = new Map<string, { first: Change; after: string; mixed: boolean }>()
   for (const entry of log) {
-    if (entry.kind !== 'change' || entry.run !== last.run) continue
-    if (!originals.has(entry.path)) originals.set(entry.path, entry)
-    else if (latest.get(entry.path) !== entry.before?.text) conflict(entry.path)
-    latest.set(entry.path, entry.after)
+    if (entry.kind !== 'change' || entry.run !== run) continue
+    const { path, before, after } = entry
+    const earlier = changes.get(path)
+    changes.set(path, {
+      first: earlier?.first ?? entry,
+      after,
+      mixed: !!earlier && (earlier.mixed || earlier.after !== before?.text),
+    })
   }
-  const changes: Note[] = []
-  for (const [path, first] of originals) {
-    const current = visible(notes.get(path))
-    if (!current || current.text !== latest.get(path) || current.conflict) return conflict(path)
-    changes.push(
-      first.before
-        ? { ...current, ...first.before, dirty: !!current.base || !first.before.example }
-        : { ...current, dirty: !!current.base, deleted: true },
-    )
+  return changes
+}
+
+// Undo the latest run, even after a reload. Restore each note that still reads
+// as the agent left it, and keep the others with their manual or remote edits.
+export function undoRun(log: Entry[], notes: Map<string, Note>) {
+  const undone = new Map<string, Set<string>>()
+  for (const e of log)
+    if (e.kind === 'undo') undone.set(e.run, new Set([...(undone.get(e.run) ?? []), ...e.paths]))
+  const runs = new Set(log.flatMap((e) => (e.kind === 'change' ? e.run : [])))
+  for (const run of [...runs].reverse()) {
+    const changes: Note[] = []
+    const kept: string[] = []
+    for (const [path, { first, after, mixed }] of runChanges(log, run)) {
+      if (undone.get(run)?.has(path)) continue
+      const current = visible(notes.get(path))
+      if (!current || current.text !== after || current.conflict || mixed) {
+        kept.push(path)
+        continue
+      }
+      changes.push(
+        first.before
+          ? { ...current, ...first.before, dirty: !!current.base || !first.before.example }
+          : { ...current, dirty: !!current.base, deleted: true },
+      )
+    }
+    if (changes.length) {
+      const entry: Undo = { kind: 'undo', run, paths: changes.map((n) => n.path) }
+      if (kept.length) entry.kept = kept
+      return { entry, changes }
+    }
+    // Never reach past the latest run by surprise. Move on to an earlier one
+    // only after this one was undone as far as possible.
+    if (!undone.has(run))
+      throw new Error(
+        'Nothing was undone. ' +
+          kept.join(', ') +
+          ' changed since. Undo your own edits first, or use :recover for an earlier text.',
+      )
   }
-  const entry: Undo = { kind: 'undo', run: last.run, paths: [...originals.keys()] }
-  return { entry, changes }
+  throw new Error('No agent edits to undo.')
 }

@@ -573,7 +573,7 @@ for (const manualEdit of [false, true]) {
       await enterKey(page)
       await ask(page, '/undo')
       if (manualEdit) {
-        await expect(page.locator('#chat-alert')).toContainText('outside this run')
+        await expect(page.locator('#chat-alert')).toContainText('changed since')
         await expect(page.locator('.cm-content')).toContainText('Revised heading by me')
       } else {
         await expect(page.locator('#chat-log')).toContainText('Undid changes')
@@ -605,7 +605,7 @@ test('an active note edit is isolated in Vim undo and chat refuses to erase subs
   await page.keyboard.press('Escape')
   await open(page)
   await ask(page, '/undo')
-  await expect(page.locator('#chat-alert')).toContainText('outside this run')
+  await expect(page.locator('#chat-alert')).toContainText('changed since')
   await close(page)
   await expect(page.locator('.cm-content')).toContainText('from author')
 })

@@ -103,8 +103,12 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
       row.append(thought(entry.thinking, expanded, entry.usage?.reasoning), summary)
       return row
     }
-    if (entry.kind === 'undo')
-      return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+    if (entry.kind === 'undo') {
+      const row = element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+      if (entry.kept)
+        row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
+      return row
+    }
     const m = entry.message
     if (m.role === 'user') return element('div', promptText(m), 'chat-user')
     if (m.role === 'toolResult') {
