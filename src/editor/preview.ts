@@ -1,6 +1,7 @@
 import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
 import { allMacros } from '../core/macros'
+import { logProblem } from '../core/problems'
 import { activePlugins, pluginStyles } from '../core/syntax'
 import { equationsOf } from '../render/equations'
 import { renderFences } from '../render/fences'
@@ -9,6 +10,9 @@ import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from '../render/render'
 import { notify } from '../ui/ui'
 import { EditorView } from '@codemirror/view'
+
+/** The blocks that changed, nothing if that failed, or what went wrong. */
+type Reply = (Block | null)[] | null | { where: string; error: unknown }
 
 // Only one render is in flight. A blocked or failed worker falls back to
 // the same parser the chat uses, without interrupting editing or export.
@@ -24,7 +28,8 @@ function backgroundRenderer() {
         })
         const current = worker
         return await new Promise<Block[] | null>((resolve, reject) => {
-          current.onmessage = ({ data }: MessageEvent<(Block | null)[] | null>) => {
+          current.onmessage = ({ data }: MessageEvent<Reply>) => {
+            if (data && 'where' in data) return logProblem(data.where, data.error)
             // Always advance the worker baseline, even for superseded requests.
             previous = data?.map((block, i) => block ?? previous[i]) ?? []
             resolve(data ? previous : null)
@@ -36,7 +41,8 @@ function backgroundRenderer() {
           }
           current.postMessage(input)
         })
-      } catch {
+      } catch (error) {
+        logProblem('The preview worker failed', error)
         worker?.terminate()
         worker = undefined
         fallback = (await import('../render/render')).documentRenderer()
@@ -54,6 +60,7 @@ export function preview(view: EditorView, text: () => string) {
   const listeners = new Set<(blocks: readonly Block[]) => void>()
   let timer = 0
   let revision = 0
+  let failing = false
   // The equation being edited, if it is broken but still counts as numbered.
   let held: { line: number; endLine: number } | undefined
   const sheet = document.head.appendChild(document.createElement('style'))
@@ -83,13 +90,19 @@ export function preview(view: EditorView, text: () => string) {
     while (pending) {
       const request = pending
       pending = undefined
-      const blocks = await render(request).catch(() => null)
+      const blocks = await render(request).catch((error) => {
+        logProblem('Preview failed', error)
+        return null
+      })
       if (pending) continue // Never replace newer edits with a stale render.
       if (blocks?.some((b) => b.fence)) await renderFences(blocks)
       if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
-      if (!blocks) notify('Preview unavailable. Markdown source is preserved.')
+      // Once is enough, since this happens again with every key.
+      if (!blocks && !failing)
+        notify('Formatting is not available right now. Your text is safe. Reload the page to try again.')
+      failing = !blocks
     }
   }
   function ready() {

@@ -1,8 +1,10 @@
+import { logProblem, passProblems } from '../core/problems'
 import { equationsOf } from './equations'
 import { documentRenderer, type RenderInput, type Block } from './render'
 
 const render = documentRenderer()
 let previous: Block[] = []
+passProblems((where, error) => self.postMessage({ where, error }))
 self.onmessage = ({ data }: MessageEvent<RenderInput>) => {
   try {
     const blocks = render(data)
@@ -25,7 +27,8 @@ self.onmessage = ({ data }: MessageEvent<RenderInput>) => {
       }),
     )
     previous = blocks
-  } catch {
+  } catch (error) {
+    logProblem('Preview failed', error)
     previous = []
     self.postMessage(null)
   }

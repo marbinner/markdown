@@ -44,6 +44,8 @@ export async function blobId(text: string) {
 
 type Apply = (...changes: Note[]) => Promise<void>
 const arrived = { sent: undefined, replaces: undefined }
+// Stands for a deletion among the versions that are on their way.
+const deletion = 'deleted'
 // A deleted note with no base and no dirty flag can be forgotten.
 function removed(path: string): Note {
   return { path, text: '', cursor: 0, deleted: true }
@@ -130,6 +132,11 @@ export async function reconcile(
     // Inspect the live entry again after every wait, since the user may be
     // typing. From here on, nothing may wait before it calls apply.
     local = notes.get(path)
+    if (local && !sha && local.sent?.includes(deletion)) {
+      // Our own deletion arrived, but its reply did not. The note may be back.
+      await apply({ ...local, base: undefined, sent: undefined, dirty: true })
+      continue
+    }
     // Only a choice clears a conflict mark, not a new version from elsewhere.
     const { cursor = 0, conflict } = local ?? {}
     const remote: Note = sha ? { path, text, cursor, base: sha, conflict } : removed(path)
@@ -160,7 +167,7 @@ export async function reconcile(
 // Write down which version is on its way. If the reply gets lost, the next sync
 // recognizes it as ours. Keep a few, since a slow upload can arrive late.
 async function remember(note: Note, notes: Map<string, Note>, apply: Apply) {
-  const id = await blobId(note.text)
+  const id = note.deleted ? deletion : await blobId(note.text)
   const current = notes.get(note.path)
   if (!id || !current || current.sent?.includes(id)) return
   current.sent = [...(current.sent ?? []), id].slice(-5)
@@ -180,7 +187,7 @@ export async function uploadOne(
   if (!next) return
   const sent = { ...next }
   if (sent.deleted && !sent.base) return apply(removed(sent.path))
-  if (!sent.deleted) await remember(sent, notes, apply)
+  await remember(sent, notes, apply)
   if (!notes.has(sent.path)) return
   const sha = await api.write(sent)
   const current = notes.get(sent.path)

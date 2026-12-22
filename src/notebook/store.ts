@@ -1,6 +1,8 @@
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
+import { forgetProblems } from '../core/problems'
+import type { Moves } from './moves'
 import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from '../sync/session'
 import type { Change, Entry, Undo } from '../agent/notebook'
@@ -37,7 +39,7 @@ export function openDatabase() {
 
 export async function openStore() {
   const db = await openDatabase()
-  await resume(db)
+  const restored = await resume(db)
   const initial = db.transaction(['notes', 'meta'], 'readwrite')
   const all = await initial.objectStore('notes').getAll()
   const history = await initial.objectStore('meta').get('recent')
@@ -58,10 +60,12 @@ export async function openStore() {
     await initial.objectStore('notes').put(note)
   }
   await initial.done
-  const { writeBatch, watch, writer, unconfirmed } = persistence(db, notes)
+  const { writeBatch, watch, writer, outstanding } = persistence(db, notes)
   let opening = 0
   return {
     db,
+    /** Whether changes that an earlier page could not save are here now. */
+    restored,
     watch,
     notes,
     recent,
@@ -75,8 +79,7 @@ export async function openStore() {
     // Call last, when the page is about to go away.
     leave() {
       if (this.clearing) return
-      const intents = unconfirmed()
-      handOff(db.name, writer, { intents, recent: opening ? recent : undefined })
+      handOff(db.name, writer, { ...outstanding(), recent: opening ? recent : undefined })
     },
     async clearChat() {
       await db.clear('chat')
@@ -102,6 +105,7 @@ export async function openStore() {
           tx.done,
         ])
         discardHandoffs(db.name)
+        forgetProblems()
         traceChannel?.postMessage('clear')
       } catch (error) {
         this.clearing = false
@@ -130,9 +134,9 @@ export async function openStore() {
     async apply(...changes: Note[]) {
       await this.save(changes)
     },
-    /** Save a rename. `relinked` names the notes where only link addresses changed. */
-    async rename(changes: Note[], relinked: string[]) {
-      await this.save(changes, { relinked })
+    /** Save notes that moved, and those where only link addresses changed. */
+    async move(changes: Note[], moves: Moves, relinked: string[]) {
+      await this.save(changes, { moved: [...moves], relinked })
     },
     /** Save an import. The recovery list keeps every text that it replaces. */
     async import(changes: Note[]) {

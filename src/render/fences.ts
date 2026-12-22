@@ -1,4 +1,5 @@
 import type { Block } from './render'
+import { logProblem } from '../core/problems'
 import { highlight } from '../editor/languages'
 import { renderCache } from './cache'
 
@@ -18,6 +19,7 @@ function diagram(text: string): Promise<string | undefined> {
     worker.onmessage = ({ data }) => pending.get(data.id)?.(data.src)
     worker.onerror = (e) => {
       e.preventDefault()
+      logProblem('The diagram worker failed', e)
       reset()
     }
   }

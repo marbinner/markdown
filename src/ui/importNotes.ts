@@ -19,10 +19,12 @@ type Options = {
   save: (notes: NoteText[], open: string, restoring: boolean) => Promise<boolean>
 }
 
-const count = (n: number, thing: string) => n.toLocaleString() + ' ' + thing + (n === 1 ? '' : 's')
+export const count = (n: number, thing: string) =>
+  n.toLocaleString() + ' ' + thing + (n === 1 ? '' : 's')
 const saves = ({ added, differing }: Plan) => added.length + differing.length
 
-function some(paths: string[]) {
+/** Name the first few of a list, such as “A.md, B.md, C.md and 9 more”. */
+export function some(paths: string[]) {
   const shown = paths.slice(0, 3).join(', ')
   return paths.length > 3 ? shown + ' and ' + (paths.length - 3).toLocaleString() + ' more' : shown
 }

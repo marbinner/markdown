@@ -47,15 +47,40 @@ export const coreCommands = {
     leader: 'n',
     phrases: 'new file, create note, create file, blank document, add note, start writing',
   },
+  'new here': {
+    label: 'New note in this folder',
+    phrases: 'new note here, create note in same folder, add note to folder, new file in folder',
+  },
   rename: {
     label: 'Rename or move current note',
     leader: 'r',
     phrases: 'rename file, move file, change file name, change note title, move note to folder',
   },
+  'rename folder': {
+    label: 'Rename or move the folder of this note',
+    phrases:
+      'rename folder, move folder, rename directory, move directory, change folder name, move all notes in folder',
+  },
   remove: {
     label: 'Delete current note',
     leader: 'd',
     phrases: 'delete file, delete note, remove note, trash file, move note to trash',
+  },
+  'remove folder': {
+    label: 'Delete the folder of this note',
+    phrases: 'delete folder, remove folder, delete directory, delete all notes in folder',
+  },
+  undomove: {
+    label: 'Undo the last move or deletion',
+    leader: 'u',
+    phrases:
+      'undo rename, undo move, undo delete, undo deletion, undo delete folder, put notes back, move folder back, revert rename',
+  },
+  report: {
+    label: 'Copy problem report',
+    aliases: ['bug'],
+    phrases:
+      'report a bug, report a problem, something broke, something went wrong, not working, error log, error message, debug, diagnostics, version, about this app, help with a problem, send feedback',
   },
   previous: {
     label: 'Switch to previous note',
@@ -263,6 +288,10 @@ export const coreCommands = {
     label: 'Download all notes as ZIP',
     phrases:
       'download all notes, download all files, export all notes, backup, backup notebook, back up all notes, zip backup, download notebook, save everything',
+  },
+  'export folder': {
+    label: 'Download the folder of this note as ZIP',
+    phrases: 'export folder, zip folder, download folder, download directory, back up folder',
   },
   wq: { label: 'Save and open files', phrases: 'save and quit, save and switch files' },
   back: {

@@ -27,7 +27,7 @@ import { showGuide } from './ui/guide'
 import { commandOwner, plugins } from './core/commands'
 import type { CoreCommand } from './core/coreCommands'
 import { textCommands } from './core/textCommands'
-import { saveSettings, settings } from './core/config'
+import { saveSettings, settings, touch } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
 import { offerUpdates } from './ui/update'
@@ -35,6 +35,8 @@ import { appearance, hint, workspace } from './ui/workspace'
 import { editorEvents, exposeEditor } from './core/events'
 import { pluginEditors } from './core/pluginEditor'
 import { pluginHost } from './core/pluginHost'
+import { explain, isBug, isCutOff, logProblem, watchProblems } from './core/problems'
+import { showReport } from './ui/report'
 
 // "export pdf" and its siblings run `export` with an argument.
 type Handler = Exclude<CoreCommand, `${string} ${string}`>
@@ -55,6 +57,14 @@ export async function start() {
     message: notify,
   })
   await sync.init()
+  watchProblems(
+    () => ({ names: [...notes.keys(), sync.repo ?? ''], text: current().text }),
+    (error) =>
+      notify(isBug(error) ? 'Something went wrong, but you can keep writing.' : explain(error), {
+        label: 'Copy problem report',
+        run: () => command('report'),
+      }),
+  )
   const cm = editor($('#editor'), current(), {
     path: activePath,
     command,
@@ -100,9 +110,15 @@ export async function start() {
       .menu()
       .map(([id, { label, icon, pressed }]) => [icon, label, () => command(id), hint(id), pressed?.()]),
   )
-  const tree = files(list, activePath, (path) => openNote(path), layout.focus)
+  const tree = files(list, activePath, (path) => openNote(path), layout.focus, {
+    menu: (...args) => actions.row.menu(...args),
+    rename: (...args) => actions.row.rename(...args),
+    remove: (...args) => actions.row.remove(...args),
+    newNote: (...args) => actions.row.newNote(...args),
+    drop: (...args) => actions.row.drop(...args),
+  })
   const book = session.attach({ cm, tree, sync, local, status, failSave })
-  const { openNote, save, add, addAll, moveOrDelete, agentCommit, title } = book
+  const { openNote, save, add, addAll, agentCommit, title } = book
   exposeEditor(cm.position)
   agent = connectAgent({
     store,
@@ -127,11 +143,29 @@ export async function start() {
     )
       layout.focus()
   })
+  // Every key tries to save again. Say it once, until that works.
+  let warned = false
+  const retry = 'Keep this window open and try again, or export a copy.'
   function failSave(e: unknown) {
-    notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
+    logProblem('Saving failed', e)
+    if (!warned)
+      unsaved(
+        isCutOff(e)
+          ? 'The browser lost its connection to your notes. Export a copy, then reload the page.'
+          : explain(e) + ' ' + retry,
+      )
+    warned = true
     status()
   }
+  function unsaved(advice = retry) {
+    notify('Local save failed. ' + advice, {
+      label: 'Try again',
+      hint: touch() ? undefined : 'Ctrl S',
+      run: () => command('write'),
+    })
+  }
   function status() {
+    if (!store.needsRetry) warned = false
     agent?.refreshAccess()
     showStatus(sync, store, current(), local.busy)
   }
@@ -143,11 +177,14 @@ export async function start() {
     html: live.html,
     open: openNote,
     addAll,
-    moveOrDelete,
+    move: book.move,
+    remove: book.remove,
+    undo: book.undoMove,
+    newNote: (folder) => showPicker('new', { query: folder, index: 0 }),
     linked: () => !!sync.repo,
   })
   $('#account').onclick = () => account(sync, store)
-  $('#status').onclick = () => backupDetails(sync, store)
+  $('#status').onclick = () => (store.needsRetry ? unsaved() : backupDetails(sync, store))
   $('#mode').onclick = () => command('togglevim')
   $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
@@ -176,7 +213,7 @@ export async function start() {
         recent: store.recent,
         run: command,
         open: openNote,
-        remove: (note, selection) => actions.remove(note, () => showPicker('open', selection)),
+        remove: ({ path }, selection) => actions.row.remove(path, () => showPicker('open', selection)),
       },
       restore,
     )
@@ -189,18 +226,22 @@ export async function start() {
     else if (Object.hasOwn(handlers, id)) void handlers[id as Handler](arg ?? param)
     else textCommands[id]?.run(view)
   }
+  function write() {
+    warned = false
+    return save()
+  }
   const handlers: Record<Handler, (arg?: string) => unknown> = {
     ...layout.actions,
     findtext: cm.findText,
     search: () => openSearchPanel(view),
-    write: save,
+    write,
     wq: () => {
-      void save()
+      void write()
       command('open')
     },
     quit: () => command('open'),
     open: () => showPicker('open'),
-    new: () => showPicker('new'),
+    new: (arg) => (arg === 'here' ? actions.row.newNote(activePath()) : showPicker('new')),
     grepnotes: () => showPicker('grepnotes'),
     commands: () => showPicker('commands'),
     repo: () => {
@@ -216,7 +257,9 @@ export async function start() {
     agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,
-    remove: () => actions.remove(),
+    remove: actions.remove,
+    undomove: book.undoMove,
+    report: () => showReport({ notes: list(), current: current(), sync: $('#status').textContent! }),
     copy: actions.copyMarkdown,
     import: actions.import,
     previous: book.previous,
@@ -263,6 +306,8 @@ export async function start() {
     return undefined
   })
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
+  if (!store.restored)
+    notify('Your last changes are not back yet. Make some space on this device, then reload the page.')
   title()
   status()
   if (current().cursor)

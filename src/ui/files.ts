@@ -1,6 +1,8 @@
 import { icon } from './icons'
-import { $ } from './ui'
+import { rowPath, rows } from './rows'
+import { $, type Anchor } from './ui'
 import { saveSettings, settings } from '../core/config'
+import { folderOf, type Moves } from '../notebook/moves'
 import type { Note } from '../notebook/notebook'
 
 // Folders come before notes. Numbers sort by value, so Week 2 is before Week 10.
@@ -25,11 +27,21 @@ function savedFolders(): Record<string, boolean> {
   }
 }
 
+/** What a note or a folder offers. `resume` goes back to its row when a dialog closes. */
+type Actions = {
+  menu: (path: string, anchor: Anchor, resume?: () => void) => void
+  rename: (path: string, resume?: () => void) => void
+  remove: (path: string, resume?: () => void) => void
+  newNote: (path: string) => void
+  drop: (path: string, folder: string) => void
+}
+
 export function files(
   list: () => Note[],
   current: () => string,
   select: (path: string) => void,
   focusEditor: () => void,
+  actions: Actions,
 ) {
   const sidebar = $('aside'),
     root = $('#files')
@@ -37,17 +49,65 @@ export function files(
   const open = savedFolders()
   let active: HTMLButtonElement | undefined
   let shown = settings.sidebar ? current() : ''
+  const visibleRows = () =>
+    [...root.querySelectorAll<HTMLElement>('button, summary')].filter(
+      (el) => !el.closest('details:not([open]) > div'),
+    )
+  const focusedRow = () => document.activeElement!.closest<HTMLElement>('#files :is(button, summary)')
+  // The row to go back to, by its path or else its place in the list.
+  let place = { path: '', at: 0 }
+  function resume(preventScroll = false) {
+    const rows = visibleRows()
+    const row =
+      rows.find((row) => rowPath(row) === place.path) ?? rows[Math.min(place.at, rows.length - 1)]
+    if (row) row.focus({ preventScroll })
+    else focusEditor()
+  }
+  // Only for those who came from the list. Others go back to the text.
+  function back() {
+    const row = focusedRow()
+    if (!row) return undefined
+    place = { path: rowPath(row), at: visibleRows().indexOf(row) }
+    return resume
+  }
+  const { mark } = rows(sidebar, root, {
+    menu: (row, anchor) => actions.menu(rowPath(row), anchor, back()),
+    drop(path, folder) {
+      focusEditor()
+      actions.drop(path, folder)
+    },
+  })
 
-  function setOpen(folder: HTMLDetailsElement, on: boolean) {
-    const path = folder.dataset.path!
-    folder.open = on
-    if (open[path] === on) return
-    open[path] = on
+  function saveOpen() {
     try {
       localStorage.setItem(storageKey, JSON.stringify(open))
     } catch {
       // The folders stay as they are until the page is closed.
     }
+  }
+  function setOpen(folder: HTMLDetailsElement, on: boolean) {
+    const path = folder.dataset.path!
+    folder.open = on
+    if (open[path] === on) return
+    open[path] = on
+    saveOpen()
+  }
+  // Notes moved. New folders are open or closed like those the notes came from.
+  function follow(moves: Moves) {
+    const arrived = new Set(moves.values())
+    const old = new Set<string>()
+    for (const { path } of list())
+      if (!arrived.has(path)) for (let at = folderOf(path); at; at = folderOf(at)) old.add(at)
+    const name = (folder: string) => folder.slice(folderOf(folder).length)
+    for (const [from, to] of moves) {
+      if (from === place.path) place.path = to
+      for (let a = folderOf(from), b = folderOf(to); a && b; a = folderOf(a), b = folderOf(b)) {
+        if (a === place.path) place.path = b
+        if (a in open && !old.has(b)) open[b] = open[a]
+        if (name(a) !== name(b)) break // This is the folder that got a new name.
+      }
+    }
+    saveOpen()
   }
   function scrollToCurrent() {
     if (!active) return
@@ -77,10 +137,10 @@ export function files(
     )
       return highlight()
     const top = root.scrollTop
-    const focused =
-      root.contains(document.activeElement) && (document.activeElement as HTMLElement).title
+    const refocus = back()
     buttons.clear()
     root.replaceChildren()
+    mark()
     const folders = new Map<string, HTMLElement>()
     const tree = notes.map(({ path, conflict }) => ({ path, conflict, parts: path.split('/') }))
     tree.sort((a, b) => treeOrder(a.parts, b.parts))
@@ -122,8 +182,7 @@ export function files(
     }
     if (!notes.length) root.textContent = 'No notes'
     root.scrollTop = top
-    if (focused)
-      root.querySelector<HTMLElement>(`[title="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
+    refocus?.(true)
     highlight()
   }
   function show(on = !!sidebar.hidden, focus = true) {
@@ -137,9 +196,7 @@ export function files(
   }
 
   function navigate(key: string) {
-    const rows = [...root.querySelectorAll<HTMLElement>('button, summary')].filter(
-      (el) => !el.closest('details:not([open]) > div'),
-    )
+    const rows = visibleRows()
     const at = rows.indexOf(document.activeElement as HTMLElement)
     const row = rows[at]
     const folder =
@@ -154,7 +211,16 @@ export function files(
     } else if (key === 'ArrowLeft') {
       if (folder?.open) setOpen(folder, false)
       else (folder ?? row)?.parentElement?.closest('details')?.querySelector('summary')?.focus()
-    } else return false
+    } else return !!row && act(key, row)
+    return true
+  }
+  function act(key: string, row: HTMLElement) {
+    const path = rowPath(row)
+    if (key === 'F2') actions.rename(path, back())
+    else if (key === 'Delete' || key === 'Backspace') actions.remove(path, back())
+    else if (key === 'Insert') actions.newNote(path)
+    else if (key === 'ContextMenu') actions.menu(path, row, back())
+    else return false
     return true
   }
   const vimKeys: Record<string, string> = {
@@ -162,6 +228,10 @@ export function files(
     j: 'ArrowDown',
     k: 'ArrowUp',
     l: 'ArrowRight',
+    r: 'F2',
+    d: 'Delete',
+    n: 'Insert',
+    m: 'ContextMenu',
   }
   sidebar.onkeydown = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return
@@ -174,5 +244,5 @@ export function files(
   $('#sidebar').onclick = () => show()
   show(settings.sidebar, false)
   const overlaysEditor = () => !sidebar.hidden && getComputedStyle(sidebar).position === 'absolute'
-  return { draw, show, overlaysEditor }
+  return { draw, show, follow, overlaysEditor }
 }
