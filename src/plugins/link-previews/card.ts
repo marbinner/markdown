@@ -131,18 +131,21 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
     if (part && typeof part !== 'string') void open(part, hit.area)
   }
 
+  /** The mouse is no longer on the link or its card. It may come right back. */
+  function leave() {
+    clearTimeout(resting)
+    if (shown && !shown.pinned) leaving ||= window.setTimeout(close, shown.card ? grace : 0)
+  }
   function move(event: PointerEvent) {
     clearTimeout(resting)
     if (event.pointerType === 'touch') return
     const { target: el, buttons } = event
-    if (shown) {
-      if (covers(shown.area, event) || contains(shown.card, el)) {
-        clearTimeout(leaving)
-        leaving = 0
-        return
-      }
-      if (!shown.pinned) leaving ||= window.setTimeout(close, shown.card ? grace : 0)
+    if (shown && (covers(shown.area, event) || contains(shown.card, el))) {
+      clearTimeout(leaving)
+      leaving = 0
+      return
     }
+    leave()
     if (buttons || !(el instanceof Element) || !view.contentDOM.contains(el)) return
     resting = window.setTimeout(() => hover(el, event), rest)
   }
@@ -153,6 +156,7 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
   const stop = new AbortController()
   const { signal } = stop
   document.addEventListener('pointermove', move, { signal, passive: true })
+  document.documentElement.addEventListener('pointerleave', leave, { signal })
   document.addEventListener('pointerdown', press, { signal, capture: true })
   window.addEventListener('resize', close, { signal })
   view.scrollDOM.addEventListener('scroll', close, { signal, passive: true })
@@ -180,7 +184,7 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
       void open(part, area, true)
     },
     update({ docChanged, selectionSet, focusChanged }: ViewUpdate) {
-      const left = focusChanged && !contains(shown?.card, document.activeElement)
+      const left = focusChanged && !view.hasFocus && !contains(shown?.card, document.activeElement)
       if (docChanged || selectionSet || left) close()
     },
     destroy() {

@@ -66,7 +66,7 @@ test('links open notes, headings and web pages from the keyboard and with Ctrl c
   await expect(page.locator('.cm-cursor')).toHaveCount(1)
   await page.keyboard.type('jjgf')
   await expect(page.locator('#filename')).toHaveText('Research/Target.md')
-  await expect(page.locator('#toast')).toContainText('There is no heading “nowhere”')
+  await expect(page.locator('#toast')).toContainText('There is no “nowhere” in')
 })
 
 test('renaming a note updates the links to it and keeps undo, unless you decline', async ({ page }) => {

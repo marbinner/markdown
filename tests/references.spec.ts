@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { connect, open as openNote, repository } from './github'
 import { list, newNote, open, put, text, type } from './typing'
 
 const measure = `# Measure theory
@@ -124,6 +125,23 @@ test('a reference follows its label as other notes change, here and in another w
   await expect(line).toHaveText('By Lemma lem:a?')
 })
 
+test('a reference follows a label that changes through sync', async ({ page }) => {
+  const repo = repository({
+    'Index.md': 'Top\n\nBy Lemma \\ref{lem:a}',
+    'Lemmas.md': '> [!lemma] \\label{lem:a}\n> Text',
+  })
+  await repo.install(page)
+  await connect(page)
+  await openNote(page, 'Index.md')
+  await page.keyboard.type('gg')
+  const line = block(page, 'By')
+  await expect(line).toHaveText('By Lemma 1 in Lemmas')
+  repo.set('Lemmas.md', '> [!lemma]\n> First\n\n> [!lemma] \\label{lem:a}\n> Text')
+  await page.keyboard.type(':sync')
+  await page.keyboard.press('Enter')
+  await expect(line).toHaveText('By Lemma 2 in Lemmas')
+})
+
 test('suggestions offer the labels of other notes after those of this one', async ({ page }) => {
   await open(page)
   await add(page, {
@@ -184,6 +202,14 @@ test('resting on a link shows what it leads to, until the mouse leaves', async (
   await page.keyboard.press('Escape')
   await expect(card(page)).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()
+
+  // It also closes when the mouse leaves the window.
+  const html = page.locator('html')
+  await page.mouse.move(2, 2)
+  await link.hover()
+  await expect(card(page)).toBeVisible()
+  await html.dispatchEvent('pointerleave', { pointerType: 'mouse' })
+  await expect(card(page)).toBeHidden()
 
   // A finger that slides over a link is scrolling.
   const products = page.locator('.live-block a', { hasText: 'products' })
@@ -265,6 +291,28 @@ test('K shows the link at the cursor, and its plugin can be turned off', async (
   await expect(page.locator('dialog')).toBeHidden()
   await page.keyboard.type('K')
   await expect(page.locator('#toast')).toContainText('Turn on “Link previews”')
+})
+
+test('the command palette shows the link at the cursor, with Vim or without', async ({ page }) => {
+  await open(page, false)
+  await add(page, { 'Measure theory': measure, Index: '\\ref{thm:fatou}' })
+  async function preview() {
+    await page.keyboard.press('Control+p')
+    await page.getByRole('combobox').fill('preview the link')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('dialog')).toBeHidden()
+    await expect(page.locator('.cm-content')).toBeFocused()
+    // The editor hears of its focus a moment later. That must not close the card.
+    await page.waitForFunction(() => new Promise((done) => setTimeout(() => done(true), 200)))
+    await expect(card(page)).toContainText('Theorem 2 (Fatou)')
+    await page.keyboard.press('Escape')
+    await expect(card(page)).toBeHidden()
+  }
+  await preview()
+  await page.locator('#mode').click()
+  await expect(page.locator('#mode')).toHaveText('NORMAL')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await preview()
 })
 
 test('exports and print name the other note, and links that cannot work are text', async ({ page }) => {

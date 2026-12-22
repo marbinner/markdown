@@ -19,7 +19,7 @@ function follow(editor: PluginEditor, target: Target) {
   if (label && !line && path === editor.position().path) return followOutside(editor, label)
   editor.open(path, line)
   if (!heading || line) return
-  editor.notify(`There is no ${label ? 'label' : 'heading'} “${label ?? heading}” in ${path}`)
+  editor.notify(`There is no “${label ?? heading}” in ${path}`)
 }
 
 /** Go to a label that the open note does not have. */
