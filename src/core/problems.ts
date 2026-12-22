@@ -208,8 +208,8 @@ export function watchProblems(hide: typeof secrets, tell: (error: unknown) => vo
     tell(error)
   }
   // CodeMirror calls this handler for errors in its extensions, with a
-  // description in place of the address.
-  window.onerror = (event, source, _line, _column, error) =>
-    unexpected(source && !/^[\w-]+:/.test(source) ? source : 'Unexpected error', error ?? event)
+  // description in place of the address and no line.
+  window.onerror = (event, source, line, _column, error) =>
+    unexpected((line === undefined && source) || 'Unexpected error', error ?? event)
   window.addEventListener('unhandledrejection', ({ reason }) => unexpected('Unexpected error', reason))
 }

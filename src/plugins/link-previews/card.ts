@@ -54,6 +54,10 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
 
   function close() {
     clearTimeout(resting)
+    hide()
+  }
+  /** The mouse may already rest on another link. */
+  function hide() {
     clearTimeout(leaving)
     leaving = 0
     const card = shown?.card
@@ -138,7 +142,7 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
     clearTimeout(resting)
     // After a click it stays, so that its text can be selected and copied.
     if (!shown || shown.pinned || contains(shown.card, document.activeElement)) return
-    leaving ||= window.setTimeout(close, shown.card ? grace : 0)
+    leaving ||= window.setTimeout(hide, shown.card ? grace : 0)
   }
   function move(event: PointerEvent) {
     clearTimeout(resting)

@@ -11,7 +11,7 @@ async function note(page: Page, path: string, text: string) {
   await expect(page.locator('#filename')).toHaveText(path + '.md')
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.type('i')
-  await page.keyboard.insertText(text)
+  if (text) await page.keyboard.insertText(text)
   await page.keyboard.press('Escape')
 }
 

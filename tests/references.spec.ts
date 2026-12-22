@@ -180,6 +180,13 @@ test('suggestions offer the labels of other notes after those of this one', asyn
 })
 
 test('resting on a link shows what it leads to, until the mouse leaves', async ({ page }) => {
+  // Without a window, Firefox says after every move that the mouse has left.
+  await page.addInitScript(() => {
+    function ignore(event: PointerEvent) {
+      if (event.isTrusted && event.clientX > 0 && event.clientY > 0) event.stopPropagation()
+    }
+    addEventListener('pointerleave', ignore, true)
+  })
   await open(page)
   await add(page, {
     'Measure theory': measure + '\n\nText'.repeat(100),
@@ -234,7 +241,10 @@ test('resting on a link shows what it leads to, until the mouse leaves', async (
   await page.mouse.move(2, 2)
   await expect(card(page)).toBeHidden()
 
-  // A long note scrolls inside the card, which stays on the page.
+  // The mouse can also go straight to the next link. A long note scrolls inside
+  // the card, which stays on the page.
+  await products.hover()
+  await expect(card(page).locator('h2')).toHaveText('1.2 Products')
   await page.locator('.live-block a', { hasText: 'all' }).hover()
   await expect(card(page).locator('h1')).toHaveText('1 Measure theory')
   const [box, scrolls] = await card(page).evaluate((el) => {
