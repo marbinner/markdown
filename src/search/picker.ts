@@ -62,6 +62,16 @@ function pathName({ path, names }: Hit) {
 const isPath = (query: string) => /\/|\.md$/i.test(query)
 const isSearch = (query: string) => /\s/.test(query) && !isPath(query)
 
+// The page keeps its height when an on-screen keyboard opens. Tell the styles
+// how much of it is left.
+const viewport = window.visualViewport
+function measure() {
+  const height = viewport && Math.round(viewport.height * viewport.scale) + 'px'
+  document.documentElement.style.setProperty('--visible-height', height)
+}
+viewport?.addEventListener('resize', measure)
+measure()
+
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const palette =
     mode === 'commands' ? commandSearch(settings.keys, settings.plugins, settings.vim) : undefined
@@ -242,6 +252,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       p.textContent = empty
       results.append(p)
     }
+    const preview = hasPreview()
     const items = document.createDocumentFragment()
     rows.forEach((row, i) => {
       const item = document.createElement('div')
@@ -257,6 +268,12 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       }
       if (row.hit && !content) {
         label.append(pathName(row.hit))
+        // Without a preview, show the text that matches below the name.
+        if (row.hit.line && !preview) {
+          const text = document.createElement('small')
+          mark(text, row.label, row.positions)
+          label.append(text)
+        }
       } else mark(label, row.label, row.positions)
       item.append(label)
       const keys = row.action?.keys ?? (row.create && !creating ? ['Ctrl Enter'] : [])

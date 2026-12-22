@@ -1,10 +1,11 @@
 dialog:has(#picker) {
   /* Keep the query just above center while results grow and scroll below it. */
-  --query-center: 42dvh;
+  --query-top: calc(42dvh - 28px);
   --query-height: 54px;
-  --results-space: calc(100dvh - var(--query-center) - var(--query-height) / 2 - 18px);
+  --visible: 100dvh;
+  --results-space: calc(var(--visible) - var(--query-top) - var(--query-height) - 19px);
   width: min(580px, 94vw);
-  margin: calc(var(--query-center) - var(--query-height) / 2 - 1px) auto auto;
+  margin: var(--query-top) auto auto;
   padding: 0;
   border-radius: 14px;
   overflow: hidden;
@@ -164,6 +165,20 @@ kbd {
 }
 #excerpt .match {
   background: var(--active);
+}
+/* Leave room for the on-screen keyboard, which covers the lower half. */
+@media (pointer: coarse) {
+  dialog:has(#picker) {
+    --query-top: calc(env(safe-area-inset-top) + 8px);
+    --visible: var(--visible-height, 100dvh);
+  }
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  #picker .matches,
+  #picker:not(:has(#excerpt)) .matches {
+    height: auto;
+    max-height: var(--results-space);
+  }
 }
 dialog:has(#config-form) {
   width: min(810px, 94vw);

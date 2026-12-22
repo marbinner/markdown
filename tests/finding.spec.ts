@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, devices, type Page } from '@playwright/test'
 
 type Seed = { path: string; text: string }
 const errors: string[] = []
@@ -172,5 +172,39 @@ test.describe('with a keyboard', () => {
     await expect(line).toHaveText('# The Gaussian integral')
     await page.keyboard.press('Control+Shift+z')
     await expect(line).toHaveText('Draft # The Gaussian integral')
+  })
+})
+
+test.describe('on a phone', () => {
+  const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
+  test.use(phone)
+
+  test('the picker stays above an on-screen keyboard and shows why a note matches', async ({ page }) => {
+    await seed(page, notes)
+    await page.locator('#file').tap()
+    await page.getByRole('button', { name: 'Find or create a note' }).last().tap()
+    await input(page).fill('converse')
+    await expect(selected(page).locator('small')).toHaveText('The converse fails.')
+    await input(page).fill('banach alaoglu')
+    await expect(options(page)).toHaveText(['Create banach alaoglu.md'])
+    await options(page).tap()
+    await expect(filename(page)).toHaveText('banach alaoglu.md')
+
+    await page.locator('#commands').tap()
+    const box = (await page.locator('dialog').boundingBox())!
+    expect(box.y).toBeLessThan(20)
+    await expect(page.locator('#results kbd')).toHaveCount(0)
+    // Playwright has no on-screen keyboard. Report the height it would leave.
+    await page.evaluate(() => {
+      Object.defineProperty(visualViewport!, 'height', { value: 360 })
+      visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expect
+      .poll(async () => {
+        const { y, height } = (await page.locator('dialog').boundingBox())!
+        return y + height
+      })
+      .toBeLessThanOrEqual(360)
+    expect((await page.locator('#results').boundingBox())!.height).toBeGreaterThan(200)
   })
 })
