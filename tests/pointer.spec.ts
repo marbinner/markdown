@@ -149,7 +149,7 @@ $$
 
 By \eqref{e} and \ref{e} too.
 
-![a](data:image/png;base64,${dot}) ![b](data:image/png;base64,${dot})
+![a](data:image/png;base64,${dot}) ![b](data:image/png;base64,${dot}) and ![c](c.png)
 
 Last`
 
@@ -163,7 +163,7 @@ test('no place on the page is in the middle of a formula, a reference or an imag
     formulas.matchAll(/\$\$[^$]+\$\$|\$\w\$|\\(?:eq)?ref\{e\}|!\[[^)]+\)/g),
     ({ index, 0: text }) => [index, index + text.length],
   )
-  expect(whole).toHaveLength(8)
+  expect(whole).toHaveLength(9)
   // Drag to many places, and see where the selection ends.
   const block = page.locator('.rendered-block')
   await page.mouse.move(5, 5)
@@ -310,6 +310,48 @@ test('a click keeps the text under the pointer when an equation above it closes'
   await expect(line).toBeVisible()
   await expect(page.locator('.cm-line', { hasText: 'begin{aligned}' })).toHaveCount(0)
   expect(Math.abs((await line.boundingBox())!.y - y)).toBeLessThan(28)
+})
+
+test('a click low in a long paragraph keeps the word under the pointer', async ({ page }) => {
+  const words = Array.from({ length: 220 }, (_, i) => `word${100 + i} and more`).join(' ')
+  await write(page, 'Above\n\n'.repeat(40) + words + '\n\nBelow'.repeat(40))
+  const block = page.locator('.rendered-block', { hasText: 'word100' })
+  for (const clicks of [1, 2, 3]) {
+    // Start with the paragraph at the top of the window.
+    await expect(async () => {
+      await page.keyboard.press('Escape')
+      await page.keyboard.type('79Gzt')
+      expect((await block.boundingBox({ timeout: 500 }))!.y).toBeLessThan(120)
+    }).toPass()
+    const { x, y } = await place(block, 'word210')
+    await page.mouse.click(x, y, { clickCount: clicks })
+    const line = page.locator('.cm-line', { hasText: 'word210' })
+    await expect(line).toBeVisible()
+    // The lines of the source are longer than those of the page.
+    expect(Math.abs((await place(line, 'word210')).y - y), `${clicks} clicks`).toBeLessThan(28)
+  }
+})
+
+test('a render during a drag leaves the selection visible', async ({ page }) => {
+  await write(page, 'The first line\n\nThe second line\n\n$$\n\\broken\n$$\n\n$$\ny\n$$')
+  await page.keyboard.type('6GAx')
+  await page.keyboard.press('Escape')
+  const number = page.locator('.rendered-block .equation-number')
+  await expect(number).toHaveText('(2)')
+  const blocks = page.locator('.rendered-block')
+  const from = await place(blocks.nth(0), 'first', 'left')
+  const to = await place(blocks.nth(1), 'second', 'right')
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y)
+  // The note renders again, because the broken equation counts no more.
+  await expect(number).toHaveText('(1)')
+  const marked = () =>
+    page.evaluate(() => [...(CSS.highlights.get('rendered-selection') ?? [])].map(String).join())
+  await expect.poll(marked).toMatch(/^first line\s+The second$/)
+  await page.mouse.move(to.x + 1, to.y)
+  await expect.poll(marked).toMatch(/^first line\s+The second$/)
+  await page.mouse.up()
 })
 
 test('selected source can be dragged into rendered text', async ({ page }) => {
