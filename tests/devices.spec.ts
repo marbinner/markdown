@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { connect, open, repository } from './github'
+import { connect, open, openLogin, repository } from './github'
 
 test('a lost reply never makes you conflict with yourself', async ({ page }) => {
   const github = repository({ 'Lemma.md': 'Zorn' })
@@ -261,8 +261,7 @@ test('the file list is drawn a few times while many notes arrive, not once for e
       childList: true,
     })
   })
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill('test-credential')
   await page.getByText('Connect private repository').click()

@@ -68,12 +68,18 @@ export function repository(files: Record<string, string> = {}) {
   return repo
 }
 
+/** Open the form for a token, which is folded away when the GitHub login works. */
+export async function openLogin(page: Page) {
+  await page.locator('#account').click()
+  await expect(page.locator('[name=repo]')).toBeAttached()
+  if (!(await page.locator('[name=repo]').isVisible())) await page.locator('dialog summary').click()
+}
+
 /** Open the editor and sign in with a token. */
 export async function connect(page: Page) {
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill('test-credential')
   await page.getByText('Connect private repository').click()
