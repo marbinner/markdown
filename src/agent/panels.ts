@@ -44,7 +44,9 @@ export function chatPanels(
     const [tokenLabel, price] = usageParts(stats)
     usage.firstElementChild!.textContent = tokenLabel
     usage.lastElementChild!.textContent = price
-    usage.title = usageLabel(stats, true) + ' · View usage'
+    const partial = stats.calls !== stats.counted || stats.calls !== stats.priced
+    usage.title =
+      usageLabel(stats, true) + (partial ? ' · Some calls came without numbers' : '') + ' · View usage'
     const details = panel.querySelector('dl')
     if (!details) return
     const { calls, summaries, input, cached, output, reasoning, tokens, cost, counted, priced, last } =
@@ -68,7 +70,7 @@ export function chatPanels(
     if (last?.totalTokens) row('Last call', last.totalTokens.toLocaleString('en-US') + ' tokens')
     if (last?.cost?.totalFromProvider) row('Last cost', amount(last.cost.total, true))
     panel.querySelector('p')!.textContent =
-      (calls !== counted || calls !== priced
+      (partial
         ? 'Partial totals. Token counts for ' +
           counted +
           ' of ' +

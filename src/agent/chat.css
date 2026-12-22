@@ -46,6 +46,11 @@
   padding: 5px;
   border-radius: var(--r-small);
 }
+/* Buttons with words, where the agent or the chat asks for something. */
+#chat :is(#chat-clear, #chat-question, #chat-key) button {
+  padding: 6px 12px;
+  min-height: 32px;
+}
 #chat button svg {
   width: 15px;
   height: 15px;
@@ -96,19 +101,32 @@
   white-space: pre-wrap;
   word-break: break-word;
   background: var(--bg);
-  font: 11px/1.5 var(--mono);
+  font: 12px/1.5 var(--mono);
   padding: 8px;
   max-height: 220px;
   border-radius: var(--r-small);
   margin: 4px 0;
 }
+/* A block of code is text on one background, and not larger than the rest. */
+.chat-reply article pre code {
+  font: inherit;
+  padding: 0;
+  background: none;
+}
+.chat-reply article :not(pre) > code {
+  font-size: 0.92em;
+}
 #chat-history summary,
 .chat-event,
 #chat-queue,
 #chat-alert,
-#chat-note,
-#chat-key small {
+#chat-note {
   font-size: 11px;
+  color: var(--muted);
+}
+#chat-key small,
+#chat-key p {
+  font-size: 12px;
   color: var(--muted);
 }
 #chat-history summary {
@@ -135,6 +153,21 @@
   max-height: 25%;
   overflow: auto;
 }
+#chat-alert:has(dl) {
+  max-height: 70%;
+}
+#chat-alert dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 0;
+}
+#chat-alert dd {
+  margin: 0;
+}
+#chat-alert kbd {
+  color: var(--text);
+}
 #chat-clear,
 #chat-question {
   padding: 8px var(--pad);
@@ -153,9 +186,12 @@
   padding: 6px var(--pad);
   font-size: 12px;
 }
+#chat-key p {
+  margin: 0 0 8px;
+}
 #chat-key small {
   display: block;
-  margin-top: 5px;
+  margin-top: 8px;
 }
 #chat-key button,
 #chat-send,
@@ -204,6 +240,13 @@
 }
 #chat-send:disabled {
   display: none;
+}
+#chat-stop svg {
+  width: 13px;
+  height: 13px;
+}
+#chat-stop svg rect {
+  fill: currentColor;
 }
 #agent-status::before {
   content: '';
@@ -255,10 +298,16 @@
   box-shadow: var(--shadow);
   z-index: 1;
 }
-#chat-commands button {
-  width: 100%;
+/* All commands share one column, as wide as the longest. */
+#chat-commands:not([hidden]) {
   display: grid;
-  grid-template-columns: minmax(100px, max-content) minmax(0, 1fr);
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+}
+#chat-commands button {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  gap: 12px;
   text-align: left;
   padding: 6px 9px;
   font-weight: 400;
@@ -285,8 +334,8 @@
   color: var(--accent);
 }
 #chat-key > div {
-  margin-top: 4px;
-  gap: 5px;
+  margin-top: 8px;
+  gap: 8px;
 }
 #chat-key a {
   margin-right: auto;
@@ -298,7 +347,6 @@
 #chat-key #chat-save-key {
   order: 1;
   background: var(--tint);
-  padding-inline: 8px;
 }
 #chat-main {
   display: contents;
