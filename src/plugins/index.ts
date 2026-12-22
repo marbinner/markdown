@@ -12,6 +12,7 @@ import { tasks } from './tasks'
 import { templates } from './templates'
 import { tex } from './tex'
 import { theorems } from './theorems'
+import { touchKeys } from './touch-keys'
 import { wordCount } from './word-count'
 
 // Every plugin that ships with the editor. Add yours here.
@@ -29,5 +30,6 @@ export const plugins: Plugin[] = [
   daily,
   diagrams,
   wordCount,
+  touchKeys,
   spellcheck,
 ]

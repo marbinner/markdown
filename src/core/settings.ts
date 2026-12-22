@@ -38,7 +38,9 @@ export function defaults(touch: boolean): Settings {
     outline: true,
     numbered: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
-    plugins: Object.fromEntries(plugins.map(({ id, enabled }) => [id, enabled ?? true])),
+    plugins: Object.fromEntries(
+      plugins.map(({ id, enabled = true }) => [id, enabled === 'touch' ? touch : enabled]),
+    ),
     keys: { ...bindings },
   }
 }

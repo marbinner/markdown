@@ -165,6 +165,18 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         scope(() => item.remove())
         return item
       },
+      /** Add a row of buttons below the bar at the bottom. */
+      bar(id: string, label: string) {
+        const element = document.createElement('div')
+        element.id = id
+        element.className = 'bar'
+        element.role = 'toolbar'
+        element.setAttribute('aria-label', label)
+        element.hidden = true
+        $('#app').append(element)
+        scope(() => element.remove())
+        return element
+      },
       /** Add a panel left of the text. It floats above it on narrow screens. */
       panel(id: string, label: string) {
         const element = document.createElement('section')
