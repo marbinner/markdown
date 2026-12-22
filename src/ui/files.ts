@@ -54,13 +54,13 @@ export function files(
       (el) => !el.closest('details:not([open]) > div'),
     )
   const focusedRow = () => document.activeElement!.closest<HTMLElement>('#files :is(button, summary)')
-  // The row to go back to after a dialog, by its path or else its place in the list.
+  // The row to go back to, by its path or else its place in the list.
   let place = { path: '', at: 0 }
-  function resume() {
+  function resume(preventScroll = false) {
     const rows = visibleRows()
     const row =
       rows.find((row) => rowPath(row) === place.path) ?? rows[Math.min(place.at, rows.length - 1)]
-    if (row) row.focus()
+    if (row) row.focus({ preventScroll })
     else focusEditor()
   }
   // Only for those who came from the list. Others go back to the text.
@@ -137,8 +137,7 @@ export function files(
     )
       return highlight()
     const top = root.scrollTop
-    const focused =
-      root.contains(document.activeElement) && (document.activeElement as HTMLElement).title
+    const refocus = back()
     buttons.clear()
     root.replaceChildren()
     mark()
@@ -183,8 +182,7 @@ export function files(
     }
     if (!notes.length) root.textContent = 'No notes'
     root.scrollTop = top
-    if (focused)
-      root.querySelector<HTMLElement>(`[title="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
+    refocus?.(true)
     highlight()
   }
   function show(on = !!sidebar.hidden, focus = true) {

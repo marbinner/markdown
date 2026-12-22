@@ -94,6 +94,20 @@ test('a folder is renamed from the keyboard with its links, cursor and undo', as
   await expect(page.locator('.cm-content')).not.toContainText('groups')
 })
 
+test('the keys still work in the list after the row with the focus is gone', async ({ page }) => {
+  await seed(page, linked)
+  await page.keyboard.press('Control+b')
+  await folder(page, 'Algebra').focus()
+  await page.keyboard.press('F2')
+  await field(page).fill('Math')
+  await page.keyboard.press('Enter')
+  await expect(folder(page, 'Math')).toBeFocused()
+  await undo(page).click()
+  await expect(folder(page, 'Algebra')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(folder(page, 'Algebra/Groups')).toBeFocused()
+})
+
 test('undo brings a folder back from another place, also with the keyboard', async ({ page }) => {
   await seed(page, linked)
   await page.keyboard.press('Control+b')
