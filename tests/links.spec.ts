@@ -66,7 +66,7 @@ test('links open notes, headings and web pages from the keyboard and with Ctrl c
   await expect(page.locator('.cm-cursor')).toHaveCount(1)
   await page.keyboard.type('jjgf')
   await expect(page.locator('#filename')).toHaveText('Research/Target.md')
-  await expect(page.locator('#toast')).toContainText('There is no heading “nowhere”')
+  await expect(page.locator('#toast')).toContainText('There is no “nowhere” in')
 })
 
 test('renaming a note updates the links to it and keeps undo, unless you decline', async ({ page }) => {
@@ -97,7 +97,8 @@ test('renaming a note updates the links to it and keeps undo, unless you decline
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Final.md')
   await expect(page.locator('dialog')).toBeHidden()
-  await expect(page.locator('.cm-content')).toContainText('[other](../Other.md) more')
+  // The question is about other notes. The links in this one still lead to the same place.
+  await expect(page.locator('.cm-content')).toContainText('[other](Other.md) more')
   await page.keyboard.type('u')
   await expect(page.locator('.cm-content')).not.toContainText('more')
   await page.keyboard.type(':e Index')

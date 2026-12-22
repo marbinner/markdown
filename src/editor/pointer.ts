@@ -1,7 +1,7 @@
 import { EditorSelection, type EditorState, type Line } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { withMarks } from './align'
-import { blockText, offsetAt, placeOf, showsText, type BlockText } from './blockText'
+import { blockText, offsetAt, placeOf, showsText, sourceOf, type BlockText } from './blockText'
 import { liveBlocks, pressed } from './live'
 
 export type Point = { x: number; y: number }
@@ -91,12 +91,38 @@ class Pointer {
   tap(event: MouseEvent) {
     const { view } = this
     const place = this.touch && this.placeAt(event)
-    if (!place) return false
+    if (!place || view.state.readOnly) return !!place
     const { pos, inside: head = pos } = place
     const anchor = event.shiftKey ? view.state.selection.main.anchor : head
     view.dispatch({ selection: { anchor, head }, effects: pressed.of(true) })
     this.settle(view.state.selection, pos)
     view.focus()
+    return true
+  }
+
+  /** A long press on rendered text selects it without CodeMirror. Copy its source. */
+  copy({ clipboardData }: ClipboardEvent) {
+    const { view } = this
+    const { contentDOM } = view
+    const { doc, selection } = view.state
+    const native = getSelection()
+    if (!selection.main.empty || !native?.rangeCount || native.isCollapsed) return false
+    const range = native.getRangeAt(0)
+    const places = [...contentDOM.querySelectorAll('.rendered-block')].flatMap((el) => {
+      const block = range.intersectsNode(el) && this.blockAround(view.posAtDOM(el))
+      if (!block) return []
+      const { from, to } = sourceOf(block.text, range)
+      return [block.from + from, block.from + to]
+    })
+    if (!places.length) return false
+    // It can go on into the text that someone edits.
+    for (const [node, offset] of [
+      [range.startContainer, range.startOffset],
+      [range.endContainer, range.endOffset],
+    ] as const)
+      if (contentDOM.contains(node) && !node.parentElement?.closest('.rendered-block'))
+        places.push(view.posAtDOM(node, offset))
+    clipboardData?.setData('text/plain', doc.sliceString(Math.min(...places), Math.max(...places)))
     return true
   }
 
@@ -162,18 +188,29 @@ class Pointer {
     return !block || showsText(block.text, from - block.from, to - block.from)
   }
 
-  update({ state, startState, view }: ViewUpdate) {
+  update({ state, startState, view, transactions }: ViewUpdate) {
     const now = state.field(liveBlocks)
     const before = startState.field(liveBlocks)
-    if (now.pressed || before.pressed)
+    if (now.pressed || before.pressed || now.whole || before.whole)
       view.requestMeasure({ key: this, read: () => this.range(), write: mark })
+    if (now.whole && transactions.some((tr) => tr.isUserEvent('select.search')))
+      view.requestMeasure({ read: () => this.range(), write: (range) => range && this.show(range) })
+  }
+
+  /** CodeMirror only knows how to show a whole block, which can be long. */
+  private show(range: Range) {
+    const { scrollDOM } = this.view
+    const { top, bottom } = scrollDOM.getBoundingClientRect()
+    const found = range.getBoundingClientRect()
+    if (found.top < top || found.bottom > bottom)
+      scrollDOM.scrollTop += found.top - top - (bottom - top) / 3
   }
 
   /** The same on the page. */
   private range() {
     const { state } = this.view
-    if (!onRendered(state)) return
-    const { from, to } = state.selection.main
+    const { from, to, empty } = state.selection.main
+    if (empty || !onRendered(state)) return
     const [start, end] = [from, to].map((pos) => {
       const block = this.blockAround(pos)
       return block ? placeOf(block.text, pos - block.from) : this.view.domAtPos(pos)
@@ -215,6 +252,9 @@ export const pointer = ViewPlugin.fromClass(Pointer, {
     },
     click(event) {
       return this.tap(event)
+    },
+    copy(event) {
+      return this.copy(event)
     },
     // Let text and files drop on rendered text.
     dragover(event) {

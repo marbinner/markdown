@@ -1,6 +1,5 @@
 import { pluginStyles } from '../core/syntax'
 import type { Note } from '../notebook/notebook'
-import { headingNames } from '../notebook/links'
 import { fitToPage, mountPage } from './paper'
 
 export function download(binary: Blob, name: string) {
@@ -48,6 +47,8 @@ export async function exportNote(
   note: Note,
   notes: Note[],
   render: () => Promise<string>,
+  /** What to call an archive. */
+  archiveName = 'notes',
 ) {
   const filename = note.path.split('/').pop()!
   if (format === 'md') return download(new Blob([note.text], { type: 'text/markdown' }), filename)
@@ -62,7 +63,8 @@ export async function exportNote(
         )
       }
     }
-    return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
+    const archive = new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' })
+    return download(archive, archiveName.split('/').pop() + '.zip')
   }
   if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
   const page = mountPage(await render())
@@ -82,13 +84,6 @@ export async function exportNote(
     (await inlineStyles()) + '\nbody{margin:0}\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
   doc.head.append(style)
   const copy = doc.adoptNode(page)
-  // Give headings the names that [links](#like-this) use.
-  const name = headingNames()
-  for (const heading of copy.querySelectorAll<HTMLElement>(':is(h1, h2, h3, h4, h5, h6):not([id])')) {
-    const title = heading.cloneNode(true) as HTMLElement
-    title.querySelector('.section-number')?.remove()
-    heading.id = name(title.textContent ?? '')
-  }
   for (const img of copy.querySelectorAll('img[src="gaussian.svg"]'))
     img.setAttribute('src', await embed('gaussian.svg'))
   doc.body.append(copy)

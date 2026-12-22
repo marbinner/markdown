@@ -50,7 +50,7 @@ export function amount(cost: number, full = false) {
 export function usageParts(stats: ReturnType<typeof usageStats>, full = false) {
   const { calls, tokens, cost, counted, priced } = stats
   const n = full ? tokens.toLocaleString('en-US') : compactNumber.format(tokens)
-  const total = counted === calls ? n : counted ? '≥' + n : '—'
+  const total = counted === calls ? n : counted ? n + '+' : '—'
   const price = amount(cost, full)
   const billed = priced === calls ? price : priced ? price + '+' : '—'
   return [total + ' tokens', billed] as const

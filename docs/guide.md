@@ -2,17 +2,19 @@
 
 ## Overview
 
-Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word or formula in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
+Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word, formula or image in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
 
-| To do this | Press |
-| --- | --- |
-| Find a command or shortcut | **Ctrl P** |
-| Open or create a note | **Ctrl O** |
-| Ask the notebook agent | **Ctrl K** |
-| Edit settings | **Ctrl ,** |
-| Save now | **Ctrl S** |
+| To do this | In the bottom bar | Press |
+| --- | --- | --- |
+| Find any command | Keyboard icon | **Ctrl P** |
+| Open or create a note | Magnifying glass, or the name of the note | **Ctrl O** |
+| See all your notes | Panel icon on the left | **Ctrl B** |
+| Change the text size or the view | Notebook icon | |
+| Ask the notebook agent | Keyboard icon, then **Agent chat** | **Ctrl K** |
+| Edit settings | Gear | **Ctrl ,** |
+| Back up to GitHub | Person icon | |
 
-Use **Cmd** on a Mac. If you see **NORMAL** in the bottom bar, press **i** to type and **Esc** to return to normal mode. Click the mode badge to switch Vim off or on.
+Notes save themselves as you type. The word on the left of the bar is the mode. **TEXT** means that you can just type. **NORMAL** means that Vim is on. Press **i** to write and **Esc** to stop, or click the word to turn Vim off.
 
 **Try asking the agent**
 
@@ -20,7 +22,7 @@ Use **Cmd** on a Mac. If you see **NORMAL** in the bottom bar, press **i** to ty
 - “How do I preview equations while typing?”
 - “Show relative line numbers and bind Space z to toggle the outline.”
 
-Open this guide from the book icon, search **Editor guide** in the command palette, type `:guide` in Vim, or use `/guide` in chat.
+To open this guide again, find **Editor guide** among the commands or type `/guide` in chat. In Vim, type `:guide`.
 
 ## Settings
 
@@ -33,7 +35,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `alignment` | `left`, `center` or `right` |
 | `theme` | `system`, `light` or `dark` |
 | `layout` | `live` for previews or `editor` for source |
-| `lineNumbers` | `relative` by default. The cursor line shows its line number and other lines show their distance from it. Also accepts `absolute` or `off`. |
+| `lineNumbers` | `relative`, `absolute` or `off`. With `relative`, the default, the cursor line shows its number and other lines show their distance from it. Without Vim, all lines show their number. Starts off on touch devices. |
 | `numbered` | Number headings and display equations in every note. On by default. |
 | `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
 | `wrap` | Wrap long source lines |
@@ -59,19 +61,22 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | Theorems and notes | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one |
 | Task lists | Boxes to tick in lists, and `:check` |
 | Front matter | Shows the fields at the start of a note in small print and leaves them out of exports |
-| Links between notes | Suggestions for notes and headings, following links and `:backlinks` |
-| Smart paste | Embedded images when you paste or drop them, and links from pasted addresses |
+| Links between notes | Suggestions for notes, headings and labels, following links and `:backlinks` |
+| Link previews | A card with the theorem, equation or note behind a link while the mouse rests on it |
+| Reading view | The whole note as finished text that cannot change by accident, with `:reading` |
+| Smart paste | Embedded images when you paste or drop them, links from pasted addresses, and `:image` |
+| Keys above the keyboard | Keys for math, lists, links, photos and undo while you write. On from the start on phones and tablets |
 | Templates | `:template` inserts a note from the Templates folder and fills in the date, title and selection |
 | Daily notes | `:daily` opens a note for today |
 | Diagram examples | `:diagram` inserts a starter to edit |
 | Word count | The length of the note in the bottom bar |
-| Spelling | Your browser’s spelling checker. Off until you turn it on |
+| Spelling | Your browser’s spelling checker. On a phone, the keyboard may also correct sentences, but not math or code. Off until you turn it on |
 
 Turning off a plugin never changes your notes. Math and diagrams still render. Theorem blocks, task boxes and front matter show as ordinary Markdown until you turn their plugin on again.
 
 ## Shortcuts
 
-**Ctrl P** lists commands and current keybindings. Use **↑** and **↓** or **Ctrl K** and **Ctrl J** to move through results. **Enter** selects and **Esc** cancels.
+Use **Cmd** instead of **Ctrl** on a Mac. **Ctrl P** lists all commands and their keys. Use **↑** and **↓** or **Ctrl K** and **Ctrl J** to move through results. **Enter** selects and **Esc** cancels.
 
 Describe what you want in your own words. Try “make the text bigger”, “equation numbers”, “find in all files” or “download as PDF”. Search works offline and accepts partial words, different word orders and small typos. The result shows the command that **Enter** will run. A toggle switches the current setting.
 
@@ -81,12 +86,16 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Open or create a note | Ctrl O | Space o or Space s |
 | New note, previous note | | Space n, Space b |
 | Rename or move, delete | | Space r, Space d |
+| Undo the last move or deletion | | Space u |
+| Rename, delete or export the folder of this note | | `:rename folder`, `:remove folder`, `:export folder` |
+| Rename, delete, new note or menu in the file browser | F2, Del | `r`, `d`, `n`, `m` |
 | Delete the highlighted note in the file picker | Ctrl D | |
-| Search all notes | Ctrl Shift F | Space fg |
+| Search in all notes | Ctrl Shift F | Space fg |
 | Find in this note | Ctrl F | `/`, then `n` or `N` |
 | Find and replace | Ctrl F with Vim off | `:search` |
 | Back or forward | Alt ← or Alt → | `:back` or `:forward` |
 | Follow a link or reference | Ctrl and a click | `gf` |
+| Preview a link or reference | Rest the mouse on it | `K` |
 | Notes that link here | | `:backlinks` |
 | File browser | Ctrl B | Space e |
 | Heading outline | Ctrl Shift O | Space m |
@@ -97,21 +106,24 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Recover an earlier copy, review conflicts | | `:recover`, `:conflicts` |
 | GitHub account, version history, repository | | Space g, Space h, `:repo` |
 | Settings, theme | Ctrl , | Space c, Space t |
+| Reading view | Ctrl Shift E | Space vr or `:reading` |
 | Live view, numbered mode | | Space vl, Space vn |
 | Move the writing column | | Space va, `:left`, `:center` or `:right` |
 | Line numbers | | `:numbers` |
 | Tick or clear a task | | Space k or `:check` |
 | Insert a theorem, diagram or template | | `:theorem`, `:diagram`, `:template` |
+| Insert an image | | `:image` |
 | Today’s note, TeX macros | | `:daily`, `:macros` |
+| Copy a problem report | | `:report` |
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
 | Reset width and zoom | | Space 0 |
 
-With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press **Enter**. Use `n` for the next match and `N` for the previous one. For replacements, type `:search` or choose **Find and replace in this note** from the command palette. With Vim off, **Ctrl F** opens find and replace directly.
+With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press **Enter**. Use `n` for the next match and `N` for the previous one. For replacements, type `:search` or choose **Find and replace in this note** from the command palette. With Vim off, **Ctrl F** opens find and replace directly. The panel counts the matches as you type. It can match case, whole words or a regular expression.
 
-With Vim off, **Ctrl P** shows only keys that work without Vim. It also offers undo (**Ctrl Z**), redo (**Ctrl Shift Z**), delete line (**Ctrl Shift K**) and the start or end of the note (**Ctrl Home**, **Ctrl End**).
+**Ctrl P** shows only the keys that work with your Vim setting. It also runs undo, redo, delete line and going to the start or end of the note, with Vim on or off. With Vim off, their keys are **Ctrl Z**, **Ctrl Shift Z**, **Ctrl Shift K**, **Ctrl Home** and **Ctrl End**.
 
-In a list of suggestions, use **↑** and **↓** or **Ctrl P** and **Ctrl N** to move, **Tab** or **Enter** to choose and **Esc** to close it. With Vim on, **Esc** also leaves insert mode.
+In a list of suggestions, use **↑** and **↓** or **Ctrl P** and **Ctrl N** to move, **Tab** or **Enter** to choose and **Esc** to close it. After a whole command, **Enter** starts a new line and **Tab** just closes the list. With Vim on, **Esc** also leaves insert mode.
 
 **Customize Vim keys**
 
@@ -127,17 +139,19 @@ The preview stays while you type `align`, `cases`, matrices and other environmen
 
 **Type math faster**
 
-- In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. **Tab** then moves to the next argument, out of brackets, to the next cell and finally out of the formula.
-- Type `$$` and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
-- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. Select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
-- Type `\eqref{` or `\ref{` to choose one of the labels in the note.
+- In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. With the list closed, **Tab** moves to the next argument, out of brackets, to the next cell and finally out of the formula.
+- Type `$$` on an empty line and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
+- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. With Vim off, select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
+- Type `\eqref{` or `\ref{` to choose a label. Those of this note come first, then those of your other notes.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
 
 **References and macros**
 
-Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A red name with a question mark means that nothing in this note has that label.
+Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A label in another note works, too. The reference then shows its number there and the name of the note, as in **(3) in Measure theory**. If this note has the same label, its own counts.
 
-Type `:macros` to define your own commands in the note `Macros.md`. Write one per line, as `\N = \mathbb{N}` or as you would in LaTeX with `\newcommand`, `\def` or `\DeclareMathOperator`. Other lines count as explanation. The macros work in all notes, exports and chat, and they sync with your notes. A list below the text shows an example of each macro and says what is wrong with a broken one. Click an entry to go to its line.
+A red name with a question mark means that no note has that label. Red also marks a label that this note has more than once or that several other notes have. Rest the mouse on it to see why.
+
+Type `:macros` to define your own commands in the note `Macros.md`. Write one per line in the `tex` code block there, as `\N = \mathbb{N}` or as you would in LaTeX with `\newcommand`, `\def` or `\DeclareMathOperator`. Other lines count as explanation. The macros work in all notes, exports and chat, and they sync with your notes. A list below the text shows an example of each macro and says what is wrong with a broken one. Click an entry to go to its line.
 
 You can also define macros for this browser only, as strings in the `macros` array of `config.json`. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. If both define the same name, the note wins.
 
@@ -174,20 +188,29 @@ By Theorem \ref{thm:fatou}, ...
 **Links and structure**
 
 - Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
-- Type `[label](` and choose a note with **Tab**. Add `#` after a note to choose one of its headings, or type `[label](#` for a heading in this note. Use `:backlinks` to find incoming links.
-- Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Both also work on `\eqref` and `\ref`, and take you to the equation. Web pages open in a new tab.
-- Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
-- When you rename or move a note, the dialog offers to update the links to it. To reverse that, rename the note back.
+- Type `[label](` and choose a note with **Tab**. Add `#` after a note to choose one of its headings, or type `[label](#` for a heading in this note. Use `:backlinks` to find the notes that link here or refer to a label in this note.
+- Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Both also work on `\eqref` and `\ref`, and take you to the equation. If several notes have the label, you can choose one. Web pages open in a new tab. On a phone or tablet, tap the link and then the small **Open** button near the cursor.
+- Rest the mouse on a link or reference to see what it leads to. In Vim, press `K`, and `K` again to scroll the card with the arrow keys. Without Vim, choose **Preview the link at the cursor** with **Ctrl P**. Click in the card to keep it open, and press **Esc** to close it.
+- Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one. A label works in the same place, as in `[Fatou](Measure%20theory.md#thm:fatou)`. This also says which note you mean when several have the label.
+- When you rename or move a note or folder, the dialog offers to update the links in other notes. Links inside the moved notes always stay right.
 - Write `- [ ] Read chapter 3` for a task. Click its box in live view to tick it. The cursor stays where it is, and undo takes the tick back. **Space k** or `:check` ticks the item at the cursor and turns a plain list item into a task.
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor. `{{date}}`, `{{time}}` and `{{title}}` fill in the date, the time and the name of the note. `{{cursor}}` marks the place to go on writing. To put a template around selected text, use `{{selection}}` in it and open the palette with **Ctrl P**. For another date format, write `{{date:D MMMM YYYY}}`.
 - Type `:daily` to open today’s note in the `Daily` folder. It starts from `Templates/Daily.md` if you have that note, and syncs once you write in it. `:daily previous` and `:daily next` go to the daily notes before and after it.
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
-- Paste an image or drop it on the note to embed it. Large images are saved smaller, with the longest side at 1,600 pixels. GIFs and small images stay as they are.
+- Paste an image or drop it on the note to embed it. `:image` chooses one from your device, and on a phone you can also pick a photo. Large images are saved smaller, with the longest side at 1,600 pixels. GIFs and small images stay as they are.
 - Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|`.
 - In the source, an embedded image shows as a short label such as **PNG, 92 KB**. The cursor steps over it like a single character, and one **x** or **Backspace** deletes it. The picture stays below the line while you edit.
 - Images on other websites stay hidden, so that opening a note never contacts them.
 - Add a language name such as `python`, `rust`, `sql` or `bash` to a code fence for highlighting.
 - Type `:diagram` for an editable Mermaid flowchart. `:diagram sequence`, `state`, `class`, `er` and `xy` insert other kinds.
+
+**Reading view**
+
+Press **Ctrl Shift E**, type `:reading` or choose **Reading view** in the layout menu to see the whole note as finished text that cannot change by accident. A click or tap opens a link, and the arrow beside **Reading** takes you back. Task boxes still tick. **Space** and **Shift Space** move by a page, `j` and `k` by a few lines, and `g` and `G` go to the start and the end. Search with `/`, then use `n` and `N`. Press **Edit** to go on writing. The reading view belongs to the window and stays on after a reload.
+
+**On a phone or tablet**
+
+A row of keys stands above the on-screen keyboard while you write. It has undo and redo, math in a sentence, a backslash, superscript, subscript, brackets, display equations, headings, lists, links and photos. The key with the arrow goes to the next field of a TeX command, leaves a bracket or indents the line. Swipe the row to see all keys. Turn it off under **Keys above the keyboard** in `:plugins`.
 
 ## Notes
 
@@ -207,9 +230,19 @@ Press **Ctrl D** in the file picker to delete the highlighted note. Check the fi
 
 Press **Ctrl B** to show the file sidebar. When you open a note, the sidebar opens its folders and scrolls to it. Click a folder or press **Tab** to move into the sidebar. Then use **↑** and **↓** to move, **→** to open a folder and **←** to close it. **Home** and **End** jump to the first and last row. With Vim on, `h` `j` `k` `l` work too. This browser remembers the folders you open and close. In a notebook with more than 60 notes, the other folders start closed.
 
+Right-click a note or folder, press and hold it on a touch screen, or use the **…** button on its row to create a note there, rename, move, export or delete it. From the keyboard, press **F2** to rename and **Del** to delete the selected row. With Vim on, use `r` and `d`, `n` for a new note there and `m` for the menu.
+
+**Move and undo**
+
+To move a note or folder, drag it onto another folder with the mouse, or rename it and type a path such as `Archive/2026/Groups`. All notes in a folder move together and links keep working. A move never replaces a note with the same name. If the other folder already has notes, the editor asks before it merges the two.
+
+After you move or delete something, choose **Undo** in the message or press **Space u** to take it back. This covers the last move or deletion until you reload the page. After that, use **Recover notes and drafts** for deleted notes.
+
 **Save and recover**
 
-Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
+Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. **Local draft** means that a note is only on this device. GitHub gets it once you edit it. Use **Recover notes and drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
+
+If the status reads **Save failed**, keep the window open and press **Ctrl S** to try again, or export a copy. If you close the window anyway, the editor tries to restore the text the next time you open it.
 
 You can edit the same note on two devices. If the edits touch different parts, sync combines them and tells you. If they touch the same or neighboring lines, the bottom bar shows **Conflict**. Click it, or run **Review conflicting notes**, to see both versions with their differences. Keep one, keep both as separate notes, or edit your version and save the result. Closing the review settles nothing, and the recovery list keeps the version you leave out.
 
@@ -223,11 +256,15 @@ Before a ZIP or a folder is saved, a summary shows how many notes are new, alrea
 
 **Back up and export**
 
-Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To export just the current note, search for Markdown, HTML or PDF export in the palette. The HTML file works on its own, with fonts, formulas and images inside. For a PDF, choose **Save as PDF** in the print dialog. Long equations wrap between their terms on paper, and wide matrices shrink to fit. Settings and chat history stay out of note exports.
+Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To download one folder as a ZIP, choose **Export folder** in its menu in the file browser. To export just the current note, search for Markdown, HTML or PDF export in the palette. The HTML file works on its own, with fonts, formulas and images inside. For a PDF, choose **Save as PDF** in the print dialog. Links to other notes become plain text in both. Links within the note still work in the HTML file. Long equations wrap between their terms on paper, and wide matrices shrink to fit. Settings and chat history stay out of note exports.
 
 **Updates**
 
 An **Update** button appears in the bottom bar when a new version of the editor is ready. It saves your work and restarts the editor. Close other editor windows first.
+
+**Report a problem**
+
+If something goes wrong, search for **Copy problem report** with **Ctrl P** or type `:report`. Describe what happened, look the report over and copy it into a message. The dialog shows exactly what is copied: the version, your browser and settings, sizes and the latest errors. The text and names of your notes, your repository, keys and chats are left out.
 
 ## Agent
 
@@ -264,6 +301,7 @@ With Vim on, you can also start a message from the editor. Type `:agent` followe
 | `/usage` | Review token use and cost |
 | `/trace` | Inspect model requests and tool results |
 | `/search` | Search this conversation |
+| `/help` | Show the keys that work in chat |
 | `/compact` | Summarize older messages |
 | `/clear` | Choose **Clear chat** to erase the conversation, trace and agent undo history in this browser. Open chat windows clear immediately. Your notes stay unchanged. |
 | `/key` or `/forget` | Change or remove the browser key |

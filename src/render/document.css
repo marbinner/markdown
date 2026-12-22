@@ -40,22 +40,23 @@
   line-height: 1.24;
   color: var(--heading, #182329);
   margin: 1.18em 0 0.5em;
-  letter-spacing: -0.027em;
   break-after: avoid;
 }
 :is(article, .live-block) h1 {
   font-size: 2.08em;
   margin: 1.05em 0 0.54em;
-  letter-spacing: -0.042em;
+  letter-spacing: -0.022em;
 }
 article > :first-child {
   margin-top: 0;
 }
 :is(article, .live-block) h2 {
   font-size: 1.45em;
+  letter-spacing: -0.014em;
 }
 :is(article, .live-block) h3 {
   font-size: 1.22em;
+  letter-spacing: -0.014em;
 }
 :is(article, .live-block) h4,
 :is(article, .live-block) h5,
@@ -68,6 +69,10 @@ article > :first-child {
 :is(article, .live-block) table,
 :is(article, .live-block) pre {
   margin: 0.78em 0;
+}
+/* A nested list belongs to its item. */
+:is(article, .live-block) li > :is(ul, ol) {
+  margin: 0.15em 0;
 }
 :is(article, .live-block) strong {
   font-weight: 680;
@@ -89,6 +94,12 @@ article > :first-child {
   background: var(--tint, #f2f8f7);
   font-style: italic;
 }
+:is(article, .live-block) blockquote > :first-child {
+  margin-top: 0.45em;
+}
+:is(article, .live-block) blockquote > :last-child {
+  margin-bottom: 0.45em;
+}
 :is(article, .live-block) hr {
   border: 0;
   border-top: 1px solid var(--border, #d7dadd);
@@ -104,18 +115,19 @@ article > :first-child {
     monospace;
   padding: 0.13em 0.27em;
   border-radius: 4px;
-  background: var(--soft, #f3f5f6);
+  background: var(--faint, #edf0f1);
 }
 :is(article, .live-block) pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--soft, #f3f5f6);
-  border-radius: 8px;
+  background: var(--faint, #edf0f1);
+  border-radius: var(--r-panel, 10px);
   padding: 0.9em;
   line-height: 1.3;
 }
 :is(article, .live-block) pre code {
   padding: 0;
+  background: none;
 }
 :is(article, .live-block) table {
   border-collapse: collapse;
@@ -127,9 +139,12 @@ article > :first-child {
 :is(article, .live-block) td {
   border: 1px solid var(--border, #d7dadd);
   padding: 0.35em 0.74em;
+  /* Keep words whole. A wide table scrolls. */
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 :is(article, .live-block) th {
-  background: var(--soft, #f3f5f6);
+  background: var(--faint, #edf0f1);
 }
 :is(article, .live-block) li p {
   margin: 0.3em 0;
@@ -203,6 +218,14 @@ article > :first-child {
 :is(article, .live-block) .equation-link {
   text-decoration: none;
 }
+/* The note that has the label, as in "3 in Measure theory". A formula only
+   has room for the number. */
+:is(article, .live-block) .elsewhere:not(.equation-link) {
+  color: var(--muted, #687778);
+}
+:is(article, .live-block) .equation-link.elsewhere {
+  text-decoration: underline dotted;
+}
 :is(article, .live-block) .equation-link.missing {
   color: var(--danger, #b74437);
   text-decoration: underline dotted;
@@ -229,6 +252,7 @@ article > :first-child {
 }
 
 :is(article, .live-block) blockquote blockquote {
+  margin-block: 0.78em;
   border-color: var(--blue, #385faa);
 }
 :is(article, .live-block) blockquote blockquote blockquote {
@@ -242,7 +266,6 @@ article > :first-child {
 }
 :is(article, .live-block) .diagram {
   margin: 1em auto;
-  border-radius: 8px;
   break-inside: avoid;
 }
 :is(article, .live-block) :is(.tok-keyword, .tok-modifier, .tok-operatorKeyword) {

@@ -1,3 +1,4 @@
+import { logProblem } from './problems.ts'
 import type { documentChange } from './changes.ts'
 import type { EditorPosition } from './editorContext.ts'
 import type { Settings } from './settings.ts'
@@ -57,7 +58,7 @@ export function createEventStream() {
       try {
         listener(event)
       } catch (error) {
-        console.error('Editor event listener failed', error)
+        logProblem('Editor event listener failed', error)
       }
     }
   }

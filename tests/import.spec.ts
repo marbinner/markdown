@@ -75,7 +75,7 @@ test('a ZIP of all notes brings the same notebook back in a new browser', async 
     mimeType: 'application/zip',
     buffer: await readFile(archive),
   })
-  await expect(summary(other)).toHaveText('4new')
+  await expect(summary(other)).toHaveText('4new notes')
   await other.keyboard.press('Enter')
   await expect(other.locator('#toast')).toHaveText('Imported 4 notes')
   await expect(content(other)).toBeFocused()
@@ -107,7 +107,7 @@ test('notes with another text are saved beside yours, or replace them on request
   }
   await page.locator('#upload').setInputFiles(zip(files))
   await expect(summary(page)).toHaveText([
-    '1new',
+    '1new note',
     '1already here with the same text',
     '1different from yoursLimits.md',
     '1left outplot.png is not Markdown or text.',
@@ -158,9 +158,9 @@ test('a failed save is not reported as an import', async ({ page }) => {
     }
   })
   await page.locator('#upload').setInputFiles(zip({ 'One.md': 'one', 'Two.md': 'two' }))
-  await expect(summary(page)).toHaveText('2new')
+  await expect(summary(page)).toHaveText('2new notes')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#toast')).toContainText('Local save failed.')
+  await expect(page.locator('#toast')).toContainText('Saving failed.')
   await expect(page.locator('#status')).toHaveText('Save failed')
   // Nothing is lost. The usual way out saves all of it.
   await expect(content(page)).toHaveText('two')
@@ -182,7 +182,7 @@ test('more text than the recovery list can keep is never replaced', async ({ pag
     ),
   })
   await page.locator('#upload').setInputFiles(large('x'))
-  await expect(summary(page)).toHaveText('2new')
+  await expect(summary(page)).toHaveText('2new notes')
   await page.keyboard.press('Enter')
   await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
   await page.locator('#upload').setInputFiles(large('y'))
@@ -205,7 +205,7 @@ test('imported versions of synced notes arrive on GitHub without a conflict', as
   await page
     .locator('#upload')
     .setInputFiles(zip({ 'Limits.md': 'New limits', 'Series.md': 'Restored' }))
-  await expect(summary(page)).toHaveText(['1new', '1different from yoursLimits.md'])
+  await expect(summary(page)).toHaveText(['1new note', '1different from yoursLimits.md'])
   await page.getByText('Replace mine').click()
   await page.getByRole('button', { name: 'Import 2 notes' }).click()
   await expect(page.locator('dialog')).toBeHidden()
@@ -262,7 +262,7 @@ test('a folder keeps its paths, inside its own name or without it', async ({ pag
   // Next to other notes, a folder stays together.
   await write(page, 'Mine', 'My own note')
   await pick()
-  await expect(summary(page).first()).toHaveText('2new')
+  await expect(summary(page).first()).toHaveText('2new notes')
   await expect(summary(page).last()).toContainText('Vault/Algebra/ring.png is not Markdown or text.')
   await expect(page.getByLabel('Put them in the folder “Vault”')).toBeChecked()
   await expect(page.getByRole('button', { name: 'Import 2 notes' })).toBeFocused()
@@ -328,7 +328,7 @@ test('a dropped folder is imported like a picked one', { tag: '@chromium' }, asy
       y: 400,
       data: { items: [], files: [root], dragOperationsMask: 1 },
     })
-  await expect(summary(page).first()).toHaveText('1new')
+  await expect(summary(page).first()).toHaveText('1new note')
   await expect(summary(page).last()).toContainText('Vault/.obsidian/ is hidden.')
   await page.keyboard.press('Enter')
   await expect(filename(page)).toHaveText('Vault/Algebra/Fields.md')

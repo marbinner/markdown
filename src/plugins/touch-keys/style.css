@@ -1,0 +1,44 @@
+#touch-keys {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  padding-inline: max(4px, env(safe-area-inset-left)) 0;
+}
+#touch-keys button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  height: 44px;
+  font: 500 17px/1 var(--mono);
+  color: var(--text);
+}
+#touch-keys button svg {
+  width: 20px;
+  height: 20px;
+}
+#touch-keys button[aria-disabled='true'] {
+  opacity: 0.35;
+}
+/* There is no pointer that could leave a button again. */
+@media (hover: none) {
+  #touch-keys button:hover {
+    background: none;
+  }
+}
+#touch-keys button:active {
+  background: var(--hover);
+}
+/* Always within reach, however far the row has moved. */
+#touch-keys button:last-child {
+  position: sticky;
+  right: 0;
+  margin-left: auto;
+  padding-right: max(7px, env(safe-area-inset-right));
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: -1px 0 var(--border);
+}

@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <meta name="theme-color" content="#ffffff" />
     <meta name="referrer" content="no-referrer" />
     <meta
@@ -26,15 +29,16 @@
       </main>
       <footer>
         <div class="group start">
-          <button id="mode" title="Toggle Vim bindings">NORMAL</button>
+          <button id="mode">NORMAL</button>
           <button
             id="sidebar"
             title="Toggle files (Ctrl B)"
             aria-label="Toggle file sidebar"
             data-icon="PanelLeft"
           ></button>
-          <button id="file" aria-label="Note actions" aria-haspopup="true">
-            <span id="filename"></span><i data-icon="ChevronUp"></i>
+          <button id="file" aria-haspopup="true">
+            <span class="sr-only">Note actions · </span><span id="filename"></span
+            ><i data-icon="ChevronUp"></i>
           </button>
           <button
             id="finder"
@@ -47,6 +51,7 @@
           <button
             id="update"
             hidden
+            aria-label="Update"
             title="Restart the editor with the new version"
             data-icon="RefreshCw"
           >
@@ -80,8 +85,8 @@
           <button
             id="settings"
             data-icon="Settings"
-            aria-label="Edit config.json"
-            title="Settings · config.json (Ctrl ,)"
+            aria-label="Settings"
+            title="Settings (Ctrl ,)"
           ></button>
           <button id="account" data-icon="UserRound" title="GitHub account">
             <span class="sr-only">Sign in</span>
@@ -95,7 +100,7 @@
     <dialog aria-labelledby="title">
       <div class="dialog-head">
         <h2 id="title"></h2>
-        <button aria-label="Close" data-icon="X"></button>
+        <button aria-label="Close" data-icon="X" data-close></button>
       </div>
       <div id="body"></div>
     </dialog>

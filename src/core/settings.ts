@@ -30,7 +30,7 @@ export function defaults(touch: boolean): Settings {
     theme: 'system',
     vim: !touch,
     wrap: true,
-    lineNumbers: 'relative',
+    lineNumbers: touch ? 'off' : 'relative',
     ...defaultSize,
     alignment: 'center',
     layout: 'live',
@@ -38,7 +38,9 @@ export function defaults(touch: boolean): Settings {
     outline: true,
     numbered: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
-    plugins: Object.fromEntries(plugins.map(({ id, enabled }) => [id, enabled ?? true])),
+    plugins: Object.fromEntries(
+      plugins.map(({ id, enabled = true }) => [id, enabled === 'touch' ? touch : enabled]),
+    ),
     keys: { ...bindings },
   }
 }
@@ -83,6 +85,7 @@ const laterKeys = new Set([
   'smaller',
   'larger',
   'resetsize',
+  'undomove',
 ])
 
 export function parseSettings(text: string, touch: boolean): Settings {

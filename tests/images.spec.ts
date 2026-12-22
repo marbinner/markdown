@@ -45,7 +45,8 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
         const over = new DragEvent('dragover', { ...options, ...place, dataTransfer: data })
         target.dispatchEvent(over)
         if (!over.defaultPrevented) throw new Error('The browser would open the file')
-        while (!document.querySelector('.cm-dropCursor')) await new Promise(requestAnimationFrame)
+        while (target.closest('.cm-content') && !document.querySelector('.cm-dropCursor'))
+          await new Promise(requestAnimationFrame)
       }
       const event =
         how === 'paste'
@@ -101,6 +102,15 @@ test('dropped images land where they are dropped, also several at once', async (
   )
   await page.keyboard.type('u')
   await expect(page.locator(label)).toHaveCount(0)
+})
+
+test('an image dropped on the line numbers lands beside them', async ({ page }) => {
+  await write(page, 'First\n\nLast')
+  await expect(page.locator('.rendered-block')).toHaveText('First')
+  const number = '.cm-lineNumbers .cm-gutterElement:has-text("2")'
+  expect(await send(page, 'drop', [{ type: 'image/png', width: 60, height: 50 }], number)).toBe(true)
+  await expect(page.locator(label)).toHaveCount(1)
+  expect(await markdown(page)).toMatch(/^!\[Image\]\([^)]+\)First\n\nLast$/)
 })
 
 test('large images are saved smaller, and keep their transparency', async ({ page }) => {
@@ -225,6 +235,35 @@ test('an image that notes cannot show has no preview either', async ({ page }) =
   await write(page, `![Plot](data:image/svg+xml;base64,${svg.toString('base64')})`)
   await expect(page.locator(label)).toHaveText('SVG, 1 KB')
   await expect(page.locator('.image-preview')).toHaveCount(0)
+})
+
+test('a cursor that was saved inside the data starts at the image', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  // Earlier versions let the cursor into the data.
+  await page.evaluate(async () => {
+    const request = indexedDB.open('folio:/markdown/')
+    const db = await new Promise<IDBDatabase>((done) => (request.onsuccess = () => done(request.result)))
+    const notes = db.transaction('notes', 'readwrite').objectStore('notes')
+    const note = notes.get('Images.md')
+    await new Promise((done) => (note.onsuccess = done))
+    const saved = notes.put({ ...note.result, cursor: 60 })
+    await new Promise((done) => (saved.onsuccess = done))
+    db.close()
+  })
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('#position')).toHaveText('Ln 1, Col 11')
+  await page.keyboard.type('i')
+  await page.keyboard.type('new.png or ')
+  await expect(page.locator('.cm-activeLine')).toHaveText('A ![Plot](new.png or PNG, 1 KB) here')
+})
+
+test('a selected image looks selected', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await page.keyboard.type('0v$')
+  // The selection is drawn below the text.
+  await expect(page.locator(label)).toHaveCSS('background-color', /\/ 0\.\d+\)$|rgba\(.*, 0\.\d+\)$/)
 })
 
 test('the arrow keys step over the label without Vim', async ({ page }) => {

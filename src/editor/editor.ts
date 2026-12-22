@@ -27,9 +27,11 @@ import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { completion } from './completion'
+import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
-import { liveBlocks, liveMode, RenderedBlock } from './live'
+import { liveBlocks, liveMode } from './live'
 import { pointer } from './pointer'
+import { room } from './room'
 import { MarkdownView } from './view'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
@@ -87,20 +89,22 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const suggestions = completion()
   let pluginExtensions: Extension = []
   let enabled = settings.vim
+  const invitation = document.createElement('span')
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
     if (settings.lineNumbers === 'off') return []
     function formatNumber(n: number, state: EditorState) {
       const current = state.doc.lineAt(state.selection.main.head).number
-      return String(settings.lineNumbers === 'relative' && n !== current ? Math.abs(n - current) : n)
+      // Distances only help Vim, where they count for jumps such as 5j.
+      const relative = enabled && settings.lineNumbers === 'relative'
+      return String(relative && n !== current ? Math.abs(n - current) : n)
     }
     return [
       lineNumberWidgetMarker.of(
-        (view, widget, block) =>
+        (view, _widget, block) =>
           new BlockNumber(
-            widget instanceof RenderedBlock
-              ? formatNumber(view.state.doc.lineAt(block.from).number, view.state)
-              : '',
+            // Widgets that replace no text have no number.
+            block.length ? formatNumber(view.state.doc.lineAt(block.from).number, view.state) : '',
           ),
       ),
       lineNumbers({
@@ -117,9 +121,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   const vimKeys = () => (enabled ? vim() : [])
   function state(n: Note) {
-    return EditorState.create({
+    const created = EditorState.create({
       doc: n.text,
-      selection: { anchor: Math.min(n.cursor, lineFeeds(n.text).length) },
       extensions: [
         EditorState.allowMultipleSelections.of(true),
         vimMode.of(vimKeys()),
@@ -134,6 +137,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         drawSelection(),
         bracketMatching(),
         suggestions.extension,
+        find,
         keymap.of([
           ...defaultKeymap,
           ...historyKeymap,
@@ -152,6 +156,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         imageLabels,
         imagePreviews,
         pointer,
+        room,
         dropCursor(),
         plugins.of(pluginExtensions),
         highlightActiveLine(),
@@ -162,7 +167,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           autocapitalize: 'off',
         }),
         wrapping.of(wrap()),
-        placeholder('Write your note here…'),
+        placeholder(() => invitation),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const changes = u.transactions
@@ -177,6 +182,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         }),
       ],
     })
+    // Move the cursor there, so that it follows the same rules as later. Earlier
+    // versions could leave it inside the data of an image.
+    return created.update({
+      selection: { anchor: Math.min(n.cursor, created.doc.length) },
+      annotations: Transaction.addToHistory.of(false),
+    }).state
   }
   const view = new MarkdownView({ state: state(note), parent })
   let mode = ''
@@ -192,6 +203,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   function setMode(next: string) {
     if (mode === next) return
     mode = next
+    invitation.textContent = next === 'normal' ? 'Press i to write…' : 'Write your note here…'
     actions.mode(next)
     editorEvents.publish({ type: 'mode.changed', path: actions.path(), mode })
   }
@@ -271,11 +283,17 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     complete: suggestions.add,
     findText() {
       const cm = getCM(view)
-      if (!cm) return openSearchPanel(view)
+      // Vim marks what it finds in the source, which may not show at all.
+      if (!cm || view.state.readOnly) return openSearchPanel(view)
       if (cm.state.vim?.insertMode) Vim.handleKey(cm, '<Esc>', 'user')
       return Vim.handleKey(cm, '/', 'user')
     },
     forget: (path: string) => buffers.delete(path),
+    move(from: string, to: string) {
+      const buffer = buffers.get(from)
+      buffers.delete(from)
+      if (buffer) buffers.set(to, buffer)
+    },
     extend(extensions: Extension) {
       // Throws if the extensions don't fit together. Keep the last ones that did.
       view.dispatch({ effects: plugins.reconfigure(extensions) })

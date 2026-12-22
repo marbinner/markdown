@@ -1,9 +1,16 @@
-export const sample = String.raw`# The Gaussian integral
+// The first note of a new notebook. It also has to tell people who never used
+// Vim how to write.
+const start = `
+This note is yours to try. Press **i** to write and **Esc** to stop.
+Not a Vim user? Click **NORMAL** in the bottom bar and just type.
+`
+
+export const sample = (vim: boolean) => String.raw`# The Gaussian integral
 
 The **Gaussian integral** is a classic result in calculus.
 It gives the total area under the bell-shaped curve
 $f(x) = e^{-x^2}$ over the entire real line.
-
+${vim ? start : ''}
 ## The identity
 
 $$
@@ -25,7 +32,7 @@ Switching to **polar coordinates**, we obtain
 
 $$
 \begin{aligned}
-I^2 &= \int_0^{2\pi}\int_0^\infty e^{-r^2}r\,dr\,d\theta \\
+I^2 &= \int_0^{2\pi}\int_0^\infty e^{-r^2}r\,dr\,d\theta \\[6pt]
     &= 2\pi \cdot \frac{1}{2} = \pi.
 \end{aligned}
 $$

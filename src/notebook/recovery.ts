@@ -1,32 +1,31 @@
-import { body, dialog, message, modal, notify } from '../ui/ui'
+import { body, dateTime, dialog, item, message, modal, notify } from '../ui/ui'
 import type { Store } from './store'
 
 export async function recover(store: Store, restore: (path: string, text: string) => void) {
-  modal('Recover local drafts', '<p>Restore a separate copy from this browser.</p>')
+  modal(
+    'Recover notes and drafts',
+    '<p>This browser keeps earlier texts of your notes. Open one as a separate copy.</p>',
+  )
   const list = document.createElement('div')
   body.append(list)
   try {
     const history = await store.db.getAll('recovery')
-    if (!history.length) list.textContent = 'No saved drafts yet.'
-    for (const item of history.reverse()) {
-      const button = document.createElement('button')
-      button.className = 'item'
-      button.textContent =
-        item.path + ' · ' + new Date(item.time).toLocaleString() + (item.deleted ? ' · Deleted' : '')
-      button.onclick = () => {
+    if (!history.length) body.querySelector('p')!.textContent = 'Nothing to recover yet.'
+    for (const { path, text, time, deleted } of history.reverse()) {
+      const button = item(path, dateTime(time) + (deleted ? ' · Deleted' : ''), () => {
         modal(
-          'Restore ' + item.path + '?',
-          '<pre class="draft-preview"></pre><button class="outline">Back</button> <button class="accent">Restore copy</button>',
+          'Restore ' + path + '?',
+          '<pre class="draft-preview"></pre><div class="actions"><button class="outline">Back</button><button class="accent">Restore copy</button></div>',
         )
-        body.querySelector('pre')!.textContent = item.text
+        body.querySelector('pre')!.textContent = text
         body.querySelector<HTMLButtonElement>('.outline')!.onclick = () => void recover(store, restore)
         const accept = body.querySelector<HTMLButtonElement>('.accent')!
         accept.onclick = () => {
           dialog.close()
-          restore(item.path, item.text)
+          restore(path, text)
         }
         accept.focus()
-      }
+      })
       list.append(button)
     }
     if (list.isConnected) list.querySelector('button')?.focus()

@@ -10,7 +10,7 @@ import {
 } from '../notebook/import'
 import type { Note } from '../notebook/notebook'
 import { maxLatestSize } from '../notebook/retention'
-import { $, body, dialog, message, modal, notify, submit } from './ui'
+import { $, actions, body, dialog, message, modal, notify, submit } from './ui'
 
 type Options = {
   notes: ReadonlyMap<string, Note>
@@ -19,10 +19,12 @@ type Options = {
   save: (notes: NoteText[], open: string, restoring: boolean) => Promise<boolean>
 }
 
-const count = (n: number, thing: string) => n.toLocaleString() + ' ' + thing + (n === 1 ? '' : 's')
+export const count = (n: number, thing: string) =>
+  n.toLocaleString() + ' ' + thing + (n === 1 ? '' : 's')
 const saves = ({ added, differing }: Plan) => added.length + differing.length
 
-function some(paths: string[]) {
+/** Name the first few of a list, such as “A.md, B.md, C.md and 9 more”. */
+export function some(paths: string[]) {
   const shown = paths.slice(0, 3).join(', ')
   return paths.length > 3 ? shown + ' and ' + (paths.length - 3).toLocaleString() + ' more' : shown
 }
@@ -94,7 +96,7 @@ export function noteImport({ notes, open, save }: Options) {
           <label><input type="radio" name="differing" value="replace"><span></span></label>
         </fieldset>
         <label class="row" hidden><span></span><input type="checkbox" name="folder"></label>
-        <div class="actions"><button type="button" class="outline">Cancel</button><button type="submit" class="accent"></button></div>
+        ${actions('Import')}
       </form>`,
     )
     const folder = $<HTMLInputElement>('#import [name=folder]')
@@ -125,7 +127,7 @@ export function noteImport({ notes, open, save }: Options) {
       body
         .querySelector('tbody')!
         .replaceChildren(
-          ...row(added.length, 'new'),
+          ...row(added.length, added.length === 1 ? 'new note' : 'new notes'),
           ...row(same, 'already here with the same text'),
           ...row(differing.length, 'different from yours', [some(differing.map(({ path }) => path))]),
           ...row(left, 'left out', leftOut(found)),
@@ -144,7 +146,6 @@ export function noteImport({ notes, open, save }: Options) {
     }
     show()
     folder.onchange = show
-    body.querySelector<HTMLButtonElement>('.outline')!.onclick = () => dialog.close()
     submit(async (form) => {
       // The notes may have changed while the question was open.
       const latest = plan(!top || folder.checked)

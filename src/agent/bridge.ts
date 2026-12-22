@@ -30,7 +30,7 @@ export function connectAgent(host: EditorHost) {
       if (!dialog.open) panel.open(opening)
     } catch (e) {
       chat = undefined
-      notify('Could not open agent. ' + message(e))
+      notify('Could not open the agent. ' + message(e))
     }
   }
   $('#agent-status').onclick = () => void open()

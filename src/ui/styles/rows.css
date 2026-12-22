@@ -1,0 +1,90 @@
+/* What rows in the sidebar offer besides opening. See rows.ts. */
+aside {
+  position: relative;
+  overflow: hidden;
+}
+#files {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#files .marked {
+  background: var(--hover);
+}
+#files .current.marked {
+  background: var(--tint);
+}
+#files summary {
+  border-radius: var(--r);
+}
+#row-menu {
+  position: absolute;
+  width: 34px;
+  height: 31px;
+  padding: 0 8px 0 0;
+  justify-content: end;
+  border-radius: 0 var(--r) var(--r) 0;
+  color: var(--muted);
+  background: linear-gradient(to right, transparent, var(--hover) 40%);
+}
+@media (pointer: coarse) {
+  #row-menu {
+    height: 39px;
+  }
+}
+#row-menu:hover {
+  color: var(--text);
+}
+#files .target {
+  border-radius: var(--r);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--tint);
+}
+#dragged {
+  position: fixed;
+  z-index: 20;
+  inset: 0 auto auto 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 260px;
+  padding: 6px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  pointer-events: none;
+}
+#dragged svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.dragging * {
+  cursor: grabbing !important;
+}
+#toast:has(button) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+}
+#toast button {
+  flex: none;
+  padding: 3px 8px;
+  margin: -3px -8px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  pointer-events: auto;
+}
+#toast button:hover {
+  background: color-mix(in srgb, var(--bg) 15%, transparent);
+}
+#toast small {
+  font: 11px var(--mono);
+  opacity: 0.75;
+}

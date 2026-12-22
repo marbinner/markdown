@@ -3,6 +3,7 @@ import { EditorSelection } from '@codemirror/state'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
+import { labelsOutside } from '../notebook/labels'
 import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
@@ -23,9 +24,9 @@ function noteText({ path, text }: Note): NoteText {
 
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
-  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
   store: Pick<Store, 'notes' | 'recent'>
-  onRender: ReturnType<typeof preview>['onRender']
+  live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
   command: (name: string, arg?: string) => void
@@ -33,11 +34,17 @@ type Host = {
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, onRender, openNote, addNote, command }: Host) {
+export function pluginEditors({ cm, session, store, live, openNote, addNote, command }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
-  function create(scope: Scope) {
+  /** Commands can still ask for an edit while a plugin only shows the note. */
+  function locked() {
+    if (view.state.readOnly) notify('Go back to editing to change this note.')
+    return view.state.readOnly
+  }
+
+  function create(scope: Scope, refresh: () => void) {
     scope(() => defineMacros(scope, []))
     return {
       // Read
@@ -47,6 +54,8 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       selection: () =>
         view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
       notes: () => session.list().map(noteText),
+      /** Every \label in the other notes. */
+      otherLabels: () => labelsOutside(session.current().path, session.list()),
       settings: settings as Readonly<Settings>,
 
       // React
@@ -56,7 +65,9 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         return off
       }) as typeof editorEvents.on,
       /** Receive the rendered note now and after every edit. */
-      onRender: (listener: (blocks: readonly Block[]) => void) => scope(onRender(listener)),
+      onRender: (listener: (blocks: readonly Block[]) => void) => scope(live.onRender(listener)),
+      /** Draw some lines of a note as they look there. Lines count from 0. */
+      draw: live.draw,
       /** Handle Escape before Vim does. Return true if it closed something. */
       onEscape(handler: () => boolean) {
         escapes.add(handler)
@@ -68,6 +79,8 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
 
       // Act
       open: openNote,
+      /** Whether the command `back` has somewhere to go. */
+      canGoBack: session.canGoBack,
       /**
        * Create a note and open it, with the cursor at an offset in its text.
        * A note that is there already opens as it is. A draft does not sync
@@ -79,6 +92,15 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         else addNote(path, text, options)
       },
       run: command,
+      /**
+       * Ask for `extensions` again when they should change. Don't register
+       * anything else in there then. The page stays where it is.
+       */
+      refresh() {
+        const place = view.scrollSnapshot()
+        refresh()
+        view.dispatch({ effects: place })
+      },
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
       /**
        * Define TeX macros such as `\R = \mathbb{R}`. They win over those in
@@ -88,6 +110,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       focus: () => view.focus(),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {
+        if (locked()) return
         view.dispatch({
           ...view.state.changeByRange(({ from, to }) => ({
             changes: { from, to, insert: text },
@@ -101,6 +124,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       },
       /** Change a part of the note as one undoable edit. The cursor stays where it is. */
       replace(changes: { from: number; to?: number; insert: string }) {
+        if (locked()) return
         const edit = view.state.changes(changes)
         view.dispatch({
           changes: edit,
@@ -113,6 +137,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
        * cursor goes to an offset in it, or to the line below.
        */
       insertBlock(markdown: string, cursor = markdown.length + 1) {
+        if (locked()) return
         const { doc, selection } = view.state
         const { from, to } = selection.main
         // Leave a blank line above. Quotes and lists that touch become one.
@@ -151,7 +176,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
                 return notify('The active note changed. Try again.')
               const note = visible(store.notes.get(path))
               if (note) choose(noteText(note))
-              else notify('Note no longer available')
+              else notify('This note no longer exists')
             },
           },
         )
@@ -164,6 +189,18 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         $('#position').before(item)
         scope(() => item.remove())
         return item
+      },
+      /** Add a row of buttons below the bar at the bottom. */
+      bar(id: string, label: string) {
+        const element = document.createElement('div')
+        element.id = id
+        element.className = 'bar'
+        element.role = 'toolbar'
+        element.setAttribute('aria-label', label)
+        element.hidden = true
+        $('#app').append(element)
+        scope(() => element.remove())
+        return element
       },
       /** Add a panel left of the text. It floats above it on narrow screens. */
       panel(id: string, label: string) {

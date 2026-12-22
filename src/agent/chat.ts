@@ -1,7 +1,7 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { $, notify, message } from '../ui/ui'
-import { settings } from '../core/config'
+import { settings, touch } from '../core/config'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'
 import { showContext } from './snapshot'
@@ -16,6 +16,7 @@ import { changedLine } from './diff'
 import { withoutImages } from './images'
 import { modelLimits } from './models'
 import { fillPrompt, savedPrompts } from './prompts'
+import { explain } from './errors'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
@@ -31,6 +32,17 @@ const scrollPages: Record<string, number> = {
   'ctrl u': -0.5,
   'ctrl d': 0.5,
 }
+const help = [
+  ['/', 'All commands'],
+  ['/guide', 'Editor guide'],
+  ['Ctrl F', 'Search chat'],
+  ['Page Up / Down', 'Scroll'],
+  ['Ctrl U / D', 'Scroll half a page'],
+  ['Ctrl Shift Enter', 'Full trace'],
+  ['Esc', 'Back to the note'],
+  ['Ctrl K', 'Hide chat'],
+  ['Ctrl C', 'Stop'],
+]
 
 export type Host = Notebook & {
   store: Store
@@ -67,7 +79,7 @@ export async function createChat(host: Host) {
       <button id="chat-instructions" title="Agent instructions · /instructions" aria-label="Agent instructions"></button>
       <button id="chat-close" title="Close agent · Ctrl K" aria-label="Close agent"></button>
     </div>
-    <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">Esc</button></div>
+    <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">${touch() ? 'Close' : 'Esc'}</button></div>
     <div id="chat-history" tabindex="0" aria-label="Conversation" aria-keyshortcuts="PageUp PageDown Control+U Control+D Meta+U Meta+D">
       <div id="chat-log"></div>
       <div id="chat-stream"></div>
@@ -83,13 +95,14 @@ export async function createChat(host: Host) {
       <div><button type="button">Don’t allow</button><button type="button" class="allow">Allow</button></div>
     </div>
     <form id="chat-key">
+      <p>The agent reads and edits your notes through OpenRouter. It needs your own API key.</p>
       <input name="password" aria-label="OpenRouter API key" type="password" placeholder="OpenRouter API key" autocomplete="off" required>
       <div>
         <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noreferrer">Get key ↗</a>
         <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
         <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <small>Save only on trusted devices. Messages share nearby text, selections and recent changes, including deleted text. Use /context to preview.</small>
+      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it.</small>
     </form>
     <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
@@ -221,7 +234,9 @@ export async function createChat(host: Host) {
       } catch (error) {
         if (store.failedEdit !== entry) throw error
         recorded(entry)
-        throw new Error('Changes are visible but the local save failed. Press Ctrl S to retry.')
+        throw new Error(
+          'You can see the changes, but they are not saved yet. Press Ctrl S to try again.',
+        )
       }
       recorded(entry)
     },
@@ -265,8 +280,19 @@ export async function createChat(host: Host) {
       store.agentBusy = false
     }
   }
-  const help =
-    '/guide · editor guide     / · commands     Ctrl F · search     Page Up/Down · scroll     Ctrl U/D · half page     Ctrl Shift Enter · trace     Esc · focus editor     Ctrl K · hide chat     Ctrl C · stop'
+  function showHelp() {
+    const list = document.createElement('dl')
+    // The rest needs a keyboard.
+    for (const [keys, text] of touch() ? help.slice(0, 2) : help) {
+      const key = document.createElement('dt')
+      const about = document.createElement('dd')
+      key.append(document.createElement('kbd'))
+      key.firstElementChild!.textContent = keys
+      about.textContent = text
+      list.append(key, about)
+    }
+    alert.replaceChildren(list)
+  }
   get('#chat-close').append(icon('X'))
   get('#chat-close').onclick = close
   function resize() {
@@ -345,7 +371,7 @@ export async function createChat(host: Host) {
     }
     if (text === '/help') {
       reset()
-      info(help)
+      showHelp()
       return
     }
     if (text === '/undo-settings') {
@@ -380,7 +406,8 @@ export async function createChat(host: Host) {
       get('#cancel-clear').focus()
       return
     }
-    if (text.startsWith('/') && !['/undo', '/clear yes', '/compact'].includes(text)) return info(help)
+    if (text.startsWith('/') && !['/undo', '/clear yes', '/compact'].includes(text))
+      return info('There is no command ' + text.split(/\s/)[0] + '. Type / to see them all.')
     const local = text === '/undo' || text === '/clear yes'
     const apiKey = keys.current()
     if (!local && !apiKey && !run) {
@@ -456,7 +483,8 @@ export async function createChat(host: Host) {
         field.value = [text, field.value].filter(Boolean).join('\n')
         resize()
       }
-      info(activity === 'Stopping' ? 'Stopped.' : message(e).replaceAll(apiKey || '\0', '[redacted]'))
+      const reason = message(e).replaceAll(apiKey || '\0', '[redacted]')
+      info(activity === 'Stopping' ? 'Stopped.' : explain(reason))
       if (!root.isConnected) notify('Agent stopped. Open chat for details.')
     } finally {
       store.agentBusy = false

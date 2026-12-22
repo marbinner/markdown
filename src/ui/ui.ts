@@ -1,3 +1,4 @@
+import { explain, isBug, logProblem } from '../core/problems'
 import { icon, type Icon } from './icons'
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
@@ -8,12 +9,39 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
 }
 
 let toastTimer = 0
-export function notify(message: string) {
+/** An action such as Undo gets a button, and more time to press it. */
+export function notify(message: string, action?: { label: string; hint?: string; run: () => unknown }) {
   clearTimeout(toastTimer)
-  $('#toast').textContent = message
-  toastTimer = window.setTimeout(() => ($('#toast').textContent = ''), 4300)
+  const toast = $('#toast')
+  const hide = () => toast.replaceChildren()
+  toast.textContent = message
+  if (action) {
+    const button = document.createElement('button')
+    button.textContent = action.label
+    if (action.hint) button.append(small(action.hint))
+    // Leave the cursor where it is.
+    button.onmousedown = (e) => e.preventDefault()
+    button.onclick = () => {
+      hide()
+      action.run()
+    }
+    toast.append(button)
+  }
+  // Leave enough time to read a long message.
+  toastTimer = window.setTimeout(hide, Math.max(action ? 12000 : 4300, message.length * 70))
 }
-export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+function small(text: string) {
+  const el = document.createElement('small')
+  el.textContent = text
+  return el
+}
+/** What to tell people about an error. A mistake in the code goes into the problem report. */
+export function message(e: unknown) {
+  if (isBug(e)) logProblem('Shown in a message', e)
+  return explain(e)
+}
+export const dateTime = (time: number | string) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export const dialog = $<HTMLDialogElement>('dialog')
 export const body = $('#body')
@@ -24,9 +52,22 @@ export function modal(title: string, html = '') {
   $('#title').textContent = title
   body.innerHTML = html
   dialog.showModal()
-  body.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
+  const first = '[autofocus], input:not([type=checkbox])'
+  body.querySelector<HTMLElement>(first)?.focus()
 }
-$('.dialog-head button').onclick = () => dialog.close()
+/** The last row of a dialog that asks for something. */
+export const actions = (label: string, look = 'accent') => `<div class="actions">
+  <button type="button" class="outline" data-close${look === 'danger' ? ' autofocus' : ''}>Cancel</button>
+  <button type="submit" class="${look}">${label}</button>
+</div>`
+/** Something to choose in a dialog, with a few words about it below its name. */
+export function item(name: string, about: string, choose: () => unknown) {
+  const button = document.createElement('button')
+  button.className = 'item'
+  button.append(name, small(about))
+  button.onclick = choose
+  return button
+}
 // A click beside the dialog closes it, but not the end of a selection that
 // began inside.
 let pressedOutside = false
@@ -41,11 +82,17 @@ dialog.onclick = (e) => {
   if (pressedOutside && outside(e)) dialog.close()
   pressedOutside = false
 }
+// Apart from the one above, which a notebook that cannot open turns off.
+dialog.addEventListener('click', ({ target }) => {
+  if (target instanceof Element && target.closest('[data-close]')) dialog.close()
+})
 export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
   const fault = document.createElement('p')
   fault.className = 'error'
-  form.append(fault)
+  const row = form.querySelector('.actions')
+  if (row) row.before(fault)
+  else form.append(fault)
   form.onsubmit = async (e) => {
     e.preventDefault()
     const button = form.querySelector('button[type=submit]')!
@@ -63,7 +110,9 @@ export function submit(action: (form: FormData) => unknown) {
 const menu = $('#menu')
 export type Item =
   [icon: Icon, label: string, action: () => unknown, hint?: string, pressed?: boolean] | null
-export function dropdown(button: HTMLElement, items: (Item | false)[], controls?: HTMLElement) {
+/** Something on the page that a menu opens next to, or just a point. */
+export type Anchor = Pick<HTMLElement, 'getBoundingClientRect'>
+export function dropdown(anchor: Anchor, items: (Item | false)[], controls?: HTMLElement) {
   menu.replaceChildren()
   for (const item of items) {
     if (item === false) continue
@@ -73,13 +122,16 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
     }
     const [symbol, label, action, hint, pressed] = item
     const el = document.createElement('button')
-    el.append(icon(symbol), label)
+    const name = document.createElement('span')
+    name.textContent = label
+    el.append(icon(symbol), name)
     if (pressed !== undefined) el.setAttribute('aria-pressed', String(pressed))
-    if (hint) {
-      const k = document.createElement('small')
-      k.textContent = hint
-      el.append(k)
+    if (pressed) {
+      const check = icon('Check')
+      check.classList.add('check')
+      el.append(check)
     }
+    if (hint) el.append(small(hint))
     el.onclick = async () => {
       menu.hidePopover()
       try {
@@ -92,21 +144,38 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
   }
   if (controls) menu.append(controls)
   menu.showPopover()
-  const bounds = button.getBoundingClientRect()
-  menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
-  menu.style.top = Math.max(6, bounds.top - menu.offsetHeight - 6) + 'px'
+  opener = anchor
+  place()
   menu.querySelector('button')?.focus()
 }
+let opener: Anchor | undefined
+function place() {
+  if (!opener || !menu.matches(':popover-open')) return
+  const { left, top, bottom } = opener.getBoundingClientRect()
+  const { offsetWidth, offsetHeight } = menu
+  // Open towards the middle of the window.
+  const y = top > window.innerHeight / 2 ? top - offsetHeight - 6 : bottom + 6
+  const inside = (at: number, room: number) => Math.max(6, Math.min(room - 8, at)) + 'px'
+  menu.style.left = inside(left, window.innerWidth - offsetWidth)
+  menu.style.top = inside(y, window.innerHeight - offsetHeight)
+}
+// The button moves when a phone turns or its keyboard closes.
+new ResizeObserver(place).observe($('#app'))
+// Windows sends this when the menu key goes up, after the menu has opened.
+menu.oncontextmenu = (e) => e.preventDefault()
 menu.onkeydown = (e) => {
   if (e.key === 'Escape') {
     e.preventDefault()
     menu.hidePopover()
-    $('.cm-content').focus()
+    // The browser goes back to where the menu was opened. Stay there in the sidebar.
+    if (!$('aside').contains(document.activeElement)) $('.cm-content').focus()
     return
   }
-  if (e.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-  e.preventDefault()
+  if (e.target instanceof HTMLInputElement) return
   const buttons = [...menu.querySelectorAll('button')]
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-  buttons[(index + buttons.length + (e.key === 'ArrowDown' ? 1 : -1)) % buttons.length].focus()
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  buttons.at(next % buttons.length)?.focus()
 }

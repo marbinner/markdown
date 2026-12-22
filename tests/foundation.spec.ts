@@ -50,7 +50,7 @@ test('Vim document motions, rectangular delete, undo and Space p', async ({ page
   await page.keyboard.type(' p')
   await expect(page.getByRole('combobox')).toBeFocused()
   await expect(page.locator('.dialog-head')).toBeHidden()
-  await expect(page.locator('#picker input')).not.toHaveAttribute('placeholder', /.+/)
+  await expect(page.locator('#picker input')).toHaveAttribute('placeholder', 'Search commands and keys…')
 })
 
 test('incomplete and complete display math previews stay separate from the source', async ({ page }) => {
@@ -163,7 +163,7 @@ test('local recovery restores a deleted note as a new copy after reload', async 
   await open(page, 'Gone')
   await type(page, 'Remember this draft')
   await page.keyboard.type(' d')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(page.locator('#filename')).not.toHaveText('Gone.md')
   await expect(page.locator('dialog')).toBeHidden()
   await page.reload()
@@ -419,7 +419,7 @@ test('a deleted note stays recoverable through an hour of writing elsewhere', as
   await type(page, 'Keep me')
   await settle()
   await page.keyboard.type(' d')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(page.locator('#filename')).not.toHaveText('Precious.md')
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('.cm-content')).toBeFocused()

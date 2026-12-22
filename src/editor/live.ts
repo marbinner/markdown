@@ -1,5 +1,6 @@
 import {
   EditorSelection,
+  Facet,
   StateEffect,
   StateField,
   type SelectionRange,
@@ -16,10 +17,16 @@ import { caretRect } from './blockText'
 export const rendered = StateEffect.define<Block[]>()
 export const liveMode = StateEffect.define<boolean>()
 
+/**
+ * Draws every block, also the one with the cursor and whatever the layout is.
+ * For plugins that show a note without editing it.
+ */
+export const renderAll = Facet.define<boolean, boolean>({ combine: (on) => on.includes(true) })
+
 /** A mouse button went down or up. The page stays as it is in between. */
 export const pressed = StateEffect.define<boolean>()
 
-export class RenderedBlock extends WidgetType {
+class RenderedBlock extends WidgetType {
   readonly html: string
   readonly length: number
   readonly equations: Equation[]
@@ -54,7 +61,8 @@ export class RenderedBlock extends WidgetType {
   }
   // The mouse works as it does on source. See pointer.ts.
   override ignoreEvent({ type }: Event) {
-    return !['pointerdown', 'mousedown', 'click', 'dragover', 'dragleave', 'drop'].includes(type)
+    const ours = ['pointerdown', 'mousedown', 'click', 'copy', 'dragover', 'dragleave', 'drop']
+    return !ours.includes(type)
   }
   override coordsAt(dom: HTMLElement, pos: number) {
     return pos > 0 && pos < this.length ? caretRect(dom, pos) : null
@@ -124,7 +132,11 @@ function replacements(doc: Text, blocks: Block[]) {
 }
 
 type LiveState = {
+  /** The layout asks for live view. */
+  live: boolean
+  /** Blocks are drawn, in live view or because of `renderAll`. */
   enabled: boolean
+  whole: boolean
   all: DecorationSet | null
   visible: DecorationSet
   preview: DecorationSet
@@ -211,15 +223,21 @@ function equationPreview(
 // Block replacements must be supplied directly by editor state so that
 // CodeMirror can measure variable-height equations before drawing the viewport.
 export const liveBlocks = StateField.define<LiveState>({
-  create: () => ({
-    enabled: settings.layout === 'live',
-    all: null,
-    visible: Decoration.none,
-    preview: Decoration.none,
-    pending: false,
-  }),
+  create(state) {
+    const live = settings.layout === 'live'
+    const whole = state.facet(renderAll)
+    return {
+      live,
+      enabled: live || whole,
+      whole,
+      all: null,
+      visible: Decoration.none,
+      preview: Decoration.none,
+      pending: false,
+    }
+  },
   update(value, tr) {
-    let { enabled, all, draft, pending, pressed: held } = value
+    let { live, all, draft, pending, pressed: held } = value
     if (tr.docChanged) {
       pending = true
       held = held?.map(tr.changes)
@@ -242,30 +260,31 @@ export const liveBlocks = StateField.define<LiveState>({
         pending = false
       }
       if (effect.is(liveMode)) {
-        enabled = effect.value
+        live = effect.value
         held = undefined
       }
       if (effect.is(pressed)) held = effect.value ? tr.startState.selection : undefined
     }
+    const whole = tr.state.facet(renderAll)
+    const enabled = live || whole
     const moved = held !== value.pressed || (!held && tr.selection)
-    if (!tr.docChanged && all === value.all && enabled === value.enabled && (!enabled || !moved))
-      return value
+    const switched = live !== value.live || whole !== value.whole
+    if (!tr.docChanged && all === value.all && !switched && (!enabled || !moved)) return value
     const selected = (held ?? tr.newSelection).ranges
-    const visible =
-      enabled && all
-        ? all.update({
-            filterFrom: selected[0].from,
-            filterTo: selected[selected.length - 1].to,
-            filter: (start, end) => !touches(selected, start, end),
-          })
-        : Decoration.none
+    let visible = (enabled && all) || Decoration.none
+    if (!whole)
+      visible = visible.update({
+        filterFrom: selected[0].from,
+        filterTo: selected[selected.length - 1].to,
+        filter: (start, end) => !touches(selected, start, end),
+      })
     let preview = Decoration.none
-    if (enabled && all && selected.length === 1)
+    if (enabled && !whole && all && selected.length === 1)
       // The edited block is gone until its render arrives. Keep what is there.
       preview = pending
         ? value.preview.map(tr.changes)
         : equationPreview(tr.newDoc, all, selected[0], value.preview)
-    return { enabled, all, visible, preview, draft, pending, pressed: held }
+    return { live, enabled, whole, all, visible, preview, draft, pending, pressed: held }
   },
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.visible),

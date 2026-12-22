@@ -10,8 +10,8 @@ type Equation = { from: number; to: number; source: string; open?: boolean }
 function equationsOnLine(state: EditorState) {
   const live = state.field(liveBlocks)
   const { main, ranges } = state.selection
-  if (!live.enabled || live.pressed || live.preview.size || ranges.length !== 1 || !main.empty)
-    return null
+  if (!live.enabled || live.whole || live.pressed || live.preview.size) return null
+  if (ranges.length !== 1 || !main.empty) return null
   const line = state.doc.lineAt(main.head)
   const text = line.text
   const cursor = main.head - line.from

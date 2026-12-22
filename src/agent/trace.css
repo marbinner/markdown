@@ -33,7 +33,7 @@
   min-width: 0;
   background: var(--soft);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r);
 }
 #trace .trace-log {
   overflow: auto;

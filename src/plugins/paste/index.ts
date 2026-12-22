@@ -35,6 +35,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
     if (select) view.focus()
   }
   async function embed(images: File[]) {
+    if (view.state.readOnly) return editor.notify('Go back to editing to add an image.')
     const target = { range: view.state.selection.main }
     targets.add(target)
     try {
@@ -48,6 +49,19 @@ function handlers(view: EditorView, editor: PluginEditor) {
     } finally {
       targets.delete(target)
     }
+  }
+  /** On a phone this also offers the camera. */
+  function choose() {
+    const input = document.createElement('input')
+    Object.assign(input, { type: 'file', accept: 'image/*', multiple: true, hidden: true })
+    input.onchange = () => {
+      input.remove()
+      void embed([...input.files!])
+    }
+    input.oncancel = () => input.remove()
+    // Safari forgets a field that is not on the page.
+    document.body.append(input)
+    input.click()
   }
   // Normal-mode Ctrl V starts a Vim block. With text already selected,
   // leave the native paste shortcut to the browser so it sends a paste event.
@@ -63,7 +77,8 @@ function handlers(view: EditorView, editor: PluginEditor) {
   }
   function paste(e: ClipboardEvent) {
     const data = e.clipboardData
-    if (!data || !(e.target instanceof Node && view.contentDOM.contains(e.target))) return
+    if (!data || view.state.readOnly) return
+    if (!(e.target instanceof Node && view.contentDOM.contains(e.target))) return
     const images = [...data.files].filter(isImage)
     if (images.length) {
       take(e)
@@ -89,6 +104,10 @@ function handlers(view: EditorView, editor: PluginEditor) {
     })
     void embed(images)
   }
+  // Without this, the browser leaves the editor and opens the file.
+  function dragover(e: DragEvent) {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+  }
   function take(e: Event) {
     e.preventDefault()
     e.stopPropagation()
@@ -96,8 +115,12 @@ function handlers(view: EditorView, editor: PluginEditor) {
   // Capture both events, so they arrive here before Vim sees them.
   view.dom.addEventListener('keydown', keydown, true)
   view.dom.addEventListener('paste', paste, true)
+  // These also happen beside the text, such as on the line numbers.
+  view.dom.addEventListener('dragover', dragover)
+  view.dom.addEventListener('drop', drop)
   return {
     drop,
+    choose,
     update({ changes }: ViewUpdate) {
       for (const target of targets) target.range = target.range.map(changes, -1)
     },
@@ -105,20 +128,31 @@ function handlers(view: EditorView, editor: PluginEditor) {
       closed = true
       view.dom.removeEventListener('keydown', keydown, true)
       view.dom.removeEventListener('paste', paste, true)
+      view.dom.removeEventListener('dragover', dragover)
+      view.dom.removeEventListener('drop', drop)
     },
   }
 }
+
+let page: ReturnType<typeof handlers> | undefined
 
 export const paste: Plugin = {
   id: 'paste',
   label: 'Smart paste',
   description:
     'Embeds the images that you paste or drop, and turns the selected text into a link when you paste an address.',
+  commands: {
+    image: {
+      label: 'Insert an image or a photo',
+      phrases:
+        'add picture, embed image, take a photo, camera, insert photo, attach image, upload picture, choose image file',
+      run: () => page?.choose(),
+    },
+  },
   extensions: (editor) =>
-    ViewPlugin.define((view) => handlers(view, editor), {
+    ViewPlugin.define((view) => (page = handlers(view, editor)), {
       eventHandlers: {
-        // Without this, the browser opens the file instead.
-        dragover: (e) => e.dataTransfer?.types.includes('Files'),
+        // On the text, this has to come before CodeMirror inserts the file.
         drop(e) {
           this.drop(e)
         },

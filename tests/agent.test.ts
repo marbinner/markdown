@@ -359,7 +359,7 @@ test('reported zero is distinct from missing costs, and cached and reasoning tok
   assert.equal(stats.output, 8)
   assert.equal(stats.reasoning, 4)
   assert.equal(stats.priced, 1)
-  assert.equal(usageLabel(stats), '≥28 tokens · $0.00+')
+  assert.equal(usageLabel(stats), '28+ tokens · $0.00+')
 })
 
 test('request history shares repeated context, redacts the key and stays out of model history', () => {

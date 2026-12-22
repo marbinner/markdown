@@ -61,10 +61,7 @@ export const theorems: Syntax = (md) => {
       token.tag = 'div'
       token.attrSet('class', 'callout')
       token.attrSet('data-kind', kind)
-      if (id && !labels.has(id)) {
-        labels.set(id, number)
-        token.attrSet('id', equationAddress(id))
-      }
+      if (id && labels.define(id, number)) token.attrSet('id', equationAddress(id))
       let title = `**${kind[0].toUpperCase() + kind.slice(1)}${number ? ' ' + number : ''}**`
       const name = rest.replace(label, '').trim()
       // Keep "of Lemma 2" after a proof as it is, and parentheses that are there.

@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import type { Plugin } from './plugin.ts'
 import type { PluginEditor } from './pluginEditor.ts'
+import { explain, isBug, logProblem } from './problems.ts'
 
 /** Collects what a plugin set up, so that turning it off removes everything. */
 export type Scope = (cleanup: () => void) => void
@@ -9,7 +10,7 @@ type Running = { editor: PluginEditor; extension: Extension; stop: () => void }
 type Host = {
   plugins: readonly Plugin[]
   enabled: (plugin: Plugin) => boolean
-  editor: (scope: Scope) => PluginEditor
+  editor: (scope: Scope, refresh: () => void) => PluginEditor
   extend: (extensions: Extension[]) => void
   notify: (text: string) => void
 }
@@ -22,8 +23,8 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
   const clashing = new Set<Plugin>()
 
   function fail(plugin: Plugin, action: string, error: unknown) {
-    console.error('Plugin ' + plugin.id + ' ' + action, error)
-    const reason = error instanceof Error ? error.message : String(error)
+    logProblem('Plugin ' + plugin.id + ' ' + action, error)
+    const reason = isBug(error) ? 'Reload the page, or turn it off with :plugins.' : explain(error)
     notify(plugin.label + ' ' + action + '. ' + reason)
   }
   function start(plugin: Plugin) {
@@ -33,12 +34,15 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
         try {
           cleanup()
         } catch (error) {
-          console.error('Plugin ' + plugin.id + ' did not clean up', error)
+          logProblem('Plugin ' + plugin.id + ' did not clean up', error)
         }
       }
     }
     try {
-      const editor = createEditor((cleanup) => cleanups.push(cleanup))
+      const editor = createEditor(
+        (cleanup) => cleanups.push(cleanup),
+        () => refresh(plugin),
+      )
       const extension = plugin.extensions?.(editor) ?? []
       const cleanup = plugin.start?.(editor)
       if (cleanup) cleanups.push(cleanup)
@@ -48,6 +52,12 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
       failed.add(plugin)
       fail(plugin, 'could not start', error)
     }
+  }
+  function refresh(plugin: Plugin) {
+    const state = running.get(plugin)
+    if (!state) return
+    state.extension = plugin.extensions?.(state.editor) ?? []
+    combine()
   }
   // Follow the order of the list, whichever was turned on last. Extensions can
   // clash with each other, which only shows once they are used together.

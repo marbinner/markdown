@@ -2,15 +2,19 @@ import './ui/style.css'
 import { start } from './app'
 import { registerPlugins } from './core/commands'
 import { loadSettings } from './core/config'
+import { explain, logProblem } from './core/problems'
 import { plugins } from './plugins'
-import { $, dialog, message, modal, notify } from './ui/ui'
+import { $, body, dialog, modal, notify } from './ui/ui'
+import { showReport } from './ui/report'
 import { installOffline } from './ui/update'
+import { followKeyboard } from './ui/viewport'
 import { appearance } from './ui/workspace'
 
 const app = $('#app')
 registerPlugins(plugins)
 loadSettings(notify)
 appearance()
+followKeyboard()
 
 function blocked(reason: string) {
   app.inert = true
@@ -44,7 +48,21 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
 boot().catch((e) => {
-  console.error(e)
-  blocked(message(e))
+  logProblem('The notebook could not open', e)
+  const reason = explain(e)
+  function show() {
+    blocked(reason)
+    const report = document.createElement('button')
+    report.textContent = 'Copy problem report'
+    report.onclick = () => {
+      dialog.close()
+      dialog.oncancel = null
+      $('.dialog-head button').hidden = false
+      showReport()
+    }
+    body.append(report)
+  }
+  show()
+  dialog.addEventListener('close', () => dialog.open || show())
 })
 installOffline()

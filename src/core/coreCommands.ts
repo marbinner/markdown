@@ -28,12 +28,12 @@ export const coreCommands = {
     phrases: 'replace all, replace text, substitute, search and replace',
   },
   grepnotes: {
-    label: 'Search note contents',
+    label: 'Search in all notes',
     leader: 'fg',
     shortcut: 'Ctrl Shift F',
     aliases: ['grep'],
     phrases:
-      'search all notes, find in files, find in all files, search across files, search in all files, search text in all files, find text in all notes, search in all notes, search all documents, global search, live grep, search everywhere',
+      'search all notes, search note contents, find in files, find in all files, search across files, search in all files, search text in all files, find text in all notes, search in all notes, search all documents, global search, live grep, search everywhere',
   },
   notes: {
     label: 'Toggle file sidebar',
@@ -47,15 +47,41 @@ export const coreCommands = {
     leader: 'n',
     phrases: 'new file, create note, create file, blank document, add note, start writing',
   },
+  'new here': {
+    label: 'New note in this folder',
+    phrases: 'new note here, create note in same folder, add note to folder, new file in folder',
+  },
   rename: {
-    label: 'Rename or move current note',
+    label: 'Rename or move',
     leader: 'r',
-    phrases: 'rename file, move file, change file name, change note title, move note to folder',
+    phrases:
+      'rename or move current note, rename file, move file, change file name, change note title, move note to folder',
+  },
+  'rename folder': {
+    label: 'Rename or move the folder of this note',
+    phrases:
+      'rename folder, move folder, rename directory, move directory, change folder name, move all notes in folder',
   },
   remove: {
     label: 'Delete current note',
     leader: 'd',
     phrases: 'delete file, delete note, remove note, trash file, move note to trash',
+  },
+  'remove folder': {
+    label: 'Delete the folder of this note',
+    phrases: 'delete folder, remove folder, delete directory, delete all notes in folder',
+  },
+  undomove: {
+    label: 'Undo the last move or deletion',
+    leader: 'u',
+    phrases:
+      'undo rename, undo move, undo delete, undo deletion, undo delete folder, put notes back, move folder back, revert rename',
+  },
+  report: {
+    label: 'Copy problem report',
+    aliases: ['bug'],
+    phrases:
+      'report a bug, report a problem, something broke, something went wrong, not working, error log, error message, debug, diagnostics, version, about this app, help with a problem, send feedback',
   },
   previous: {
     label: 'Switch to previous note',
@@ -87,9 +113,9 @@ export const coreCommands = {
     phrases: 'save file, save note, save now, save changes, write to disk',
   },
   recover: {
-    label: 'Recover deleted notes and earlier drafts',
+    label: 'Recover notes and drafts',
     phrases:
-      'recover deleted files, restore deleted note, restore draft, local history, trash, undo delete, undelete file, lost notes, recycle bin',
+      'recover deleted notes and earlier drafts, recover local drafts, recover deleted files, restore deleted note, restore draft, local history, trash, undo delete, undelete file, lost notes, recycle bin',
   },
   versions: {
     label: 'Version history',
@@ -106,12 +132,12 @@ export const coreCommands = {
       'command palette, keybindings, keyboard shortcuts, key bindings, run command, search actions, hotkeys, shortcut list, keyboard help',
   },
   config: {
-    label: 'Edit settings · config.json',
+    label: 'Settings',
     leader: 'c',
     shortcut: 'Ctrl ,',
     aliases: ['settings'],
     phrases:
-      'preferences, open settings, change settings, customize editor, keyboard settings, remap keys, keymap, edit config, change shortcuts, configure macros, latex macros, edit preferences',
+      'edit settings, config.json, preferences, open settings, change settings, customize editor, keyboard settings, remap keys, keymap, edit config, change shortcuts, configure macros, latex macros, edit preferences',
   },
   plugins: {
     label: 'Turn plugins on or off',
@@ -119,10 +145,10 @@ export const coreCommands = {
       'extensions, add-ons, addons, optional features, manage plugins, enable plugin, disable plugin, install plugin',
   },
   live: {
-    label: 'Toggle inline live preview',
+    label: 'Toggle live view',
     leader: 'vl',
     phrases:
-      'live view, live mode, preview markdown, render markdown, math preview, render math, live math, formatted view, preview equations',
+      'inline live preview, live view, live mode, preview markdown, render markdown, math preview, render math, live math, formatted view, preview equations',
   },
   numbered: {
     label: 'Toggle numbered mode · headings and equations',
@@ -263,6 +289,10 @@ export const coreCommands = {
     label: 'Download all notes as ZIP',
     phrases:
       'download all notes, download all files, export all notes, backup, backup notebook, back up all notes, zip backup, download notebook, save everything',
+  },
+  'export folder': {
+    label: 'Download the folder of this note as ZIP',
+    phrases: 'export folder, zip folder, download folder, download directory, back up folder',
   },
   wq: { label: 'Save and open files', phrases: 'save and quit, save and switch files' },
   back: {

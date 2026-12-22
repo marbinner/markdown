@@ -1,5 +1,6 @@
 import { Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { touch } from '../../core/config'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import type { Heading } from '../../render/render'
@@ -110,6 +111,7 @@ function createOutline(editor: PluginEditor) {
     if (event.key === 'Escape') {
       event.preventDefault()
       toggle()
+      editor.focus()
       return
     }
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -168,7 +170,8 @@ function createOutline(editor: PluginEditor) {
       floating = !floating
       show()
     } else editor.saveSettings({ outline: !editor.settings.outline })
-    editor.focus()
+    // This would open the on-screen keyboard on top of the outline.
+    if (!touch()) editor.focus()
   }
   function resized() {
     if (!narrow.matches) floating = false
@@ -219,7 +222,7 @@ export const outline: Plugin = {
       leader: 'm',
       shortcut: 'Ctrl Shift O',
       phrases:
-        'table of contents, toc, headings, sections, section list, document structure, heading tree, outline sidebar, heading navigation, hierarchy',
+        'table of contents, toc, heading outline, headings, sections, section list, document structure, heading tree, outline sidebar, heading navigation, hierarchy',
       menu: { label: 'Document outline', icon: 'ListTree', pressed: () => !!active?.open() },
       run: () => active?.toggle(),
     },

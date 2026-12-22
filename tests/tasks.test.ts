@@ -84,3 +84,10 @@ test('the command ticks the item at the cursor or gives it a box', () => {
   assert.equal(toggled('~~~\n- [ ] co|de\n~~~'), undefined)
   assert.equal(toggled('---|'), undefined)
 })
+test('a box is named after its task', () => {
+  const name = (text: string) => /role="checkbox" aria-label="([^]*?)"/.exec(render(text)[0].html)?.[1]
+  assert.equal(name('- [ ] Read **chapter** 3'), 'Read chapter 3')
+  assert.equal(name('- [x] Prove `"`a < b'), 'Prove &quot;a &lt; b')
+  assert.equal(name('- [ ] Read\n  the rest'), 'Read the rest')
+  assert.equal(name('- [ ]'), 'Task')
+})

@@ -4,6 +4,10 @@
 @import './styles/editor.css';
 @import './styles/completion.css';
 @import './styles/navigation.css';
+@import './styles/rows.css';
 @import './styles/dialogs.css';
 @import './styles/picker.css';
+@import './styles/find.css';
 @import './styles/responsive.css';
+@import './styles/touch.css';
+@import './styles/contrast.css';

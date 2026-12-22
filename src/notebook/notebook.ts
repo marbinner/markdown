@@ -8,7 +8,7 @@ export interface Note {
   example?: boolean
   /** Waits for a review, after edits on two devices or in two windows of this one. */
   conflict?: boolean | 'window'
-  /** Git blob ids of our own versions that GitHub has not confirmed yet. */
+  /** Git blob ids of our own versions that GitHub has not confirmed yet, or “deleted”. */
   sent?: string[]
   /** Older file on GitHub that this note takes over from, until it has arrived itself. */
   replaces?: string
@@ -30,6 +30,9 @@ export const isNote = (path: string) =>
   path.length <= pathLimit &&
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split('/').every((p) => p.trim() === p && p.length > 0 && !p.startsWith('.'))
+
+/** The name of a note without its folder. */
+export const noteTitle = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '')
 
 export function noteName(value: string) {
   const trimmed = value.trim()

@@ -162,7 +162,7 @@ test.describe('with a keyboard', () => {
     await expect(filename(page)).toHaveText(proof)
     await page.keyboard.press('Escape')
     await page.keyboard.type(' d')
-    await page.locator('#delete').click()
+    await page.locator('dialog .danger').click()
     await expect(filename(page)).toHaveText('Rings.md')
     await page.reload()
     await expect(filename(page)).toHaveText('Rings.md')

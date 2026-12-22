@@ -2,21 +2,25 @@ import type { Plugin } from '../core/plugin'
 import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { frontMatter } from './front-matter'
+import { linkPreviews } from './link-previews'
 import { links } from './links'
 import { macros } from './macros'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
+import { reading } from './reading'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
 import { tex } from './tex'
 import { theorems } from './theorems'
+import { touchKeys } from './touch-keys'
 import { wordCount } from './word-count'
 
 // Every plugin that ships with the editor. Add yours here.
 export const plugins: Plugin[] = [
   outline,
+  reading,
   math,
   tex,
   macros,
@@ -24,10 +28,12 @@ export const plugins: Plugin[] = [
   tasks,
   frontMatter,
   links,
+  linkPreviews,
   paste,
   templates,
   daily,
   diagrams,
   wordCount,
+  touchKeys,
   spellcheck,
 ]

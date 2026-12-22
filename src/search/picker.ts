@@ -62,15 +62,15 @@ function pathName({ path, names }: Hit) {
 const isPath = (query: string) => /\/|\.md$/i.test(query)
 const isSearch = (query: string) => /\s/.test(query) && !isPath(query)
 
-// The page keeps its height when an on-screen keyboard opens. Tell the styles
-// how much of it is left.
-const viewport = window.visualViewport
-function measure() {
-  const height = viewport && Math.round(viewport.height * viewport.scale) + 'px'
-  document.documentElement.style.setProperty('--visible-height', height)
+function textHint(query: string) {
+  if (!query) return 'Type a few words in any order to find every note that has them all.'
+  return /\s/.test(query)
+    ? 'No note has all of these words. Try fewer or shorter ones.'
+    : 'No note contains “' + query + '”.'
 }
-viewport?.addEventListener('resize', measure)
-measure()
+
+// Smaller windows show the text that matches below its name instead.
+const wide = matchMedia('(min-width: 741px)')
 
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const palette =
@@ -80,22 +80,22 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const title = subset ? mode.title : coreCommands[mode].label
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
+  const hints = settings.vim || !touch()
   const placeholder = subset
     ? title
-    : palette
-      ? 'Search actions or keybindings…'
-      : content
-        ? 'Search in all notes…'
-        : creating
-          ? 'New path, e.g. Research/Limits.md'
-          : 'Search filenames and text or type a new path…'
+    : {
+        open: 'Find a note, or type a new name…',
+        new: 'Name or path, such as Research/Limits',
+        grepnotes: 'Search the text of all notes…',
+        commands: hints ? 'Search commands and keys…' : 'Search commands…',
+      }[mode]
   modal(
     title,
     `
     <div id="picker">
       <div class="query"><i></i>
         <input type="text" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list"
-          spellcheck="false" autocomplete="off" maxlength="512" autocapitalize="off" aria-label="${placeholder}">
+          spellcheck="false" autocomplete="off" maxlength="512" autocapitalize="off" aria-label="${placeholder}" placeholder="${placeholder}">
       </div>
       <div class="matches">
         <div id="results" role="listbox" aria-label="Results"></div>
@@ -111,7 +111,6 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const rank = (path: string) =>
     path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
   const limit = 200
-  const hints = settings.vim || !touch()
   let rows: Row[] = []
   let drawn: string | undefined // The search that the rows belong to
   let index = 0 // -1 while nothing is selected
@@ -119,7 +118,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   let waiting = false
   let accept = false
   let move = 0
-  const hasPreview = () => !palette && getComputedStyle($('#excerpt')).display !== 'none'
+  const hasPreview = () => !palette && wide.matches
   function drawPreview() {
     if (!hasPreview()) return
     const row = rows[index]
@@ -196,7 +195,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
     results.removeAttribute('aria-busy')
     if (palette) {
       rows = palette(q)
-      paint('No matches. Try “bigger text” or “Ctrl O”.')
+      paint('No matches. Try “bigger text”' + (hints ? ' or “Ctrl O”.' : '.'))
       return
     }
     const notes = visibleNotes(opts.notes)
@@ -207,7 +206,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       if (request !== revision || !input.isConnected || !dialog.open) return
       waiting = false
       results.removeAttribute('aria-busy')
-      let empty = content && !q ? '' : 'No matches'
+      let empty = content ? textHint(q) : notes.length ? 'No matches' : 'No notes yet. Type a name.'
       const hits =
         matches ?? (content ? grep(notes, q, limit, read) : findFiles(notes, q, !creating, read, limit))
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
@@ -297,6 +296,8 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       items.append(item)
     })
     results.append(items)
+    // A new name or no result needs no room for a preview.
+    if (!palette) $('#excerpt').hidden = !rows.some((row) => row.hit)
     if (undecided && !move) {
       index = -1
       input.removeAttribute('aria-activedescendant')

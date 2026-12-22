@@ -7,48 +7,39 @@ import type { Sync } from './sync'
 import { icon, type Icon } from '../ui/icons'
 import { $, dialog, modal, notify } from '../ui/ui'
 
+/** How the whole notebook is doing. */
+export function backupState(sync: Sync, store: Store): [icon: Icon, label: string] {
+  if (store.needsRetry) return ['TriangleAlert', 'Save failed']
+  if (sync.missing.length) return ['TriangleAlert', 'Sync paused']
+  if (conflicts(store.notes).length) return ['TriangleAlert', 'Conflict']
+  if (!navigator.onLine) return ['CloudOff', 'Offline']
+  if (sync.busy) return ['RefreshCw', 'Syncing']
+  if (sync.problem) return ['TriangleAlert', 'Sync failed']
+  if (sync.issues.size) return ['TriangleAlert', 'Sync issue']
+  if (sync.repo && !sync.api) return ['CloudOff', 'Sign in to sync']
+  if (!sync.api) return ['HardDrive', 'Saved locally']
+  return sync.dirty ? ['CloudUpload', 'Backup pending'] : ['CloudCheck', 'Synced']
+}
+
 export function showStatus(sync: Sync, store: Store, current: Note, saving: boolean) {
   const el = $('#status')
-  let name: Icon = 'HardDrive',
-    label = 'Saved locally'
-  if (store.needsRetry) {
-    name = 'TriangleAlert'
-    label = 'Save failed'
-  } else if (sync.missing.length) {
-    name = 'TriangleAlert'
-    label = 'Sync paused'
-  } else if (conflicts(store.notes).length) {
-    name = 'TriangleAlert'
-    label = 'Conflict'
-  } else if (!navigator.onLine) {
-    name = 'CloudOff'
-    label = 'Offline'
-  } else if (sync.busy) {
-    name = 'RefreshCw'
-    label = 'Syncing'
-  } else if (sync.problem) {
-    name = 'TriangleAlert'
-    label = 'Sync failed'
-  } else if (sync.issues.size) {
-    name = 'TriangleAlert'
-    label = 'Sync issue'
-  } else if (sync.repo && !sync.api) {
-    name = 'CloudOff'
-    label = 'Sign in to sync'
-  } else if (saving && current.dirty) label = 'Saving…'
-  else if (sync.api && sync.dirty) {
-    name = 'CloudUpload'
-    label = 'Backup pending'
-  } else if (sync.api) {
-    name = 'CloudCheck'
-    label = current.example ? 'Local draft' : 'Synced'
+  let [name, label] = backupState(sync, store)
+  const [issue] = sync.issues
+  let title = sync.problem || issue?.join(' · ') || label + ' · Backup details'
+  if (label === 'Saved locally') title = 'Saved in this browser. Click to back up to GitHub.'
+  if (['Saved locally', 'Backup pending', 'Synced'].includes(label) && saving && current.dirty) {
+    name = 'HardDrive'
+    label = 'Saving…'
+  } else if (label === 'Synced' && current.example) {
+    name = 'HardDrive'
+    label = 'Local draft'
+    title = 'This note is only on this device. GitHub gets it once you edit it.'
   }
   const span = document.createElement('span')
   span.textContent = label
   el.classList.toggle('warning', name === 'TriangleAlert')
   el.replaceChildren(icon(name), span)
-  const [issue] = sync.issues
-  el.title = sync.problem || (issue ? issue.join(' · ') : label + ' · Backup details')
+  el.title = title
   $('#account span').textContent = sync.api ? 'Account' : 'Sign in'
   $('#account').title = sync.api ? 'GitHub account' : 'Sign in with GitHub'
   $('#account').setAttribute('aria-label', $('#account').title)
