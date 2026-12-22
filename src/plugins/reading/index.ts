@@ -83,10 +83,11 @@ function follow(view: EditorView) {
 }
 
 // The browser puts its own cursor beside a block that is drawn again, and
-// CodeMirror takes that for a move.
-const stay = EditorState.transactionFilter.of((tr) =>
-  tr.annotation(Transaction.userEvent) === 'select' && tr.newSelection.main.empty ? [] : tr,
-)
+// CodeMirror takes that for a move. A command also brings its place into view.
+const stay = EditorState.transactionFilter.of((tr) => {
+  const moved = tr.annotation(Transaction.userEvent) === 'select' && tr.newSelection.main.empty
+  return moved && !tr.scrollIntoView ? [] : tr
+})
 
 /** Vim shouldn't be in the middle of something when it gets the note back. */
 function finishVim(view: EditorView) {

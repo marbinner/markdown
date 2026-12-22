@@ -187,7 +187,8 @@ export async function start() {
     const plugin = commandOwner(id)
     if (plugin) void host.run(plugin, id, arg ?? param)
     else if (Object.hasOwn(handlers, id)) void handlers[id as Handler](arg ?? param)
-    else textCommands[id]?.run(view)
+    else if (textCommands[id]?.run(view) === false && view.state.readOnly)
+      notify('Go back to editing to change this note.')
   }
   const handlers: Record<Handler, (arg?: string) => unknown> = {
     ...layout.actions,

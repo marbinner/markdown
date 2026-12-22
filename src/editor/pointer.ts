@@ -103,18 +103,26 @@ class Pointer {
   /** A long press on rendered text selects it without CodeMirror. Copy its source. */
   copy({ clipboardData }: ClipboardEvent) {
     const { view } = this
+    const { contentDOM } = view
     const { doc, selection } = view.state
     const native = getSelection()
     if (!selection.main.empty || !native?.rangeCount || native.isCollapsed) return false
     const range = native.getRangeAt(0)
-    const parts = [...view.contentDOM.querySelectorAll('.rendered-block')].flatMap((el) => {
+    const places = [...contentDOM.querySelectorAll('.rendered-block')].flatMap((el) => {
       const block = range.intersectsNode(el) && this.blockAround(view.posAtDOM(el))
       if (!block) return []
       const { from, to } = sourceOf(block.text, range)
-      return { from: block.from + from, to: block.from + to }
+      return [block.from + from, block.from + to]
     })
-    if (!parts.length) return false
-    clipboardData?.setData('text/plain', doc.sliceString(parts[0].from, parts.at(-1)!.to))
+    if (!places.length) return false
+    // It can go on into the text that someone edits.
+    for (const [node, offset] of [
+      [range.startContainer, range.startOffset],
+      [range.endContainer, range.endOffset],
+    ] as const)
+      if (contentDOM.contains(node) && !node.parentElement?.closest('.rendered-block'))
+        places.push(view.posAtDOM(node, offset))
+    clipboardData?.setData('text/plain', doc.sliceString(Math.min(...places), Math.max(...places)))
     return true
   }
 

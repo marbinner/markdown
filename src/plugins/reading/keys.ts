@@ -1,3 +1,4 @@
+import { selectAll } from '@codemirror/commands'
 import { closeSearchPanel, findNext, findPrevious } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
 import { getCM } from '@replit/codemirror-vim'
@@ -20,6 +21,8 @@ const top: Move = ({ scrollDOM }) => scrollDOM.scrollTo({ top: 0 })
 // The height of what is far away is only a guess, so ask for the last line.
 const bottom: Move = (view) =>
   view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length) })
+const escape: Move = (view) =>
+  closeSearchPanel(view) || view.dispatch({ selection: { anchor: view.state.selection.main.head } })
 
 const keys: Record<string, Move> = {
   ' ': down,
@@ -39,7 +42,10 @@ const keys: Record<string, Move> = {
   '/': (_view, editor) => editor.run('findtext'),
   n: findNext,
   N: findPrevious,
-  Escape: closeSearchPanel,
+  // The browser would select the buttons around the note, too.
+  'Ctrl+a': selectAll,
+  'Cmd+a': selectAll,
+  Escape: escape,
 }
 
 /** Keys move the page, and none of them reaches the text or Vim. */
@@ -50,8 +56,9 @@ export const readingKeys = (view: EditorView, editor: PluginEditor, edit: () => 
     if (event.isComposing || altKey || !view.contentDOM.contains(target as Node)) return
     // Vim's command line works here, too.
     if (key === ':') return
-    const name = (ctrlKey ? 'Ctrl+' : '') + (shiftKey && key === ' ' ? 'Shift+' : '') + key
-    const run = metaKey ? undefined : name === 'i' && getCM(view) ? edit : keys[name]
+    const held = (ctrlKey ? 'Ctrl+' : '') + (metaKey ? 'Cmd+' : '')
+    const name = held + (shiftKey && key === ' ' ? 'Shift+' : '') + key
+    const run = name === 'i' && getCM(view) ? edit : keys[name]
     event.stopPropagation()
     if (!run) return
     event.preventDefault()

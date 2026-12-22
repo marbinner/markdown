@@ -63,6 +63,10 @@ for (const vim of [true, false])
     await page.keyboard.insertText('typed')
     await page.keyboard.press('Control+Shift+K')
     expect(await text(page)).toBe(long)
+
+    // All of it is the source of the note, not just what the page shows of it.
+    await page.keyboard.press('Control+a')
+    expect(await copied(page)).toBe(long)
   })
 
 test('editing goes on where the page is', async ({ page }) => {
@@ -218,17 +222,24 @@ test('tasks, other windows and undo still work while reading', async ({ page, co
   await other.close()
   expect(await text(page)).toContain('- [x] first task')
 
-  // Commands that would change the note don't.
-  const before = await text(page)
-  for (const [command, message] of [
-    ['delete current line', ''],
-    ['draw a flowchart', 'Go back to editing to change this note.'],
-  ]) {
+  // The list of commands moves the page, too.
+  const run = async (command: string) => {
     await page.keyboard.press('Control+p')
     await page.getByRole('combobox').fill(command)
     await page.keyboard.press('Enter')
     await expect(page.locator('dialog')).toBeHidden()
-    await expect(page.locator('#toast')).toHaveText(message)
+  }
+  await run('go to end of note')
+  await expect(page.getByText('needle and the end')).toBeInViewport()
+  await run('go to start of note')
+  await expect(page.locator('.live-block h1')).toBeInViewport()
+
+  // Commands that would change the note don't.
+  const before = await text(page)
+  for (const command of ['delete current line', 'draw a flowchart']) {
+    await page.locator('#toast').evaluate((toast) => (toast.textContent = ''))
+    await run(command)
+    await expect(page.locator('#toast')).toHaveText('Go back to editing to change this note.')
   }
   expect(await text(page)).toBe(before)
 })
@@ -318,5 +329,16 @@ test.describe('on a phone', () => {
       .evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)
     expect(background).not.toBe('rgba(0, 0, 0, 0)')
     expect(await copied(page)).toBe('1 about $x_{1}$.')
+    // While editing, a selection can go on into the source of another block.
+    await edit(page).tap()
+    await page.getByText('Paragraph 2 about').tap()
+    const source = page.locator('.cm-line', { hasText: 'Paragraph 2 about' })
+    await expect(source).toBeVisible()
+    await page.getByText('Paragraph 1 about').evaluate((el) => {
+      const lines = [...document.querySelectorAll('.cm-line')]
+      const line = lines.find(({ textContent }) => textContent!.startsWith('Paragraph 2'))!
+      getSelection()!.setBaseAndExtent(el.firstChild!, 10, line.firstChild!, 9)
+    })
+    expect(await copied(page)).toBe('1 about $x_{1}$.\n\nParagraph')
   })
 })
