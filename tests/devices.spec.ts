@@ -204,7 +204,7 @@ test('recovery copies hold only text that GitHub does not have', async ({ page }
   await expect(page.locator('#status')).toHaveText('Synced')
   await page.keyboard.type(':recover')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#body')).toContainText('No saved drafts yet.')
+  await expect(page.locator('#body')).toContainText('Nothing to recover yet.')
   await page.keyboard.press('Escape')
   // Another device rewrites the text before our next edit is saved there.
   await expect(page.locator('.cm-content')).toBeFocused()

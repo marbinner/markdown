@@ -11,9 +11,13 @@ let toastTimer = 0
 export function notify(message: string) {
   clearTimeout(toastTimer)
   $('#toast').textContent = message
-  toastTimer = window.setTimeout(() => ($('#toast').textContent = ''), 4300)
+  // Leave enough time to read a long message.
+  const time = Math.max(4300, message.length * 70)
+  toastTimer = window.setTimeout(() => ($('#toast').textContent = ''), time)
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+export const dateTime = (time: number | string) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export const dialog = $<HTMLDialogElement>('dialog')
 export const body = $('#body')
@@ -24,9 +28,24 @@ export function modal(title: string, html = '') {
   $('#title').textContent = title
   body.innerHTML = html
   dialog.showModal()
-  body.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
+  const first = '[autofocus], input:not([type=checkbox])'
+  body.querySelector<HTMLElement>(first)?.focus()
 }
-$('.dialog-head button').onclick = () => dialog.close()
+/** The last row of a dialog that asks for something. */
+export const actions = (label: string, look = 'accent') => `<div class="actions">
+  <button type="button" class="outline" data-close${look === 'danger' ? ' autofocus' : ''}>Cancel</button>
+  <button type="submit" class="${look}">${label}</button>
+</div>`
+/** Something to choose in a dialog, with a few words about it below its name. */
+export function item(name: string, about: string, choose: () => unknown) {
+  const button = document.createElement('button')
+  const small = document.createElement('small')
+  button.className = 'item'
+  small.textContent = about
+  button.append(name, small)
+  button.onclick = choose
+  return button
+}
 // A click beside the dialog closes it, but not the end of a selection that
 // began inside.
 let pressedOutside = false
@@ -38,14 +57,17 @@ dialog.onmousedown = (e) => {
   pressedOutside = outside(e)
 }
 dialog.onclick = (e) => {
-  if (pressedOutside && outside(e)) dialog.close()
+  const closes = e.target instanceof Element && e.target.closest('[data-close]')
+  if (closes || (pressedOutside && outside(e))) dialog.close()
   pressedOutside = false
 }
 export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
   const fault = document.createElement('p')
   fault.className = 'error'
-  form.append(fault)
+  const row = form.querySelector('.actions')
+  if (row) row.before(fault)
+  else form.append(fault)
   form.onsubmit = async (e) => {
     e.preventDefault()
     const button = form.querySelector('button[type=submit]')!
@@ -73,8 +95,15 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
     }
     const [symbol, label, action, hint, pressed] = item
     const el = document.createElement('button')
-    el.append(icon(symbol), label)
+    const name = document.createElement('span')
+    name.textContent = label
+    el.append(icon(symbol), name)
     if (pressed !== undefined) el.setAttribute('aria-pressed', String(pressed))
+    if (pressed) {
+      const check = icon('Check')
+      check.classList.add('check')
+      el.append(check)
+    }
     if (hint) {
       const k = document.createElement('small')
       k.textContent = hint
@@ -104,9 +133,11 @@ menu.onkeydown = (e) => {
     $('.cm-content').focus()
     return
   }
-  if (e.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-  e.preventDefault()
+  if (e.target instanceof HTMLInputElement) return
   const buttons = [...menu.querySelectorAll('button')]
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-  buttons[(index + buttons.length + (e.key === 'ArrowDown' ? 1 : -1)) % buttons.length].focus()
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  buttons.at(next % buttons.length)?.focus()
 }

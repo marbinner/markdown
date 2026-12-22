@@ -9,7 +9,7 @@ export function installOffline() {
   registration = new Promise((resolve) => {
     window.addEventListener('load', () => {
       navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').then(resolve, () => {
-        notify('Offline installation failed. Reconnect and reload.')
+        notify('The editor is not available offline yet. Reload the page to try again.')
         resolve(undefined)
       })
     })

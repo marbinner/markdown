@@ -140,7 +140,7 @@ test('OAuth with PKCE waits for a selection, renews, remembers the chosen repo a
   await page.locator('#disconnect').click()
   const folders = 'folio:/markdown/folders'
   await page.evaluate((key) => localStorage.setItem(key, '{"Private/":true}'), folders)
-  await page.locator('#clear').click()
+  await page.getByRole('button', { name: 'Clear this device' }).click()
   await expect(page.locator('#account')).toHaveText('Sign in')
   expect(await page.evaluate((key) => localStorage.getItem(key), folders)).toBeNull()
   expect(refreshed()).toBe(1)

@@ -132,7 +132,7 @@ export async function start() {
       layout.focus()
   })
   function failSave(e: unknown) {
-    notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
+    notify('Could not save on this device. Press Ctrl S to try again, or export a copy. ' + message(e))
     status()
   }
   function status() {
@@ -159,7 +159,7 @@ export async function start() {
   $('#settings').onclick = () => command('config')
   function timeline() {
     const path = activePath()
-    void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
+    void versions(sync, store, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
   function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
     const saved = saveSettings(patch, origin)
@@ -250,7 +250,8 @@ export async function start() {
       if (!arg) return command('open')
       try {
         const path = noteName(arg)
-        if (notes.get(path)?.deleted) return notify('This file has a pending deletion')
+        if (notes.get(path)?.deleted)
+          return notify('A deleted note with this name still has to sync. Use another name for now.')
         if (notes.has(path)) openNote(path)
         else add(path, '')
       } catch (e) {

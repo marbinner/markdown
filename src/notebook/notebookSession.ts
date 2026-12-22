@@ -84,7 +84,7 @@ export function notebookSession(store: Store) {
         view.dispatch({ selection: { anchor }, scrollIntoView: true })
     }
     function openNote(path: string, line?: number, column = 0, restoring = false) {
-      if (!visible(notes.get(path))) return notify('Note no longer available')
+      if (!visible(notes.get(path))) return notify('This note no longer exists')
       if (!restoring && (path !== selected || line)) history.leave(locationHere())
       if (path !== selected) {
         cm.remember(selected)
@@ -154,7 +154,7 @@ export function notebookSession(store: Store) {
     async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
       if (entry.kind === 'undo' && sync.busy)
         throw new Error('Wait for sync to finish and try /undo again.')
-      if (store.needsRetry) throw new Error('Resolve the local save failure before editing.')
+      if (store.needsRetry) throw new Error('The last save failed. Press Ctrl S to try again first.')
       const active = changes.find((n) => n.path === selected)
       const action = store.commit(entry, ...changes)
       if (active?.deleted) {
@@ -225,7 +225,7 @@ export function notebookSession(store: Store) {
       if (!note || note.text !== shown.text || (destination && !active))
         throw new Error('This note just changed. Try again.')
       if (destination && notes.has(destination))
-        throw new Error('That file already exists or has a pending deletion.')
+        throw new Error('A note with this name exists, or was just deleted. Use another name.')
       // A picker deletion can target a different note. Leave the active
       // buffer and its pending autosave alone in that case.
       if (active) local.cancel()

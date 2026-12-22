@@ -1,8 +1,9 @@
 import { configured, login } from './auth'
-import { repositories, type Access } from './github'
+import { repositories, SignInRequired, type Access } from './github'
+import { backupState } from './status'
 import type { Sync } from './sync'
 import type { Store } from '../notebook/store'
-import { $, modal, body, dialog, submit, message, notify } from '../ui/ui'
+import { $, actions, body, dateTime, dialog, item, message, modal, notify, submit } from '../ui/ui'
 
 export function account(sync: Sync, store: Store) {
   const persistence = {
@@ -21,14 +22,14 @@ export function account(sync: Sync, store: Store) {
     ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p id="login-info">Choose a repository after sign-in. This browser will stay signed in, so use a trusted device.</p>' : ''}
     ${configured ? '<details><summary>Use a personal access token</summary>' : ''}
     <form>
-      <p>Initialize a <a href="https://github.com/new" target="_blank" rel="noreferrer">private repository</a> with a README. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> with Contents read and write access for only that repository.</p>
+      <p>Create a <a href="https://github.com/new" target="_blank" rel="noreferrer">private repository</a> with a README. Then create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">fine-grained token</a> for only that repository, with read and write access to its contents.</p>
       <label>Repository<input name="repo" placeholder="owner/notes" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label>Personal access token<input name="token" type="password" placeholder="github_pat_…" required autocomplete="off"></label>
       <label class="row">Keep me signed in on this device<input type="checkbox" name="remember" autocomplete="off" aria-describedby="remember-info"></label>
-      <p id="remember-info">Leave unchecked to forget the token on reload. Only save it if you trust everyone using this browser profile.</p>
+      <p id="remember-info">Otherwise you enter the token again after a reload. Stay signed in only on a device you trust.</p>
       <button type="submit" class="accent">Connect private repository</button>
     </form>${configured ? '</details>' : ''}`
-  const signIn = !sync.api || (sync.problem && !sync.missing.length)
+  const signIn = !sync.api
   modal(
     sync.api ? 'Private backup' : 'Sign in to GitHub',
     info +
@@ -38,7 +39,7 @@ export function account(sync: Sync, store: Store) {
         : ''),
   )
   if (sync.api) {
-    $('#details').textContent = sync.repo + ' · ' + (sync.problem || $('#status').textContent)
+    $('#details').textContent = sync.repo + ' · ' + (sync.problem || backupState(sync, store)[1])
     for (const [path, reason] of sync.issues) {
       const row = document.createElement('li')
       row.textContent = path + ' · ' + reason
@@ -77,12 +78,20 @@ export function account(sync: Sync, store: Store) {
             'Could not start GitHub sign-in. Check browser storage or use a personal access token.'
         })
     }
-    submit((data) =>
-      sync.connect(
-        { repo: String(data.get('repo')).trim(), token: String(data.get('token')).trim() },
-        data.has('remember'),
-      ),
-    )
+    submit(async (data) => {
+      const session = {
+        repo: String(data.get('repo')).trim(),
+        token: String(data.get('token')).trim(),
+      }
+      try {
+        await sync.connect(session, data.has('remember'))
+      } catch (e) {
+        if (!(e instanceof SignInRequired)) throw e
+        throw new Error(
+          'GitHub did not accept this token. Check that it has not expired and has read and write access to Contents of this repository.',
+        )
+      }
+    })
   }
   if (sync.repo)
     $('#disconnect').onclick = () => {
@@ -95,12 +104,13 @@ export function account(sync: Sync, store: Store) {
       }
       modal(
         'Clear this device?',
-        '<p>This removes cached notes, agent history and credentials from this browser. Your private repository stays intact.</p><button class="danger" id="clear">Clear this device</button>',
+        `<form><p>This removes the notes, the agent chat and all sign-ins from this browser. Your private repository stays as it is.</p>${actions('Clear this device', 'danger')}</form>`,
       )
-      $('#clear').onclick = async () => {
+      submit(async () => {
         if (store.agentBusy)
-          return modal('Agent is running', '<p>Stop the agent before clearing this device.</p>')
-        if (sync.busy || sync.dirty || store.clearing) return
+          throw new Error('The agent is still working. Stop it first, then try again.')
+        if (sync.busy || sync.dirty) throw new Error('Wait for the sync to finish, then try again.')
+        if (store.clearing) return
         const api = sync.api
         sync.api = undefined
         try {
@@ -108,9 +118,9 @@ export function account(sync: Sync, store: Store) {
           location.reload()
         } catch (error) {
           sync.api = api
-          notify('Could not clear this device. ' + message(error))
+          throw new Error('Could not clear this device. ' + message(error))
         }
-      }
+      })
     }
 }
 
@@ -194,26 +204,28 @@ export async function chooseRepository(sync: Sync, access: Access) {
   }
 }
 
-export async function versions(sync: Sync, path: string, restore: (text: string) => void) {
+export async function versions(sync: Sync, store: Store, path: string, restore: (text: string) => void) {
   const api = sync.api
-  modal('Version history', '<p>Loading commits…</p>')
   if (!api) {
-    body.textContent = 'Connect a private repository to browse the last 30 commits for this note.'
+    modal(
+      'Version history',
+      '<p>Older versions come from GitHub. Connect a private repository to see the last 30 of this note.</p><button class="accent wide">Connect a repository</button>',
+    )
+    const connect = body.querySelector('button')!
+    connect.onclick = () => account(sync, store)
+    connect.focus()
     return
   }
-  const root = body.firstElementChild
+  modal('Version history', '<p>Loading versions…</p>')
+  const root = body.firstElementChild!
   try {
     const entries = await api.history(path)
     if (body.firstElementChild !== root || !dialog.open) return
-    body.textContent = entries.length
-      ? 'Open a previous version as a new note.'
-      : 'No saved commits yet.'
+    root.textContent = entries.length
+      ? 'Open an older version as a new note.'
+      : 'GitHub has no version of this note yet. The first one appears after a sync.'
     for (const entry of entries) {
-      const el = document.createElement('button')
-      el.className = 'item'
-      el.textContent = new Date(entry.date).toLocaleString() + ' · ' + entry.sha.slice(0, 7)
-      el.title = entry.message
-      el.onclick = async () => {
+      const el = item(dateTime(entry.date), entry.sha.slice(0, 7), async () => {
         try {
           const text = await api.version(path, entry.sha)
           if (!body.contains(el) || !dialog.open) return
@@ -222,10 +234,12 @@ export async function versions(sync: Sync, path: string, restore: (text: string)
         } catch (e) {
           el.textContent = message(e)
         }
-      }
+      })
+      el.title = entry.message
       body.append(el)
     }
+    body.querySelector('button')?.focus()
   } catch (e) {
-    if (body.firstElementChild === root) body.textContent = message(e)
+    if (body.contains(root)) root.textContent = message(e)
   }
 }

@@ -4,7 +4,7 @@ import type { NoteText } from '../notebook/import'
 import { noteName, type Note } from '../notebook/notebook'
 import { exportNote } from '../render/export'
 import { noteImport } from './importNotes'
-import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
+import { $, actions, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
 import { hint } from './workspace'
 
 let install: (Event & { prompt: () => Promise<void> }) | undefined
@@ -31,8 +31,8 @@ export function fileActions(options: Options) {
   function rename() {
     const note = current()
     modal(
-      'Rename note',
-      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><label class="row" id="relink" hidden><span></span><input type="checkbox" name="links" checked></label><button type="submit" class="accent">Rename</button></form>',
+      'Rename or move',
+      `<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><label class="row" id="relink" hidden><span></span><input type="checkbox" name="links" checked></label>${actions('Rename')}</form>`,
     )
     const field = $<HTMLInputElement>('[name=name]')
     field.value = note.path
@@ -67,7 +67,7 @@ export function fileActions(options: Options) {
       note.path +
       ' from this device' +
       (linked() ? ' and the private repository on the next sync' : '') +
-      '?'
+      '? You can still get it back with Recover notes and drafts.'
     submit(() => moveOrDelete(note))
   }
   async function copyMarkdown() {
@@ -75,7 +75,7 @@ export function fileActions(options: Options) {
       await navigator.clipboard.writeText(current().text)
       notify('Markdown copied')
     } catch {
-      notify('Clipboard unavailable. Use the Markdown export instead.')
+      notify('The browser did not allow copying. Export the note as Markdown instead.')
     }
   }
   const imports = noteImport({ notes, open, save: addAll })
@@ -100,15 +100,15 @@ export function fileActions(options: Options) {
   $('#file').onclick = () => {
     const menu: (Item | false)[] = [
       ['FilePlus2', 'New note', () => command('new'), hint('new')],
-      ['FolderOpen', 'Find or create a note', () => command('open'), hint('open')],
-      ['Search', 'Search note contents', () => command('grepnotes'), hint('grepnotes')],
+      ['Search', 'Find or create a note', () => command('open'), hint('open')],
+      ['TextSearch', 'Search in all notes', () => command('grepnotes'), hint('grepnotes')],
       ['Upload', 'Import notes or a ZIP', () => command('import'), hint('import')],
       imports.folders && ['FolderUp', 'Import a folder', () => command('import folder')],
       ['Download', 'Export', exportsMenu, hint('export')],
       null,
       ['FilePenLine', 'Rename or move', () => command('rename'), hint('rename')],
       ['History', 'Version history', () => command('versions'), hint('versions')],
-      ['History', 'Recover local drafts', () => command('recover')],
+      ['ArchiveRestore', 'Recover notes and drafts', () => command('recover')],
       null,
       ['Trash2', 'Delete note', () => command('remove'), hint('remove')],
     ]

@@ -58,11 +58,11 @@ async function request(token: string, path: string, method = 'GET', body?: objec
   if (!res.ok) {
     if (res.status === 401) throw new SignInRequired()
     const messages: Record<number, string> = {
-      403: 'Check Contents permissions or wait for GitHub’s rate limit to reset.',
-      404: 'Repository or note unavailable. Check the name and GitHub access.',
+      403: 'GitHub refused. Check that you may read and write its contents, or try again in an hour.',
+      404: 'GitHub did not find it. Check the name of the repository and your access to it.',
       413: 'This note is too large for GitHub. Remove embedded images or split it.',
       422: 'GitHub rejected this note. Check its name, size and the repository rules.',
-      409: 'The repository changed. Refreshing on the next sync.',
+      409: 'The repository changed at the same moment. The next sync tries again.',
     }
     const text = messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.'
     const error = rejected.has(res.status) ? new NoteError(text) : new Error(text)
@@ -182,7 +182,7 @@ export class GitHub {
     const res = await this.request('')
     if (!eligible(res)) throw new Error('Use a private, writable notes repository that is not a fork.')
     if (!Number.isSafeInteger(res.id) || res.id <= 0 || (this.session.id && this.session.id !== res.id))
-      throw new Error('Repository identity changed. Backup paused.')
+      throw new Error('This is not the repository you connected before, so nothing was synced.')
     this.session.id = res.id
     this.branch = res.default_branch
     return res
@@ -191,7 +191,7 @@ export class GitHub {
     await this.check()
     const result = await this.request('/git/trees/' + encodeURIComponent(this.branch) + '?recursive=1')
     if (result.truncated || !Array.isArray(result.tree))
-      throw new Error('Incomplete file list. Backup paused to protect local files.')
+      throw new Error('GitHub could not list all files in this repository, so nothing was synced.')
     const files = new Map<string, string>()
     let envSha: string | undefined
     for (const item of result.tree) {
@@ -241,7 +241,7 @@ export class GitHub {
     throw new NoteError('This file is not UTF-8 text. Convert it on GitHub to open it here.')
   }
   async write(note: Note): Promise<string | undefined> {
-    if (!isNote(note.path)) throw new Error('Invalid note path.')
+    if (!isNote(note.path)) throw new Error('This note has a name that cannot be synced. Rename it.')
     await this.check()
     const result = await this.request(
       '/contents/' + encoded(note.path),

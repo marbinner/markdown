@@ -34,9 +34,9 @@ async function exchange(body: object) {
     signal: AbortSignal.timeout(20000),
   })
   if (res.status === 401) throw new SignInRequired()
-  if (!res.ok) throw new Error('GitHub authorization failed. Try again later or sign in again.')
+  if (!res.ok) throw new Error('GitHub sign-in failed. Try again later or sign in again.')
   const data = await res.json()
-  if (!data.access_token) throw new Error('Missing GitHub credentials.')
+  if (!data.access_token) throw new Error('GitHub did not finish the sign-in. Sign in again.')
   return credentials(data)
 }
 export async function returned() {
@@ -46,7 +46,7 @@ export async function returned() {
   const auth = JSON.parse(sessionStorage.folioAuth || '{}')
   sessionStorage.removeItem('folioAuth')
   if (!configured || !auth.state || auth.state !== query.get('state') || !query.get('code'))
-    throw new Error('Sign-in cancelled or state expired. Please try again.')
+    throw new Error('The sign-in was cancelled or took too long. Please try again.')
   return exchange({ code: query.get('code'), code_verifier: auth.verifier })
 }
 export async function renew(session: Session) {

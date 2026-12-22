@@ -89,7 +89,7 @@ export function preview(view: EditorView, text: () => string) {
       if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
-      if (!blocks) notify('Preview unavailable. Markdown source is preserved.')
+      if (!blocks) notify('Could not format this note. Its text is safe.')
     }
   }
   function ready() {
