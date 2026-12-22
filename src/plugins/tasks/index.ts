@@ -6,7 +6,7 @@ import { rendered } from '../../editor/live'
 import { lineFeeds } from '../../notebook/notebook'
 import type { Block } from '../../render/render'
 import style from './style.css?inline'
-import { taskBox } from './syntax'
+import { taskState } from './syntax'
 import { toggleBox, toggleTask } from './toggle'
 
 // Tick a box in the rendered text. Take the click before the block does, which
@@ -31,7 +31,7 @@ function clicks(editor: PluginEditor) {
     const done = change.insert === 'x'
     const next = blocks.map((block) => {
       if (block.line !== first - 1) return block
-      return { ...block, html: block.html.replace(taskBox(!done, offset), taskBox(done, offset)) }
+      return { ...block, html: block.html.replace(taskState(!done, offset), taskState(done, offset)) }
     })
     view.dispatch({
       changes: change,
