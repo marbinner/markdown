@@ -18,5 +18,5 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: node debug.cjs
+      - run: node debug2.cjs
       - run: npm run test:browser -- tests/math.spec.ts --repeat-each=2
