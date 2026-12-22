@@ -1,0 +1,43 @@
+.task-box {
+  display: inline-block;
+  box-sizing: border-box;
+  position: relative;
+  width: 0.82em;
+  height: 0.82em;
+  margin-right: 0.5em;
+  vertical-align: -0.08em;
+  border: 1.5px solid var(--muted, #627079);
+  border-radius: 0.2em;
+}
+/* In place of the bullet. A numbered item keeps its number. */
+ul > .task {
+  list-style: none;
+}
+ul > .task > .task-box,
+ul > .task > p:first-child > .task-box {
+  margin-left: -1.32em;
+}
+/* Drawn with borders, since printers leave out backgrounds. */
+.task-box[aria-checked='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0.12em;
+  width: 0.26em;
+  height: 0.52em;
+  margin: auto;
+  border: solid var(--accent, #116f62);
+  border-width: 0 0.13em 0.13em 0;
+  transform: rotate(42deg);
+}
+#editor .live-block .task-box {
+  cursor: pointer;
+}
+#editor .live-block .task-box:hover {
+  border-color: var(--accent);
+}
+/* A larger target than the box itself. */
+#editor .live-block .task-box::before {
+  content: '';
+  position: absolute;
+  inset: -0.5em;
+}

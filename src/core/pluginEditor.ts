@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
 import { visible, type Note } from '../notebook/notebook'
@@ -67,6 +68,15 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
           scrollIntoView: true,
         })
         view.focus()
+      },
+      /** Change a part of the note as one undoable edit. The cursor stays where it is. */
+      replace(changes: { from: number; to?: number; insert: string }) {
+        const edit = view.state.changes(changes)
+        view.dispatch({
+          changes: edit,
+          selection: view.state.selection.map(edit, 1),
+          annotations: isolateHistory.of('full'),
+        })
       },
       /**
        * Insert Markdown that needs lines of its own, such as a code block. The
