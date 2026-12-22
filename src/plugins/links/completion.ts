@@ -1,10 +1,25 @@
 import type { CompletionContext } from '@codemirror/autocomplete'
 import type { PluginEditor } from '../../core/pluginEditor'
-import type { Suggestions } from '../../editor/completion'
+import type { Suggestion, Suggestions } from '../../editor/completion'
 import { formulaAt, inCode } from '../../editor/math'
+import { describeLabel, namesIn } from '../../notebook/labels'
 import { headings, relativePath, resolveLink } from '../../notebook/links'
 
-/** Suggest notes after `](` and the headings of one after its `#`. */
+// What a label can hold but an address cannot.
+const address = (name: string) => name.replace(/[ ()]/g, (mark) => '%' + mark.charCodeAt(0).toString(16))
+
+/** The headings of a note, and then its labels. */
+function places(path: string, text: string): Suggestion[] {
+  const found = headings(text).map(({ title, name }): Suggestion => ({
+    label: name,
+    displayLabel: title,
+  }))
+  for (const [label, at] of namesIn(text).labels)
+    found.push({ label, apply: address(label), detail: describeLabel({ note: { path, text }, at }) })
+  return found.map((option, i) => ({ ...option, close: ')', sortText: String(i).padStart(6, '0') }))
+}
+
+/** Suggest notes after `](` and the places in one after its `#`. */
 export const linkSuggestions =
   (editor: PluginEditor) =>
   (context: CompletionContext): Suggestions | null => {
@@ -27,12 +42,7 @@ export const linkSuggestions =
       if (!text) return null
       return {
         from: match.from + hash + 1,
-        options: headings(text).map(({ title, name }, i) => ({
-          label: name,
-          displayLabel: title,
-          close: ')',
-          sortText: String(i).padStart(6, '0'),
-        })),
+        options: places(target.path, text),
         validFor: /^[^()\n]*$/,
       }
     }

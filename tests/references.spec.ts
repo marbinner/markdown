@@ -124,6 +124,43 @@ test('a reference follows its label as other notes change, here and in another w
   await expect(line).toHaveText('By Lemma lem:a?')
 })
 
+test('suggestions offer the labels of other notes after those of this one', async ({ page }) => {
+  await open(page)
+  await add(page, {
+    'Measure theory': measure,
+    Copy: '$$c \\label{eq:mct}$$',
+    Index: '$$z \\label{eq:own} \\label{eq:fatou}$$\n\n',
+  })
+  await put(page, '$$z \\label{eq:own} \\label{eq:fatou}$$\n\nBy ‸')
+  await type(page, '\\eqref{')
+  const options = list(page).getByRole('option')
+  await expect(options).toHaveText([
+    /^eq:own\s*z$/,
+    /^eq:fatou\s*z$/,
+    /^thm:mct\s*Measure theory · Theorem \(Monotone conv/,
+    /^eq:mct\s*in 2 notes$/,
+    /^thm:fatou\s*Measure theory · Theorem \(Fatou\)$/,
+    /^eq:fubini\s*Measure theory · \\int_X/,
+  ])
+  await type(page, 'fub<Tab> and [Fatou](Meas<Tab>')
+  await page.keyboard.press('ArrowLeft')
+  await type(page, '#')
+  await expect(options).toHaveText([
+    'Measure theory',
+    'Convergence',
+    'Products',
+    /^thm:mct\s*Theorem/,
+    /^eq:mct/,
+    /^thm:fatou\s*Theorem \(Fatou\)$/,
+    /^eq:fatou/,
+    /^eq:fubini/,
+  ])
+  await type(page, 'thm:f<Tab>.')
+  expect((await text(page)).split('\n').at(-1)).toBe(
+    'By \\eqref{eq:fubini} and [Fatou](Measure%20theory.md#thm:fatou).',
+  )
+})
+
 test('exports and print name the other note, and links that cannot work are text', async ({ page }) => {
   await open(page)
   await add(page, {
