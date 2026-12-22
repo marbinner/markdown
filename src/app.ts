@@ -70,9 +70,7 @@ export async function start() {
       for (const tr of transactions) if (tr.docChanged) activityLog.record(activePath(), tr)
       Object.assign(current(), { text, dirty: true, example: false })
       protectStorage()
-      const starting = !local.busy
-      local.schedule(activePath())
-      if (starting) status()
+      local.schedule(activePath(), true)
       sync.edit()
     },
   })

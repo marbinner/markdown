@@ -6,15 +6,22 @@ export function autosave(store: Store, status: () => void, fail: (e: unknown) =>
   let pending: string | undefined
   let timer: number | undefined
   let writing = 0
+  let typed = false
   function cancel() {
     clearTimeout(timer)
     timer = undefined
     pending = undefined
+    typed = false
   }
-  function schedule(path: string) {
+  // A cursor move also starts the timer. Report the first edit after it, so
+  // that the label never claims unsaved typing is saved.
+  function schedule(path: string, edited = false) {
     if (pending && path !== pending) void flush()
     pending = path
     timer ??= window.setTimeout(flush, 150)
+    if (!edited || typed) return
+    typed = true
+    status()
   }
   async function flush(manual = false) {
     const paths = new Set(manual ? store.failed.keys() : [])
