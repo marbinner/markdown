@@ -210,25 +210,56 @@ If the browser blocks preference storage, settings still work until reload. Down
 
 ## Working on the editor
 
-| Area | Where to start |
+The editor is a small core plus plugins. The core opens, edits, renders, saves and syncs notes. Everything else is a plugin that can be turned off. Plugins import from the core, and the core never imports a plugin.
+
+| Folder | What it holds |
 | --- | --- |
-| Browser startup and note actions | `src/main.ts` connects the editor, storage, sidebar and agent. `src/notebookSession.ts` manages note selection and changes from the editor, other windows, sync and the agent. `src/fileActions.ts` handles file menus, dialogs, imports and exports. |
-| Preferences and shortcuts | `src/settings.ts` defines defaults and migrations. `src/commands.ts` defines commands and bindings. `src/keyboard.ts` routes shortcuts. |
-| Navigation | `src/navigation.ts` tracks jumps. `src/search.ts` ranks matches. `src/searchClient.ts` sends large queries to a worker. `src/picker.ts` renders results. `src/files.ts` and `src/features/outline/` control the file browser and the editor’s heading tree independently. |
-| Rendering | `src/preview.ts` sends the latest blocks to `src/live.ts` and the outline. Both the worker and its fallback use the parser in `src/render.ts`. |
-| Persistence and sync | `src/autosave.ts` schedules writes. `src/store.ts` updates the live note map. `src/persistence.ts` journals pending writes, checks for conflicts, and stores recovery snapshots. `src/notebook.ts` reconciles versions. `src/sync.ts` handles timing and retries. |
-| Agent | `src/agent/bridge.ts` loads chat on demand. `runtime.ts` runs Pi. `context.ts` selects replayable messages. `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
-| Styling | `src/style.css` imports shared editor styles from `src/styles/`. Math, outline, chat and trace styles load with their respective modules. |
+| `src/main.ts`, `src/app.ts` | `main.ts` registers the plugins, reads the settings and makes sure the page may open the notebook. `app.ts` connects the parts below to the page. |
+| `src/core/` | Settings, commands, keyboard shortcuts, editor events and the plugin system. |
+| `src/editor/` | The CodeMirror editor, live view and jump history. |
+| `src/render/` | The Markdown parser, its worker, diagrams and exports. |
+| `src/notebook/` | Notes, links and storage. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
+| `src/sync/` | GitHub sign-in and requests. `sync.ts` handles timing and retries. |
+| `src/search/` | The picker, ranking and the search worker. |
+| `src/ui/` | Dialogs, menus, the file sidebar, the update button and shared styles. |
+| `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
+| `src/plugins/` | One folder for each plugin. |
 
-### Adding a feature
+### Adding a plugin
 
-Built-in features are ordinary TypeScript modules under `src/features/`. They ship with the offline app. Start with the smallest pattern that fits.
+1. Create `src/plugins/<name>/index.ts` and export one `Plugin` object.
+2. Add it to the list in `src/plugins/index.ts`.
 
-- **React to edits** with a function like `wordCount` in `word-count/index.ts`. Call it once from `src/main.ts`. Use `editor.on('note.opened', update)` and `editor.on('document.changed', update)` to handle navigation, typing, undo, agent edits and changes from another tab. Each subscription returns a function that removes it.
-- **Add a command** like `template` in `templates/index.ts`. Export the command with its label, search phrases and `run(editor)` function. Add it to `src/features/commands.ts` under a unique key. The palette and Vim use that same key. For example, `template` gives you `:template`. An optional `vim` field sets a normal-mode mapping such as `gf`.
-- **Change editor behavior** with a CodeMirror extension like `mathEditing` or `noteLinks`. Include it in the `extensions` array in `src/main.ts` so it works across note switches. Import feature-specific styles from the module.
+That is all. The plugin appears in `:plugins` and `config.json`, and its commands appear in the palette, Vim and the keyboard help. This complete example adds `:today`, which also runs with **Space j**:
 
-`src/core/featureEditor.ts` defines the shared API. Read text on demand with `editor.text()` and use `editor.replaceSelection(text)` for undoable edits. For note choices, pass paths to `editor.chooseNote`. It checks the current note and reads the chosen note again before invoking your callback. Keep document contents out of event payloads. The public `window.markdownEditor` interface remains read-only.
+```ts
+import type { Plugin } from '../../core/plugin'
+
+export const today: Plugin = {
+  id: 'today',
+  label: 'Today’s date',
+  description: 'Inserts the date at the cursor.',
+  commands: {
+    today: {
+      label: 'Insert today’s date',
+      phrases: 'date, calendar, journal entry',
+      leader: 'j',
+      run: (editor) => editor.replaceSelection(new Date().toLocaleDateString()),
+    },
+  },
+}
+```
+
+A plugin can have any of these parts:
+
+- **`commands`** are named actions. Add `leader`, `shortcut` or `vim` for keys and `menu` for a place in the layout menu. Two commands can never share a name or a key. The unit tests catch that.
+- **`start(editor)`** runs when the plugin turns on. Use it to follow events, as in `word-count`, or to add a side panel, as in `outline`. Everything registered through `editor` is removed when the plugin turns off. Return a function to clean up anything else, such as a timer.
+- **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note.
+- **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`.
+
+`src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Pass paths to `editor.chooseNote` to let people pick a note. Keep document contents out of event payloads. Don't touch the page while the module loads, since the tests load plugins without a browser. A plugin that fails shows a message and leaves the rest of the editor running.
+
+Plugins ship with the app and work offline. The public `window.markdownEditor` interface remains read-only.
 
 ## Verification
 

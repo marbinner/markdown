@@ -46,6 +46,23 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 
 Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long lines and set the width to 940 pixels.” The agent can read your preferences and update individual settings. You review changes to the agent model or personal instructions before they take effect. It reports if the browser cannot save them. Use `/undo-settings` in the same chat tab to revert the last update before reloading.
 
+## Plugins
+
+Extra features are plugins that you can turn on and off. Type `:plugins` or search for “plugins” with **Ctrl P**. Changes apply right away and stay in this browser. The `plugins` field in `config.json` holds the same switches.
+
+| Plugin | What it adds |
+| --- | --- |
+| Document outline | The headings of the note beside the text |
+| Math editing | Formula colors in the source and a preview while you type |
+| Links between notes | Path completion, following links and `:backlinks` |
+| Smart paste | Embedded images and links from pasted addresses |
+| Templates | `:template` inserts a note from the Templates folder |
+| Diagram examples | `:diagram` inserts a starter to edit |
+| Word count | The length of the note in the bottom bar |
+| Spelling | Your browser’s spelling checker. Off until you turn it on |
+
+Turning off a plugin never changes your notes. Math and diagrams still render.
+
 ## Shortcuts
 
 **Ctrl P** lists commands and current keybindings. Use **↑** and **↓** or **Ctrl K** and **Ctrl J** to move through results. **Enter** selects and **Esc** cancels.
@@ -97,7 +114,10 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 **Links and structure**
 
 - Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
-- Type `[label](` and choose a note with **Tab**. Use `gf` in Vim to follow a link or `:backlinks` to find incoming links.
+- Type `[label](` and choose a note with **Tab**. Use `:backlinks` to find incoming links.
+- Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Web pages open in a new tab.
+- Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
+- When you rename or move a note, the dialog offers to update the links to it. Earlier versions stay available with `:recover`.
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
 - Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.
 
@@ -116,6 +136,10 @@ Edits save locally as you type. **Ctrl S** requests an immediate save and sync i
 **Back up and export**
 
 Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To export just the current note, search for Markdown, HTML or PDF export in the palette. Settings and chat history stay out of note exports.
+
+**Updates**
+
+An **Update** button appears in the bottom bar when a new version of the editor is ready. It saves your work and restarts the editor. Close other editor windows first.
 
 ## Agent
 
