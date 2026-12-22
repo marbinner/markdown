@@ -1,5 +1,6 @@
 import katex from 'katex'
 import { renderCache } from './cache.ts'
+import { onlyDefines } from './definitions.ts'
 import { argumentCount, complete, finish, type Problem } from './draft.ts'
 
 export function parseMacros(input: string) {
@@ -52,6 +53,7 @@ const plainWords: [RegExp, string][] = [
   [/^Got function '(.*?)' with no arguments.*$/, 'Put braces around $1'],
   [/^Can't use function '\$' in math mode$/, 'Closing marks are missing before $'],
   [/^Mismatch: (.*) matched by (.*)$/, '$1 does not match $2'],
+  [/^Too many expansions.*$/, 'A macro uses itself'],
 ]
 function explain({ message }: Problem) {
   const [pattern, words] = plainWords.find(([pattern]) => pattern.test(message)) ?? []
@@ -122,6 +124,7 @@ export function mathRenderer(input: string) {
   }
   /** Why a formula cannot be drawn, and the place in its source. */
   function mistake(source: string, displayMode: boolean) {
+    if (onlyDefines(source)) return undefined
     const { problem } = typeset(source, displayMode)
     return problem && { reason: explain(problem), position: problem.position ?? 0 }
   }

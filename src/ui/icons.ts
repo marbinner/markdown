@@ -37,6 +37,7 @@ import {
   TriangleAlert,
   ArrowDownToLine,
   FolderOpen,
+  FolderUp,
 } from 'lucide'
 const icons = {
   BookOpen,
@@ -75,6 +76,7 @@ const icons = {
   TriangleAlert,
   ArrowDownToLine,
   FolderOpen,
+  FolderUp,
 } satisfies Record<string, IconNode>
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name], { 'aria-hidden': 'true' })

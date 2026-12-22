@@ -155,6 +155,7 @@ export function preview(view: EditorView, text: () => string) {
     if (fields.some((field) => field === 'macros' || field === 'numbered' || field === 'plugins'))
       update()
   })
+  editorEvents.on('macros.changed', () => update())
   // Listeners get the current blocks right away and again after each render.
   function onRender(listener: (blocks: readonly Block[]) => void) {
     listeners.add(listener)

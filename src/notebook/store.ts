@@ -1,4 +1,4 @@
-import { persistence, resume, type Snapshot, type Pending } from './persistence'
+import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
 import { visible, type Note } from './notebook'
@@ -132,13 +132,17 @@ export async function openStore() {
     },
     /** Save a rename. `relinked` names the notes where only link addresses changed. */
     async rename(changes: Note[], relinked: string[]) {
-      await this.save(changes, relinked)
+      await this.save(changes, { relinked })
     },
-    async save(changes: Note[], relinked?: string[]) {
+    /** Save an import. The recovery list keeps every text that it replaces. */
+    async import(changes: Note[]) {
+      await this.save(changes, { archive: true })
+    },
+    async save(changes: Note[], recovery?: Recovery) {
       // An agent edit is visible immediately. If its transaction failed,
       // retry the undo record with every affected file, using any newer text.
       const retry = this.failedEdit
-      if (!retry) return this.write(undefined, changes, relinked)
+      if (!retry) return this.write(undefined, changes, recovery)
       this.failedEdit = undefined
       const batch = new Map(changes.map((note) => [note.path, note]))
       for (const [path, original] of this.failed)
@@ -149,7 +153,7 @@ export async function openStore() {
     async commit(entry: Change | Undo | undefined, ...changes: Note[]) {
       await this.write(entry, changes)
     },
-    async write(entry: Change | Undo | undefined, changes: Note[], relinked?: string[]) {
+    async write(entry: Change | Undo | undefined, changes: Note[], recovery?: Recovery) {
       // Update the in-memory notebook synchronously. A failed transaction
       // stays visible until every affected path has been successfully saved.
       for (const note of changes) {
@@ -157,7 +161,7 @@ export async function openStore() {
         else notes.set(note.path, note)
       }
       try {
-        await writeBatch(entry, changes, relinked)
+        await writeBatch(entry, changes, recovery)
         for (const note of changes) this.failed.delete(note.path)
       } catch (error) {
         if (entry) this.failedEdit = entry

@@ -25,7 +25,7 @@ import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
-import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
+import { liveBlocks, MarkdownView, liveMode } from './live'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
 import { editorEvents } from '../core/events'
@@ -92,9 +92,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       lineNumberWidgetMarker.of(
         (view, _widget, block) =>
           new BlockNumber(
-            _widget instanceof MathPreview
-              ? ''
-              : formatNumber(view.state.doc.lineAt(block.from).number, view.state),
+            // Widgets that replace no text have no number.
+            block.length ? formatNumber(view.state.doc.lineAt(block.from).number, view.state) : '',
           ),
       ),
       lineNumbers({

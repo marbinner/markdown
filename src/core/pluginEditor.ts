@@ -1,14 +1,16 @@
 import { isolateHistory } from '@codemirror/commands'
+import { EditorSelection } from '@codemirror/state'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
-import { visible, type Note } from '../notebook/notebook'
-import type { notebookSession } from '../notebook/notebookSession'
+import { noteName, visible, type Note } from '../notebook/notebook'
+import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
 import type { Block } from '../render/render'
 import { picker } from '../search/picker'
 import { $, dialog, notify } from '../ui/ui'
 import { saveSettings, settings } from './config'
 import { editorEvents } from './events'
+import { defineMacros } from './macros'
 import type { Scope } from './pluginHost'
 import type { Settings } from './settings'
 
@@ -24,20 +26,25 @@ type Host = {
   store: Pick<Store, 'notes' | 'recent'>
   onRender: ReturnType<typeof preview>['onRender']
   openNote: (path: string, line?: number, column?: number) => void
+  addNote: (path: string, text: string, options?: NewNote) => void
   command: (name: string, arg?: string) => void
 }
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, onRender, openNote, command }: Host) {
+export function pluginEditors({ cm, session, store, onRender, openNote, addNote, command }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
   function create(scope: Scope) {
+    scope(() => defineMacros(scope, []))
     return {
       // Read
       position: cm.position,
       text: () => session.current().text,
+      /** The selected text, or an empty string. */
+      selection: () =>
+        view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
       notes: () => session.list().map(noteText),
       settings: settings as Readonly<Settings>,
 
@@ -57,13 +64,32 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
 
       // Act
       open: openNote,
+      /**
+       * Create a note and open it, with the cursor at an offset in its text.
+       * A note that is there already opens as it is. A draft does not sync
+       * before someone writes in it.
+       */
+      create(name: string, text: string, options?: NewNote) {
+        const path = noteName(name)
+        if (visible(store.notes.get(path))) openNote(path)
+        else addNote(path, text, options)
+      },
       run: command,
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
+      /**
+       * Define TeX macros such as `\R = \mathbb{R}`. They win over those in
+       * config.json. A new list replaces the last one.
+       */
+      defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
-      /** Insert text as one undoable edit. */
-      replaceSelection(text: string) {
+      /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
+      replaceSelection(text: string, cursor = text.length) {
         view.dispatch({
-          ...view.state.replaceSelection(text),
+          ...view.state.changeByRange(({ from, to }) => ({
+            changes: { from, to, insert: text },
+            range: EditorSelection.cursor(from + cursor),
+          })),
+          annotations: isolateHistory.of('full'),
           userEvent: 'input.paste',
           scrollIntoView: true,
         })

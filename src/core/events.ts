@@ -9,6 +9,7 @@ type Payload =
   | ({ type: 'selection.changed' | 'note.opened' } & EditorPosition)
   | { type: 'mode.changed'; path: string; mode: string }
   | { type: 'note.persisted'; path: string; deleted: boolean; dirty: boolean }
+  | { type: 'macros.changed' }
   | {
       type: 'settings.changed'
       fields: readonly (keyof Settings)[]
