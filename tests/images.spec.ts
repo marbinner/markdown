@@ -40,6 +40,12 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
       const { left, bottom } = target.getBoundingClientRect()
       const place = { clientX: left + 19, clientY: bottom - 8 }
       const options = { bubbles: true, cancelable: true }
+      if (how === 'drop') {
+        const over = new DragEvent('dragover', { ...options, ...place, dataTransfer: data })
+        target.dispatchEvent(over)
+        if (!over.defaultPrevented) throw new Error('The browser would open the file')
+        while (!document.querySelector('.cm-dropCursor')) await new Promise(requestAnimationFrame)
+      }
       const event =
         how === 'paste'
           ? new ClipboardEvent('paste', { ...options, clipboardData: data })
@@ -89,6 +95,7 @@ test('dropped images land where they are dropped, also several at once', async (
   const second = '.rendered-block:has-text("Second")'
   expect(await send(page, 'drop', files, second)).toBe(true)
   await expect(page.locator(label)).toHaveText([/^PNG, \d+ KB$/, /^WebP, \d+ KB$/])
+  await expect(page.locator('.cm-dropCursor')).toHaveCount(0)
   await expect(page.locator('.cm-content')).toBeFocused()
   const text = await markdown(page)
   expect(text).toMatch(
@@ -103,6 +110,8 @@ test('a file that is not an image gets a hint, and text is left to the editor', 
   expect(await send(page, 'drop', [{ name: 'a.pdf', type: 'application/pdf', text: '%PDF' }])).toBe(true)
   await expect(page.locator('#toast')).toHaveText('Drop an image or a Markdown file here.')
   await expect(page.locator('.cm-content')).toHaveText('Text')
+  await send(page, 'drop', [{ name: 'a.txt', type: 'text/plain', text: 'More ' }])
+  await expect(page.locator('.cm-content')).toHaveText('More Text')
 })
 
 test('large images are saved smaller, and keep their transparency', async ({ page }) => {

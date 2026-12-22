@@ -84,7 +84,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
   function drop(e: DragEvent) {
     const files = [...(e.dataTransfer?.files ?? [])]
     const images = files.filter(isImage)
-    if (e.defaultPrevented || !files.length || (!images.length && files.some(isText))) return
+    if (!files.length || (!images.length && files.some(isText))) return
     take(e)
     if (!images.length) return editor.notify('Drop an image or a Markdown file here.')
     view.dispatch({
@@ -93,28 +93,22 @@ function handlers(view: EditorView, editor: PluginEditor) {
     })
     void embed(images)
   }
-  // Without this, the browser opens the file instead.
-  function dragover(e: DragEvent) {
-    if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
-  }
   function take(e: Event) {
     e.preventDefault()
     e.stopPropagation()
   }
-  // Capture the events, so they arrive here before Vim and the editor see them.
-  const listening = new AbortController()
-  const options = { capture: true, signal: listening.signal }
-  view.dom.addEventListener('keydown', keydown, options)
-  view.dom.addEventListener('paste', paste, options)
-  view.dom.addEventListener('drop', drop, options)
-  view.dom.addEventListener('dragover', dragover, options)
+  // Capture both events, so they arrive here before Vim sees them.
+  view.dom.addEventListener('keydown', keydown, true)
+  view.dom.addEventListener('paste', paste, true)
   return {
+    drop,
     update({ changes }: ViewUpdate) {
       for (const target of targets) target.range = target.range.map(changes, -1)
     },
     destroy() {
       closed = true
-      listening.abort()
+      view.dom.removeEventListener('keydown', keydown, true)
+      view.dom.removeEventListener('paste', paste, true)
     },
   }
 }
@@ -124,5 +118,14 @@ export const paste: Plugin = {
   label: 'Smart paste',
   description:
     'Embeds the images that you paste or drop, and turns the selected text into a link when you paste an address.',
-  extensions: (editor) => ViewPlugin.define((view) => handlers(view, editor)),
+  extensions: (editor) =>
+    ViewPlugin.define((view) => handlers(view, editor), {
+      eventHandlers: {
+        // Without this, the browser opens the file instead.
+        dragover: (e) => e.dataTransfer?.types.includes('Files'),
+        drop(e) {
+          this.drop(e)
+        },
+      },
+    }),
 }
