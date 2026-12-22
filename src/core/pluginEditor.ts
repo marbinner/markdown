@@ -3,6 +3,7 @@ import { EditorSelection } from '@codemirror/state'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
+import { labelsOutside } from '../notebook/labels'
 import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
@@ -25,7 +26,7 @@ type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
   session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
   store: Pick<Store, 'notes' | 'recent'>
-  onRender: ReturnType<typeof preview>['onRender']
+  live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
   command: (name: string, arg?: string) => void
@@ -33,7 +34,7 @@ type Host = {
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, onRender, openNote, addNote, command }: Host) {
+export function pluginEditors({ cm, session, store, live, openNote, addNote, command }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
@@ -47,6 +48,8 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       selection: () =>
         view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
       notes: () => session.list().map(noteText),
+      /** Every \label in the other notes. */
+      otherLabels: () => labelsOutside(session.current().path, session.list()),
       settings: settings as Readonly<Settings>,
 
       // React
@@ -56,7 +59,9 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         return off
       }) as typeof editorEvents.on,
       /** Receive the rendered note now and after every edit. */
-      onRender: (listener: (blocks: readonly Block[]) => void) => scope(onRender(listener)),
+      onRender: (listener: (blocks: readonly Block[]) => void) => scope(live.onRender(listener)),
+      /** Draw some lines of a note as they look there. Lines count from 0. */
+      draw: live.draw,
       /** Handle Escape before Vim does. Return true if it closed something. */
       onEscape(handler: () => boolean) {
         escapes.add(handler)

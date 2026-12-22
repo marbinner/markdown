@@ -1,8 +1,10 @@
 import { markdownLanguage } from '@codemirror/lang-markdown'
+import { equationAddress, labelOf, referenceAt } from '../render/equations.ts'
+import { namesIn } from './labels.ts'
 import { lineFeeds, type Note } from './notebook.ts'
 
 type Text = Pick<Note, 'path' | 'text'>
-/** A place in the notebook, with a heading after `#`, or a page on the web. */
+/** A place in the notebook, with a heading or a label after `#`, or a page on the web. */
 export type Target = { path: string; heading: string } | { url: string }
 /** `from` and `to` span the whole link, `href` just its address. */
 export type Link = { from: number; to: number; href: { from: number; to: number }; target: Target }
@@ -61,6 +63,14 @@ export function findLinks({ path, text }: Text) {
   return links
 }
 
+/** Find the link or the `\ref` around an offset. A `\ref` leads to a label in this note, if it is there. */
+export function linkAt(note: Text, offset: number): Omit<Link, 'href'> | undefined {
+  const reference = referenceAt(lineFeeds(note.text), offset)
+  if (!reference) return findLinks(note).find(({ from, to }) => from <= offset && to >= offset)
+  const { from, to, name } = reference
+  return { from, to, target: { path: note.path, heading: equationAddress(name) } }
+}
+
 /** The same names GitHub gives headings, so links work in both places. */
 export function headingName(title: string) {
   return title
@@ -83,11 +93,11 @@ export function headingNames() {
   }
 }
 
-/** List the headings with the names that links use and their lines, counted from 1. */
+/** List the headings with their levels, the names that links use and their lines, counted from 1. */
 export function headings(text: string) {
   const source = lineFeeds(text)
   const nameOf = headingNames()
-  const found: { title: string; name: string; line: number }[] = []
+  const found: { title: string; level: number; name: string; line: number }[] = []
   let line = 1
   let at = 0
   markdownLanguage.parser.parse(source).iterate({
@@ -99,7 +109,7 @@ export function headings(text: string) {
         .split('\n')
       line += source.slice(at, node.from).split('\n').length - 1
       at = node.from
-      found.push({ title, name: nameOf(title), line })
+      found.push({ title, level: Number(node.name.at(-1)), name: nameOf(title), line })
       return false
     },
   })
@@ -110,14 +120,20 @@ export function headings(text: string) {
 export const headingLine = (text: string, heading: string) =>
   headings(text).find(({ name }) => name === heading.toLowerCase())?.line
 
-/** Find the line of the equation with a \label, counted from 1. */
+/** Find the line of a \label, counted from 1. */
 export function labelLine(text: string, name: string) {
-  const source = lineFeeds(text)
-  const tree = markdownLanguage.parser.parse(source)
-  for (const { index: at, 1: label } of source.matchAll(/\\label\s*\{([^{}]+)\}/g))
-    if (label === name && !tree.resolveInner(at, 1).name.includes('Code'))
-      return source.slice(0, at).split('\n').length
-  return undefined
+  const at = namesIn(text).labels.get(name)
+  return at === undefined ? undefined : lineAt(text, at)
+}
+
+/** The line of an offset, counted from 1. */
+export const lineAt = (text: string, at: number) => lineFeeds(text.slice(0, at)).split('\n').length
+
+/** Find the line that the part after `#` leads to, which is a heading or a label. */
+export function targetLine(text: string, heading: string) {
+  const label = labelOf(heading)
+  if (label) return labelLine(text, label)
+  return headingLine(text, heading) ?? labelLine(text, heading)
 }
 
 // Skip parsing most notes. An address may leave out the folder or escape some

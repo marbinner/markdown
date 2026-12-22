@@ -31,6 +31,9 @@ export const isNote = (path: string) =>
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split('/').every((p) => p.trim() === p && p.length > 0 && !p.startsWith('.'))
 
+/** The name of a note without its folder. */
+export const noteTitle = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '')
+
 export function noteName(value: string) {
   const trimmed = value.trim()
   const name = /\.md$/i.test(trimmed) ? trimmed : trimmed + '.md'

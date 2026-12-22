@@ -174,7 +174,7 @@ test('references leave code, escapes and links alone', () => {
 })
 test('a reference is found in the source, and so is the line of its equation', () => {
   const text = 'By \\eqref{main}\n\n```\n\\label{main}\n```\n\n$$\nx \\label{main}\n$$'
-  assert.equal(referenceAt(text, 5), 'main')
+  assert.equal(referenceAt(text, 5)?.name, 'main')
   assert.equal(referenceAt(text, 1), undefined)
   assert.equal(labelLine(text, 'main'), 8)
   assert.equal(labelLine(text, 'other'), undefined)

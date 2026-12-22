@@ -78,12 +78,12 @@ export async function start() {
     },
   })
   const { view } = cm
-  const live = preview(view, () => current().text)
+  const live = preview(view, current, list)
   const editors = pluginEditors({
     cm,
     session,
     store,
-    onRender: live.onRender,
+    live,
     openNote: (...args) => openNote(...args),
     addNote: (...args) => add(...args),
     command,

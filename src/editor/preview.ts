@@ -2,55 +2,35 @@ import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
 import { allMacros } from '../core/macros'
 import { activePlugins, pluginStyles } from '../core/syntax'
-import { equationsOf } from '../render/equations'
+import { readAhead } from '../notebook/labels'
+import type { Note } from '../notebook/notebook'
+import { backgroundRenderer } from '../render/background'
+import { elsewhere, outsideLabels } from '../render/elsewhere'
+import { equationsOf, fillOutside, type Elsewhere } from '../render/equations'
 import { renderFences } from '../render/fences'
 import { fitToPage, mountPage } from '../render/paper'
 import { liveBlocks, rendered } from './live'
-import type { Block, documentRenderer, RenderInput } from '../render/render'
+import type { Block, Lines, RenderInput } from '../render/render'
 import { notify } from '../ui/ui'
 import { EditorView } from '@codemirror/view'
 
-// Only one render is in flight. A blocked or failed worker falls back to
-// the same parser the chat uses, without interrupting editing or export.
-function backgroundRenderer() {
-  let worker: Worker | undefined
-  let previous: Block[] = []
-  let fallback: ReturnType<typeof documentRenderer> | undefined
-  return async (input: RenderInput) => {
-    if (!fallback) {
-      try {
-        worker ??= new Worker(new URL('../render/render.worker.ts', import.meta.url), {
-          type: 'module',
-        })
-        const current = worker
-        return await new Promise<Block[] | null>((resolve, reject) => {
-          current.onmessage = ({ data }: MessageEvent<(Block | null)[] | null>) => {
-            // Always advance the worker baseline, even for superseded requests.
-            previous = data?.map((block, i) => block ?? previous[i]) ?? []
-            resolve(data ? previous : null)
-          }
-          current.onmessageerror = reject
-          current.onerror = (event) => {
-            event.preventDefault()
-            reject(event)
-          }
-          current.postMessage(input)
-        })
-      } catch {
-        worker?.terminate()
-        worker = undefined
-        fallback = (await import('../render/render')).documentRenderer()
-      }
-    }
-    return fallback(input)
-  }
-}
+const sameAnswers = (a: Elsewhere, b: Elsewhere) => JSON.stringify([...a]) === JSON.stringify([...b])
+const pause = (time: number) => new Promise<void>((resolve) => setTimeout(resolve, time))
 
-export function preview(view: EditorView, text: () => string) {
-  const render = backgroundRenderer()
+export function preview(view: EditorView, current: () => Note, notes: () => Note[]) {
+  const { render, look } = backgroundRenderer()
+  const rules = () => ({
+    macros: allMacros(),
+    plugins: activePlugins(),
+    numbered: settings.numbered,
+  })
+  const others = elsewhere(notes, rules, look)
   let pending: RenderInput | undefined
   let running: Promise<void> | undefined
+  /** The last render. References to other notes are still open in it. */
   let last: Block[] | undefined
+  let shown: Elsewhere = new Map()
+  let ahead: Promise<void> | undefined
   const listeners = new Set<(blocks: readonly Block[]) => void>()
   let timer = 0
   let revision = 0
@@ -58,7 +38,22 @@ export function preview(view: EditorView, text: () => string) {
   let held: { line: number; endLine: number } | undefined
   const sheet = document.head.appendChild(document.createElement('style'))
 
-  function display(next: Block[]) {
+  const answersFor = (blocks: readonly Block[], path = current().path) =>
+    others.answers(outsideLabels(blocks), path)
+  /**
+   * Read the notes that these blocks refer to. It only takes a moment, unless
+   * there are very many or one is very long. Tells whether that still goes on.
+   */
+  async function readOthers(blocks: readonly Block[], path = current().path) {
+    ahead ??= readAhead(notes())
+    const names = outsideLabels(blocks)
+    if (!names.length) return false
+    const reading = ahead.then(() => others.update(names, path))
+    return Promise.race([reading.then(() => false), pause(100).then(() => true)])
+  }
+  function display(blocks: Block[]) {
+    shown = answersFor(blocks)
+    const next = blocks.map((block) => fillOutside(block, shown))
     // Together with the blocks, so that these never appear without their styles.
     const styles = pluginStyles()
     if (sheet.textContent !== styles) sheet.textContent = styles
@@ -87,10 +82,20 @@ export function preview(view: EditorView, text: () => string) {
       if (pending) continue // Never replace newer edits with a stale render.
       if (blocks?.some((b) => b.fence)) await renderFences(blocks)
       if (pending) continue
+      const late = await readOthers(blocks ?? [])
+      if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
+      if (late) void refresh()
       if (!blocks) notify('Preview unavailable. Markdown source is preserved.')
     }
+  }
+  /** Show what has changed in other notes since. */
+  async function refresh() {
+    const blocks = last
+    if (!blocks?.some(({ outside }) => outside)) return
+    await others.update(outsideLabels(blocks), current().path)
+    if (blocks === last && !sameAnswers(answersFor(blocks), shown)) display(blocks)
   }
   function ready() {
     clearTimeout(timer)
@@ -105,10 +110,8 @@ export function preview(view: EditorView, text: () => string) {
     last = undefined
     revision++
     pending = {
-      text: text(),
-      macros: allMacros(),
-      plugins: activePlugins(),
-      numbered: settings.numbered,
+      ...rules(),
+      text: current().text,
       draft: view.state.field(liveBlocks).draft,
       cursor: editing ? cursor() : undefined,
     }
@@ -122,24 +125,28 @@ export function preview(view: EditorView, text: () => string) {
 
   // Only build the full document for export or printing. The editor itself
   // mounts just the inline blocks in CodeMirror's viewport.
-  function markup() {
-    return last?.map((block) => block.html).join('')
-  }
+  const markup = (blocks: readonly Block[], answers = answersFor(blocks)) =>
+    blocks.map((block) => fillOutside(block, answers).html).join('')
   async function html() {
     // Not everything counts here that counts while editing.
     if (held || !last) update(false)
     const requested = revision
     await ready()
+    if (last) await others.update(outsideLabels(last), current().path)
     if (requested !== revision) throw new Error('Note changed during rendering. Try exporting again.')
-    const result = markup()
-    if (result === undefined) throw new Error('Could not render this note. Try exporting Markdown.')
-    return result
+    if (!last) throw new Error('Could not render this note. Try exporting Markdown.')
+    return markup(last)
+  }
+  /** Draw some lines of any note as they look there. */
+  async function draw({ path, text }: Pick<Note, 'path' | 'text'>, only: Lines) {
+    const { blocks } = await look({ ...rules(), text, only })
+    await Promise.all([renderFences(blocks), readOthers(blocks, path)])
+    return markup(blocks, answersFor(blocks, path))
   }
   let printed: HTMLElement | undefined
   window.addEventListener('beforeprint', () => {
-    const content = markup()
-    printed = mountPage(content ?? '')
-    if (content === undefined) printed.textContent = view.state.doc.toString()
+    printed = mountPage(last ? markup(last) : '')
+    if (!last) printed.textContent = view.state.doc.toString()
     fitToPage(printed)
   })
   window.addEventListener('afterprint', () => {
@@ -156,13 +163,20 @@ export function preview(view: EditorView, text: () => string) {
       update()
   })
   editorEvents.on('macros.changed', () => update())
+  // Sync can bring many notes at once.
+  let refreshing = 0
+  editorEvents.on('note.persisted', ({ path }) => {
+    if (path === current().path) return
+    clearTimeout(refreshing)
+    refreshing = window.setTimeout(refresh, 100)
+  })
   // Listeners get the current blocks right away and again after each render.
   function onRender(listener: (blocks: readonly Block[]) => void) {
     listeners.add(listener)
-    if (last) listener(last)
+    if (last) listener(last.map((block) => fillOutside(block, shown)))
     return () => {
       listeners.delete(listener)
     }
   }
-  return { html, onRender }
+  return { html, draw, onRender }
 }

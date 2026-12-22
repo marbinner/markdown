@@ -1,9 +1,9 @@
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { findLinks, headingLine, labelLine, resolveLink, type Target } from '../../notebook/links'
-import { lineFeeds } from '../../notebook/notebook'
-import { equationAddress, labelOf, referenceAt } from '../../render/equations'
+import { labelLine, linkAt, resolveLink, targetLine, type Target } from '../../notebook/links'
+import { labelOf } from '../../render/equations'
+import { incoming } from './backlinks'
 import { linkSuggestions } from './completion'
 
 function follow(editor: PluginEditor, target: Target) {
@@ -15,27 +15,32 @@ function follow(editor: PluginEditor, target: Target) {
   const note = editor.notes().find((note) => note.path === path)
   if (!note) return editor.notify('There is no note called ' + path)
   const label = labelOf(heading)
-  const line = label
-    ? labelLine(note.text, label)
-    : heading
-      ? headingLine(note.text, heading)
-      : undefined
+  const line = heading ? targetLine(note.text, heading) : undefined
+  if (label && !line && path === editor.position().path) return followOutside(editor, label)
   editor.open(path, line)
   if (!heading || line) return
   editor.notify(`There is no ${label ? 'label' : 'heading'} “${label ?? heading}” in ${path}`)
 }
 
-function linkAt(editor: PluginEditor, offset: number) {
-  const note = { path: editor.position().path, text: editor.text() }
-  const label = referenceAt(note.text, offset)
-  if (label) return { path: note.path, heading: equationAddress(label) }
-  return findLinks(note).find(({ from, to }) => from <= offset && to >= offset)?.target
+/** Go to a label that the open note does not have. */
+function followOutside(editor: PluginEditor, label: string) {
+  const notes = editor.otherLabels().flatMap(({ name, note }) => (name === label ? note : []))
+  const open = ({ path, text }: (typeof notes)[number]) => editor.open(path, labelLine(text, label))
+  if (!notes.length) editor.notify(`No note has the label “${label}”`)
+  else if (notes.length === 1) open(notes[0])
+  else
+    editor.chooseNote(
+      `Notes with the label “${label}”`,
+      notes.map(({ path }) => path),
+      open,
+    )
 }
 
 // Ctrl or Cmd with a click follows a link, both in rendered text and in the
 // source. Capture the press as well, since it would add a second cursor.
 function clicks(view: EditorView, editor: PluginEditor) {
   let pressed: Target | undefined
+  const open = () => ({ path: editor.position().path, text: editor.text() })
   function targetOf(event: MouseEvent) {
     if (!(event.ctrlKey || event.metaKey) || event.button || !(event.target instanceof Element)) return
     const block = event.target.closest('.live-block')
@@ -45,7 +50,7 @@ function clicks(view: EditorView, editor: PluginEditor) {
     }
     if (!view.contentDOM.contains(event.target)) return
     const offset = view.posAtCoords({ x: event.clientX, y: event.clientY })
-    return offset === null ? undefined : linkAt(editor, offset)
+    return offset === null ? undefined : linkAt(open(), offset)?.target
   }
   function press(event: MouseEvent) {
     pressed = targetOf(event)
@@ -70,42 +75,22 @@ function clicks(view: EditorView, editor: PluginEditor) {
   }
 }
 
-async function incoming(editor: PluginEditor, target: string) {
-  const matches = new Map<string, { line: number; column: number }>()
-  let start = performance.now()
-  for (const note of editor.notes()) {
-    if (note.path === target) continue
-    const hit = findLinks(note).find(({ target: to }) => 'path' in to && to.path === target)
-    if (hit) {
-      const prefix = lineFeeds(note.text).slice(0, hit.from)
-      matches.set(note.path, {
-        line: prefix.split('\n').length,
-        column: prefix.length - prefix.lastIndexOf('\n') - 1,
-      })
-    }
-    if (performance.now() - start > 8) {
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      start = performance.now()
-    }
-  }
-  return matches
-}
-
 const backlinksLabel = 'Find notes linking here'
 
 export const links: Plugin = {
   id: 'links',
   label: 'Links between notes',
   description:
-    'Suggests notes and headings as you type, follows links and finds the notes that link here.',
+    'Suggests notes, headings and labels as you type, follows links and finds the notes that link here.',
   commands: {
     follow: {
       label: 'Follow the link at the cursor',
       vim: 'gf',
       phrases: 'open link, go to link, follow note link, jump to linked note, open web page, open url',
       run(editor) {
-        const target = linkAt(editor, editor.position().offset)
-        if (target) follow(editor, target)
+        const { path, offset } = editor.position()
+        const link = linkAt({ path, text: editor.text() }, offset)
+        if (link) follow(editor, link.target)
         else editor.notify('Place the cursor on a link')
       },
     },
