@@ -1,9 +1,9 @@
 import { EditorView } from '@codemirror/view'
 import { liveMode } from '../editor/live'
-import type { documentOutline } from '../plugins/outline'
 import { saveSettings, settings } from '../core/config'
-import { defaultSize, fontRange, widthRange, type Command, type Settings } from '../core/settings'
-import { $, dropdown, notify, setIcon } from './ui'
+import { defaultSize, fontRange, widthRange, type Settings } from '../core/settings'
+import { setIcon } from './icons'
+import { $, dropdown, notify, type Item } from './ui'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
 export function appearance() {
@@ -15,7 +15,7 @@ export function appearance() {
 }
 system.onchange = appearance
 
-export function hint(name: Command) {
+export function hint(name: string) {
   const key = name === 'open' ? settings.keys.find || settings.keys.open : settings.keys[name]
   return settings.vim && key ? 'Space ' + key : undefined
 }
@@ -23,7 +23,7 @@ export function hint(name: Command) {
 const clamp = (n: number, [low, high]: readonly [number, number]) =>
   Math.max(low, Math.min(high, Math.round(n)))
 
-export function workspace(view: EditorView, outline: ReturnType<typeof documentOutline>) {
+export function workspace(view: EditorView, pluginItems: () => Item[]) {
   const app = $('#app')
   const layoutButton = $('#layout')
   const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
@@ -32,23 +32,19 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
     const source = $('#source')
     const taken =
       getComputedStyle(source).flexDirection === 'row'
-        ? $('#outline').offsetWidth + (source.querySelector<HTMLElement>('#chat')?.offsetWidth ?? 0)
+        ? [...source.querySelectorAll<HTMLElement>('.side-panel, #chat')].reduce(
+            (width, panel) => width + panel.offsetWidth,
+            0,
+          )
         : 0
     return clamp(source.clientWidth - taken, widthRange)
   }
 
-  const narrow = matchMedia('(max-width: 720px)')
-  let overlay = false
-  narrow.onchange = () => {
-    if (!narrow.matches) overlay = false
-    update()
-  }
   function update() {
     const { layout, alignment } = settings
     const before = app.dataset.layout
     app.dataset.layout = layout
     app.dataset.align = alignment
-    outline.show(narrow.matches ? overlay : settings.outline)
     view.requestMeasure()
     setIcon(layoutButton, icons[layout])
     if (before !== layout) {
@@ -90,13 +86,6 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
     notify('Text size · ' + settings.fontSize + ' px')
   }
   const actions = {
-    outline: () => {
-      if (narrow.matches) {
-        overlay = !overlay
-        update()
-        focus()
-      } else change({ outline: !settings.outline })
-    },
     live: () => change({ layout: settings.layout === 'live' ? 'editor' : 'live' }),
     source: () => change({ layout: 'editor' }),
     numbered: () => {
@@ -164,13 +153,7 @@ export function workspace(view: EditorView, outline: ReturnType<typeof documentO
         ],
         ['SquarePen', 'Markdown source', actions.source, ':source', layout === 'editor'],
         ['ListOrdered', 'Numbered mode', actions.numbered, hint('numbered'), settings.numbered],
-        [
-          'ListTree',
-          'Document outline',
-          actions.outline,
-          hint('outline'),
-          narrow.matches ? overlay : settings.outline,
-        ],
+        ...pluginItems(),
         null,
         ['AlignCenter', 'Alignment · ' + settings.alignment, actions.position, hint('position')],
         ['RotateCcw', 'Reset width and zoom', actions.resetsize, hint('resetsize')],

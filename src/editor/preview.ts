@@ -1,8 +1,9 @@
-import type { FeatureEditor } from '../core/featureEditor'
+import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
 import { renderFences } from '../render/fences'
 import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from '../render/render'
+import { notify } from '../ui/ui'
 import { EditorView } from '@codemirror/view'
 
 // Only one render is in flight. A blocked or failed worker falls back to
@@ -41,20 +42,17 @@ function backgroundRenderer() {
   }
 }
 
-export function preview(
-  view: EditorView,
-  editor: Pick<FeatureEditor, 'on' | 'text' | 'notify'>,
-  outline: (blocks: Block[]) => void,
-) {
+export function preview(view: EditorView, text: () => string) {
   const render = backgroundRenderer()
   let pending: RenderInput | undefined
   let running: Promise<void> | undefined
   let last: Block[] | undefined
+  const listeners = new Set<(blocks: readonly Block[]) => void>()
   let timer = 0
   let revision = 0
 
   function display(next: Block[]) {
-    outline(next)
+    for (const listener of [...listeners]) listener(next)
     // The first inline render changes the height of the whole document.
     // Reapply the restored cursor once, without moving the view as edits arrive.
     const { enabled, all } = view.state.field(liveBlocks)
@@ -76,7 +74,7 @@ export function preview(
       if (pending) continue
       last = blocks ?? undefined
       display(blocks ?? [])
-      if (!blocks) editor.notify('Preview unavailable. Markdown source is preserved.')
+      if (!blocks) notify('Preview unavailable. Markdown source is preserved.')
     }
   }
   function ready() {
@@ -91,7 +89,7 @@ export function preview(
     last = undefined
     revision++
     pending = {
-      text: editor.text(),
+      text: text(),
       macros: settings.macros.join('\n'),
       numbered: settings.numbered,
       draft: view.state.field(liveBlocks).draft,
@@ -124,10 +122,18 @@ export function preview(
     printed?.remove()
     printed = undefined
   })
-  editor.on('note.opened', update)
-  editor.on('document.changed', update)
-  editor.on('settings.changed', ({ fields }) => {
+  editorEvents.on('note.opened', update)
+  editorEvents.on('document.changed', update)
+  editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('macros') || fields.includes('numbered')) update()
   })
-  return { html }
+  // Listeners get the current blocks right away and again after each render.
+  function onRender(listener: (blocks: readonly Block[]) => void) {
+    listeners.add(listener)
+    if (last) listener(last)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+  return { html, onRender }
 }

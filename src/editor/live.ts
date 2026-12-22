@@ -37,12 +37,14 @@ function clickOffset(event: MouseEvent, source: string) {
 }
 
 class RenderedBlock extends WidgetType {
-  constructor(
-    readonly html: string,
-    readonly length: number,
-    readonly math?: Block['math'],
-  ) {
+  readonly html: string
+  readonly length: number
+  readonly math?: Block['math']
+  constructor(html: string, length: number, math?: Block['math']) {
     super()
+    this.html = html
+    this.length = length
+    this.math = math
   }
   override get estimatedHeight() {
     return 2 * settings.fontSize
@@ -78,8 +80,10 @@ class RenderedBlock extends WidgetType {
 // A point widget follows the active display source. It is editor-only:
 // speculative completions never enter the document, clipboard or exports.
 export class MathPreview extends WidgetType {
-  constructor(readonly html: string) {
+  readonly html: string
+  constructor(html: string) {
     super()
+    this.html = html
   }
   override eq(other: MathPreview) {
     return this.html === other.html

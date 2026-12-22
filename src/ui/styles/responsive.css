@@ -15,7 +15,7 @@
   }
 }
 @media (max-width: 880px) {
-  .feature-status {
+  .plugin-status {
     display: none;
   }
 }
@@ -115,7 +115,7 @@
 }
 /* Three adjacent panels would squeeze the writing column below 500px. */
 @media (min-width: 1101px) and (max-width: 1260px) {
-  main:has(#chat):has(#outline:not([hidden])) aside {
+  main:has(#chat):has(.side-panel:not([hidden])) aside {
     position: absolute;
     inset: 0 auto 0 0;
     box-shadow: var(--shadow);

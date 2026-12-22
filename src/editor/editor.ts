@@ -33,8 +33,10 @@ import { aliases, exNames, exPrefixes, normalKeys } from '../core/commands'
 import { lineFeeds, type Note } from '../notebook/notebook'
 
 class BlockNumber extends GutterMarker {
-  constructor(readonly label: string) {
+  readonly label: string
+  constructor(label: string) {
     super()
+    this.label = label
   }
   override eq(other: BlockNumber) {
     return this.label === other.label
@@ -65,7 +67,6 @@ const style = HighlightStyle.define([
 
 interface Actions {
   path: () => string
-  extensions: Extension
   change: (text: string, transactions: readonly Transaction[]) => void
   cursor: (head: number, line: number, column: number) => void
   command: (name: string, arg?: string) => void
@@ -75,7 +76,9 @@ interface Actions {
 export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const vimMode = new Compartment(),
     wrapping = new Compartment(),
-    gutter = new Compartment()
+    gutter = new Compartment(),
+    plugins = new Compartment()
+  let pluginExtensions: Extension = []
   let enabled = settings.vim
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
@@ -132,7 +135,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         }),
         syntaxHighlighting(style),
         liveBlocks,
-        actions.extensions,
+        plugins.of(pluginExtensions),
         highlightActiveLine(),
         highlightActiveLineGutter(),
         EditorView.contentAttributes.of({
@@ -248,6 +251,10 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       return Vim.handleKey(cm, '/', 'user')
     },
     forget: (path: string) => buffers.delete(path),
+    extend(extensions: Extension) {
+      pluginExtensions = extensions
+      view.dispatch({ effects: plugins.reconfigure(extensions) })
+    },
     load(n: Note) {
       const cached = buffers.get(n.path)
       buffers.delete(n.path)
@@ -257,6 +264,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           wrapping.reconfigure(wrap()),
           gutter.reconfigure(numbers()),
           vimMode.reconfigure(vimKeys()),
+          plugins.reconfigure(pluginExtensions),
           liveMode.of(settings.layout === 'live'),
         ]
         view.setState(cached.state.update({ effects }).state)

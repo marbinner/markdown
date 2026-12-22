@@ -1,8 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaults, migrate, parseSettings } from '../src/core/settings.ts'
+import { defaults, migrate, parseSettings, restoreSettings } from '../src/core/settings.ts'
 import { findFiles, grep, noteIndex } from '../src/search/search.ts'
-import { commandSearch } from '../src/core/commands.ts'
+import { commandSearch, registerPlugins } from '../src/core/commands.ts'
+import { plugins } from '../src/plugins/index.ts'
+
+registerPlugins(plugins)
 
 test('existing preferences migrate without including credentials or app state', () => {
   const storage: Record<string, string> = {
@@ -49,9 +52,31 @@ test('the config accepts partial settings and rejects unknown or unsafe inputs',
     { alignment: 'middle' },
     { editorWidth: 50000 },
     { keys: null },
+    { plugins: { outline: 'on' } },
+    { plugins: { typo: true } },
   ])
     assert.throws(() => parseSettings(JSON.stringify(value), false))
   assert.throws(() => parseSettings('{"__proto__":{"vim":true}}', false))
+})
+
+test('saved preferences survive a plugin that was removed', () => {
+  const saved = JSON.stringify({
+    theme: 'dark',
+    plugins: { outline: false, retired: true },
+    keys: { retired: 'zz', new: 'zn' },
+  })
+  assert.throws(() => parseSettings(saved, false), /retired/)
+  const config = restoreSettings(saved, false)
+  assert.equal(config.theme, 'dark')
+  assert.equal(config.keys.new, 'zn')
+  assert.deepEqual(config.plugins, { ...defaults(false).plugins, outline: false })
+  assert.equal(Object.hasOwn(config.keys, 'retired'), false)
+})
+
+test('the default key of a plugin never displaces one that was already chosen', () => {
+  const config = parseSettings('{"keys":{"copy":"m"}}', false)
+  assert.equal(config.keys.copy, 'm')
+  assert.equal(config.keys.outline, '')
 })
 
 test('file search ranks basenames and grep keeps individual line matches', () => {

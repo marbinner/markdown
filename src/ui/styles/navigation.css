@@ -28,7 +28,7 @@ footer button svg {
 #account.connected {
   color: var(--accent);
 }
-.feature-status,
+.plugin-status,
 #position {
   margin-right: 14px;
   white-space: nowrap;

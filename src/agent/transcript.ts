@@ -1,5 +1,5 @@
 import type { Message } from '@earendil-works/pi-ai'
-import { icon } from '../ui/ui'
+import { icon } from '../ui/icons'
 import { settings } from '../core/config'
 import { renderer } from '../render/render'
 import { traceChannel } from '../notebook/store'

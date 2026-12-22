@@ -1,18 +1,25 @@
-import type { FeatureEditor } from '../../core/featureEditor'
-import type { Block, Heading } from '../../render/render'
-import { $, icon } from '../../ui/ui'
+import { Prec } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import type { Plugin } from '../../core/plugin'
+import type { PluginEditor } from '../../core/pluginEditor'
+import type { Heading } from '../../render/render'
+import { icon } from '../../ui/icons'
 import './style.css'
 
 type Row = { heading: Heading; button: HTMLButtonElement; parent?: Row }
 
-export function documentOutline(
-  editor: Pick<FeatureEditor, 'on' | 'open' | 'position'>,
-  close: () => void,
-) {
+function createOutline(editor: PluginEditor) {
+  const panel = editor.panel('outline', 'Document outline')
+  const nav = panel.element
+  nav.role = 'navigation'
+  const root = document.createElement('div')
+  root.id = 'outline-list'
+  nav.append(root)
+  // A narrow screen has no room beside the text. Open the outline above it
+  // for a moment there, without changing the saved preference.
+  const narrow = matchMedia('(max-width: 720px)')
+  let floating = false
   const jump = (line: number) => editor.open(editor.position().path, line)
-  const nav = $('#outline')
-  const root = $('#outline-list')
-  const floats = () => !nav.hidden && getComputedStyle(nav).position === 'absolute'
   let headings: Heading[] = []
   let rows: Row[] = []
   let current: Row | undefined
@@ -20,7 +27,7 @@ export function documentOutline(
   const folded = new Set<string>()
 
   function highlight() {
-    if (nav.hidden) return
+    if (!panel.open) return
     let low = 0,
       high = rows.length
     while (low < high) {
@@ -38,7 +45,7 @@ export function documentOutline(
     if (!root.contains(document.activeElement)) current.button.scrollIntoView({ block: 'nearest' })
   }
   function draw() {
-    if (nav.hidden) return
+    if (!panel.open) return
     root.replaceChildren()
     current = undefined
     rows = []
@@ -62,7 +69,7 @@ export function documentOutline(
       button.setAttribute('aria-label', label)
       button.title = label + ' · Line ' + line
       button.onclick = () => {
-        if (floats()) close()
+        if (panel.floats) toggle()
         jump(line)
       }
       bar.append(button)
@@ -102,7 +109,7 @@ export function documentOutline(
     if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === 'Escape') {
       event.preventDefault()
-      close()
+      toggle()
       return
     }
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -133,33 +140,96 @@ export function documentOutline(
     cursor = line
     highlight()
   })
-  return {
-    floats,
-    show(on: boolean) {
-      if (nav.hidden === !on) return
-      nav.hidden = !on
-      if (on) draw()
-    },
-    update(blocks: Block[]) {
-      const next = blocks.flatMap((block) => block.heading ?? [])
-      if (
-        next.length === headings.length &&
-        next.every(
-          ({ level, line, title, number }, i) =>
-            level === headings[i].level &&
-            line === headings[i].line &&
-            title === headings[i].title &&
-            number === headings[i].number,
-        )
+  editor.onRender((blocks) => {
+    const next = blocks.flatMap((block) => block.heading ?? [])
+    if (
+      next.length === headings.length &&
+      next.every(
+        ({ level, line, title, number }, i) =>
+          level === headings[i].level &&
+          line === headings[i].line &&
+          title === headings[i].title &&
+          number === headings[i].number,
       )
-        return
-      headings = next
-      draw()
-    },
-    move(direction: number) {
+    )
+      return
+    headings = next
+    draw()
+  })
+
+  function show() {
+    const on = narrow.matches ? floating : editor.settings.outline
+    if (panel.open === on) return
+    panel.show(on)
+    if (on) draw()
+  }
+  function toggle() {
+    if (narrow.matches) {
+      floating = !floating
+      show()
+    } else editor.saveSettings({ outline: !editor.settings.outline })
+    editor.focus()
+  }
+  function resized() {
+    if (!narrow.matches) floating = false
+    show()
+  }
+  editor.on('settings.changed', ({ fields }) => {
+    if (fields.includes('outline')) show()
+  })
+  editor.onEscape(() => {
+    if (!panel.floats) return false
+    toggle()
+    return true
+  })
+  narrow.addEventListener('change', resized)
+  cursor = editor.position().line
+  show()
+  return {
+    toggle,
+    open: () => panel.open,
+    /** Jump to the next or previous heading. */
+    move(direction: 1 | -1) {
       const next =
         direction > 0 ? headings.find((h) => h.line > cursor) : headings.findLast((h) => h.line < cursor)
       if (next) jump(next.line)
     },
+    stop: () => narrow.removeEventListener('change', resized),
   }
+}
+
+let active: ReturnType<typeof createOutline> | undefined
+
+// Alt with an arrow key moves between headings while the outline is open.
+function moveKeys(event: KeyboardEvent) {
+  if (!active?.open() || !event.altKey) return false
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return false
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return false
+  active.move(event.key === 'ArrowUp' ? -1 : 1)
+  return true
+}
+
+export const outline: Plugin = {
+  id: 'outline',
+  label: 'Document outline',
+  description: 'Lists the headings of the note beside the text.',
+  commands: {
+    outline: {
+      label: 'Toggle document outline',
+      leader: 'm',
+      shortcut: 'Ctrl Shift O',
+      phrases:
+        'table of contents, toc, headings, sections, section list, document structure, heading tree, outline sidebar, heading navigation, hierarchy',
+      menu: { label: 'Document outline', icon: 'ListTree', pressed: () => !!active?.open() },
+      run: () => active?.toggle(),
+    },
+  },
+  extensions: () => Prec.highest(EditorView.domEventHandlers({ keydown: moveKeys })),
+  start(editor) {
+    active = createOutline(editor)
+    return () => {
+      active?.stop()
+      active = undefined
+    }
+  },
 }

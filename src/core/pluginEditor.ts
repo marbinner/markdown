@@ -1,0 +1,152 @@
+import type { editor } from '../editor/editor'
+import type { preview } from '../editor/preview'
+import { visible, type Note } from '../notebook/notebook'
+import type { notebookSession } from '../notebook/notebookSession'
+import type { Store } from '../notebook/store'
+import type { Block } from '../render/render'
+import { picker } from '../search/picker'
+import { $, dialog, notify } from '../ui/ui'
+import { saveSettings, settings } from './config'
+import { editorEvents } from './events'
+import type { Scope } from './pluginHost'
+import type { Settings } from './settings'
+
+type NoteText = Readonly<Pick<Note, 'path' | 'text'>>
+
+function noteText({ path, text }: Note): NoteText {
+  return { path, text }
+}
+
+type Host = {
+  cm: Pick<ReturnType<typeof editor>, 'view' | 'position'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
+  store: Pick<Store, 'notes' | 'recent'>
+  onRender: ReturnType<typeof preview>['onRender']
+  openNote: (path: string, line?: number, column?: number) => void
+  command: (name: string, arg?: string) => void
+}
+
+// Everything a plugin can do. Each plugin gets its own copy, which takes back
+// whatever it registered when the plugin is turned off.
+export function pluginEditors({ cm, session, store, onRender, openNote, command }: Host) {
+  const { view } = cm
+  const escapes = new Set<() => boolean>()
+
+  function create(scope: Scope) {
+    return {
+      // Read
+      position: cm.position,
+      text: () => session.current().text,
+      notes: () => session.list().map(noteText),
+      settings: settings as Readonly<Settings>,
+
+      // React
+      on: ((type, listener) => {
+        const off = editorEvents.on(type, listener)
+        scope(off)
+        return off
+      }) as typeof editorEvents.on,
+      /** Receive the rendered note now and after every edit. */
+      onRender: (listener: (blocks: readonly Block[]) => void) => scope(onRender(listener)),
+      /** Handle Escape before Vim does. Return true if it closed something. */
+      onEscape(handler: () => boolean) {
+        escapes.add(handler)
+        scope(() => escapes.delete(handler))
+      },
+
+      // Act
+      open: openNote,
+      run: command,
+      saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
+      focus: () => view.focus(),
+      /** Insert text as one undoable edit. */
+      replaceSelection(text: string) {
+        view.dispatch({
+          ...view.state.replaceSelection(text),
+          userEvent: 'input.paste',
+          scrollIntoView: true,
+        })
+        view.focus()
+      },
+      /** Insert Markdown that needs lines of its own, such as a code block. */
+      insertBlock(markdown: string) {
+        const { from, to } = view.state.selection.main
+        const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
+        const insert = prefix + markdown + '\n'
+        view.dispatch({
+          changes: { from, to, insert },
+          selection: { anchor: from + insert.length },
+          scrollIntoView: true,
+          userEvent: 'input',
+        })
+        view.focus()
+      },
+
+      // Show
+      notify,
+      chooseNote(title: string, paths: Iterable<string>, choose: (note: NoteText) => void) {
+        if (dialog.open) return
+        const selected = session.current().path
+        const notes = new Map<string, Note>()
+        for (const path of paths) {
+          const note = visible(store.notes.get(path))
+          if (note) notes.set(path, note)
+        }
+        picker(
+          { title },
+          {
+            notes,
+            selected,
+            recent: store.recent,
+            run: command,
+            open(path) {
+              if (session.current().path !== selected)
+                return notify('The active note changed. Try again.')
+              const note = visible(store.notes.get(path))
+              if (note) choose(noteText(note))
+              else notify('Note no longer available')
+            },
+          },
+        )
+      },
+      /** Add a short text to the bar at the bottom. */
+      status(id: string): Pick<HTMLElement, 'textContent'> {
+        const item = document.createElement('span')
+        item.id = id
+        item.className = 'plugin-status'
+        $('#position').before(item)
+        scope(() => item.remove())
+        return item
+      },
+      /** Add a panel left of the text. It floats above it on narrow screens. */
+      panel(id: string, label: string) {
+        const element = document.createElement('section')
+        element.id = id
+        element.className = 'side-panel'
+        element.setAttribute('aria-label', label)
+        element.hidden = true
+        $('#editor').before(element)
+        scope(() => {
+          element.remove()
+          view.requestMeasure()
+        })
+        return {
+          element,
+          get open() {
+            return !element.hidden
+          },
+          get floats() {
+            return !element.hidden && getComputedStyle(element).position === 'absolute'
+          },
+          show(on: boolean) {
+            element.hidden = !on
+            view.requestMeasure()
+          },
+        }
+      },
+    }
+  }
+  return { create, escape: () => [...escapes].some((handler) => handler()) }
+}
+
+export type PluginEditor = ReturnType<ReturnType<typeof pluginEditors>['create']>

@@ -1,5 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai'
-import { $, icon, notify, message } from '../ui/ui'
+import { icon } from '../ui/icons'
+import { $, notify, message } from '../ui/ui'
 import { settings } from '../core/config'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'

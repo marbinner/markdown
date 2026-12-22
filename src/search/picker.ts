@@ -1,9 +1,11 @@
-import { $, dialog, icon, modal } from '../ui/ui'
+import { icon } from '../ui/icons'
+import { $, dialog, modal } from '../ui/ui'
 import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
 import { noteName, visible, visibleNotes, type Note } from '../notebook/notebook'
 import { settings } from '../core/config'
-import { definitions, commandSearch, type PaletteAction } from '../core/commands'
+import { commandSearch, type PaletteAction } from '../core/commands'
+import { coreCommands } from '../core/coreCommands'
 
 // A titled subset only offers existing notes supplied by the caller.
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | { title: string }
@@ -32,10 +34,10 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 }
 
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
-  const palette = mode === 'commands' ? commandSearch(settings.keys) : undefined
+  const palette = mode === 'commands' ? commandSearch(settings.keys, settings.plugins) : undefined
   const read = noteIndex()
   const subset = typeof mode === 'object'
-  const title = subset ? mode.title : definitions[mode].label
+  const title = subset ? mode.title : coreCommands[mode].label
   const content = mode === 'grepnotes'
   const creating = mode === 'new'
   const placeholder = subset
@@ -125,10 +127,8 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       return
     }
     dialog.close()
-    if (row.action?.execute) {
-      const [name, arg] = row.action.execute.split(' ')
-      opts.run(name, arg)
-    } else if (row.create) opts.run('edit', row.create)
+    if (row.action?.execute) opts.run(row.action.execute)
+    else if (row.create) opts.run('edit', row.create)
     else if (row.hit) opts.open(row.hit.path, row.hit.line, row.hit.column)
   }
   function draw() {

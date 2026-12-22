@@ -1,8 +1,6 @@
-import type { EditorView } from '@codemirror/view'
-import type { ActionId } from '../core/commands'
+import type { CoreCommand } from '../core/coreCommands'
 import { noteName, type Note } from '../notebook/notebook'
 import { exportNote } from '../render/export'
-import { clipboard } from '../editor/clipboard'
 import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
 import { hint } from './workspace'
 
@@ -16,14 +14,14 @@ window.addEventListener('appinstalled', () => (install = undefined))
 type Options = {
   current: () => Note
   list: () => Note[]
-  command: (name: ActionId) => void
+  command: (name: CoreCommand) => void
   html: () => Promise<string>
   add: (path: string, text: string) => void
   moveOrDelete: (note: Note, destination?: string) => Promise<void>
   linked: () => boolean
 }
 
-export function fileActions(view: EditorView, options: Options) {
+export function fileActions(options: Options) {
   const { current, list, command, html, add, moveOrDelete, linked } = options
   function rename() {
     const note = current()
@@ -79,29 +77,6 @@ export function fileActions(view: EditorView, options: Options) {
     }
     upload.value = ''
   }
-  clipboard(view, () => current().path)
-  function diagram(kind = 'flow') {
-    const examples = {
-      flow: 'flowchart LR\n  A[Idea] --> B[Draft] --> C[Publish]',
-      sequence: 'sequenceDiagram\n  Alice->>Bob: Question\n  Bob-->>Alice: Answer',
-      state: 'stateDiagram-v2\n  [*] --> Draft\n  Draft --> Published\n  Published --> [*]',
-      class: 'classDiagram\n  Document <|-- Note\n  Note : +String title',
-      er: 'erDiagram\n  NOTEBOOK ||--o{ NOTE : contains',
-      xy: 'xychart-beta\n  x-axis [Mon, Tue, Wed]\n  y-axis "Pages" 0 --> 10\n  bar [3, 8, 5]',
-    }
-    if (!Object.hasOwn(examples, kind)) return notify('Choose flow, sequence, state, class, er or xy.')
-    const example = examples[kind as keyof typeof examples]
-    const { from, to } = view.state.selection.main
-    const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
-    const code = prefix + '```mermaid\n' + example + '\n```\n'
-    view.dispatch({
-      changes: { from, to, insert: code },
-      selection: { anchor: from + code.length },
-      scrollIntoView: true,
-      userEvent: 'input',
-    })
-    view.focus()
-  }
   async function output(format: string) {
     try {
       await exportNote(format, current(), list(), html)
@@ -139,7 +114,6 @@ export function fileActions(view: EditorView, options: Options) {
   }
   return {
     rename,
-    diagram,
     remove,
     copyMarkdown,
     upload: () => upload.click(),

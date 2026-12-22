@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bindings, commandSearch, definitions, exNames, type CommandId } from '../src/core/commands.ts'
+import { bindings, commandIds, commandSearch, exNames, registerPlugins } from '../src/core/commands.ts'
+import { plugins } from '../src/plugins/index.ts'
 
+registerPlugins(plugins)
 const search = commandSearch(bindings)
 
 test('the palette ranks natural descriptions, reordered terms and partial words', () => {
-  const examples: [string, CommandId][] = [
+  const examples: [string, string][] = [
     ['How do I make my text bigger?', 'larger'],
     ['font size down', 'smaller'],
     ['make the writing column wider', 'wider'],
@@ -35,7 +37,7 @@ test('the palette ranks natural descriptions, reordered terms and partial words'
 })
 
 test('the palette distinguishes search scopes, file actions and export formats', () => {
-  const examples: [string, CommandId][] = [
+  const examples: [string, string][] = [
     ['find a file', 'open'],
     ['open files', 'open'],
     ['find in this file', 'findtext'],
@@ -55,7 +57,7 @@ test('the palette distinguishes search scopes, file actions and export formats',
 
 test('search phrases preserve original shortcuts, reference rows and label offsets', () => {
   assert.equal(search('')[0].action.execute, 'agent')
-  for (const id of Object.keys(definitions)) assert.equal(search(id)[0]?.action.execute, id, id)
+  for (const id of commandIds()) assert.equal(search(id)[0]?.action.execute, id, id)
   assert.equal(search(':settings')[0].action.execute, 'config')
   assert.equal(search('Control-Shift-F')[0].action.execute, 'grepnotes')
   assert.equal(search('Ctrl F')[0].action.execute, 'findtext')

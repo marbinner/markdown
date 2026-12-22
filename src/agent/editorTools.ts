@@ -1,5 +1,5 @@
 import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
-import { settings } from '../core/config'
+import { settings, touch } from '../core/config'
 import { readGuide, topics } from '../ui/guide'
 import { fontRange, parseSettings, widthRange, type Settings } from '../core/settings'
 import { tool } from './tool'
@@ -17,6 +17,7 @@ const patch = obj({
   outline: opt(bool()),
   numbered: opt(bool()),
   keys: opt(map(str({ maxLength: 4 }))),
+  plugins: opt(map(bool())),
   macros: opt(arr(str())),
   agent: opt(obj({ model: opt(str()), instructions: opt(str()) })),
 })
@@ -48,7 +49,7 @@ export function editorTools(apply: Apply) {
     ),
     tool(
       'update_settings',
-      'Apply only explicitly requested changes in this browser. Send changed fields together. keys and agent merge. macros replaces the list, so read it first. Model and instruction changes require local review.',
+      'Apply only explicitly requested changes in this browser. Send changed fields together. keys, plugins and agent merge. macros replaces the list, so read it first. Model and instruction changes require local review.',
       patch,
       (changes) => {
         const fields = Object.keys(changes) as Key[]
@@ -60,9 +61,10 @@ export function editorTools(apply: Apply) {
             ...settings,
             ...changes,
             keys: { ...settings.keys, ...changes.keys },
+            plugins: { ...settings.plugins, ...changes.plugins },
             agent: { ...settings.agent, ...changes.agent },
           }),
-          matchMedia('(pointer:coarse)').matches,
+          touch(),
         )
         const before = pick(settings, fields)
         const after = JSON.stringify(pick(next, fields))

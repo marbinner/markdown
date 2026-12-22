@@ -1,6 +1,7 @@
 import { saveSettings, settings } from '../core/config'
 import { checkInstructions } from '../core/settings'
-import { icon, message } from '../ui/ui'
+import { icon } from '../ui/icons'
+import { message } from '../ui/ui'
 import { systemPrompt } from './instructions'
 import type { Entry, Notebook } from './notebook'
 import { amount, usageLabel, usageParts, usageStats } from './usage'

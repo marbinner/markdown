@@ -2,7 +2,8 @@ import { account } from './account'
 import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 import type { Sync } from './sync'
-import { $, icon, body, modal, dialog, type Icon } from '../ui/ui'
+import { icon, type Icon } from '../ui/icons'
+import { $, body, modal, dialog } from '../ui/ui'
 
 export function showStatus(sync: Sync, store: Store, current: Note, saving: boolean) {
   const el = $('#status')

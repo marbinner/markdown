@@ -1,6 +1,5 @@
-import { bindings } from './commands.ts'
-export { bindings }
-export type Command = Exclude<keyof typeof bindings, 'find' | 'palette'>
+import { bindings, commandOwner, plugins } from './commands.ts'
+
 export type Settings = {
   agent: { model: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
@@ -15,7 +14,10 @@ export type Settings = {
   outline: boolean
   numbered: boolean
   macros: string[]
-  keys: typeof bindings
+  /** Which plugins are on, by id. */
+  plugins: Record<string, boolean>
+  /** Keys after Space, by command. */
+  keys: Record<string, string>
 }
 
 export const defaultSize = { editorWidth: 820, fontSize: 15 }
@@ -36,6 +38,7 @@ export function defaults(touch: boolean): Settings {
     outline: true,
     numbered: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
+    plugins: Object.fromEntries(plugins.map(({ id, enabled }) => [id, enabled ?? true])),
     keys: { ...bindings },
   }
 }
@@ -51,6 +54,33 @@ export function checkInstructions(value: unknown) {
   if (typeof value !== 'string') throw new Error('agent.instructions must be text.')
   if (/sk-or-[\w-]{10,}/i.test(value)) throw new Error('Keep API keys out of agent instructions.')
 }
+
+function upgradeKeys(keys: Record<string, string>) {
+  // Prefer a custom binding over the previous default for the same picker.
+  if (keys.findnote && keys.findnote !== 'ff' && (!keys.open || keys.open === 'o'))
+    keys.open = keys.findnote
+  if (keys.shortcuts && (!keys.commands || keys.commands === 'a')) keys.commands = keys.shortcuts
+  // Space s used to sync. Keep custom sync keys and migrate the old default.
+  if (!Object.hasOwn(keys, 'find') && keys.sync === 's') keys.sync = ''
+  delete keys.findnote
+  delete keys.shortcuts
+}
+
+// Core commands that got a default key after people had chosen their own.
+const laterKeys = new Set([
+  'open',
+  'find',
+  'palette',
+  'agent',
+  'commands',
+  'live',
+  'numbered',
+  'narrower',
+  'wider',
+  'smaller',
+  'larger',
+  'resetsize',
+])
 
 export function parseSettings(text: string, touch: boolean): Settings {
   const base = defaults(touch)
@@ -75,17 +105,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
     obj.lineNumbers = obj.lineNumbers === false ? 'off' : obj.relativeNumbers ? 'relative' : 'absolute'
   }
   delete obj?.relativeNumbers
-  // Prefer a custom binding over the previous default for the same picker.
-  const keys = obj?.keys
-  if (keys && typeof keys === 'object') {
-    if (keys.findnote && keys.findnote !== 'ff' && (!keys.open || keys.open === 'o'))
-      keys.open = keys.findnote
-    if (keys.shortcuts && (!keys.commands || keys.commands === 'a')) keys.commands = keys.shortcuts
-    // Space s used to sync. Keep custom sync keys and migrate the old default.
-    if (!Object.hasOwn(keys, 'find') && keys.sync === 's') keys.sync = ''
-    delete keys.findnote
-    delete keys.shortcuts
-  }
+  if (obj?.keys && typeof obj.keys === 'object') upgradeKeys(obj.keys)
   checkFields(obj, base, 'config')
   const config: Settings = { ...base, ...obj }
   for (const k of Object.keys(base) as (keyof Settings)[]) {
@@ -123,27 +143,19 @@ export function parseSettings(text: string, touch: boolean): Settings {
     !/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(config.agent.model)
   )
     throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
+  checkFields(config.plugins, base.plugins, 'plugins')
+  config.plugins = { ...base.plugins, ...config.plugins }
+  for (const [id, on] of Object.entries(config.plugins))
+    if (typeof on !== 'boolean') throw new Error('plugins.' + id + ' must be true or false.')
   checkFields(config.keys, bindings, 'keys')
   const supplied = config.keys
   config.keys = { ...bindings, ...supplied }
   // A newly introduced default must not invalidate an existing custom mapping.
-  for (const name of [
-    'open',
-    'find',
-    'palette',
-    'outline',
-    'agent',
-    'commands',
-    'live',
-    'numbered',
-    'narrower',
-    'wider',
-    'smaller',
-    'larger',
-    'resetsize',
-  ] as const) {
-    const key = bindings[name]
+  // That includes every plugin, whenever it was added.
+  for (const [name, key] of Object.entries(bindings)) {
     if (
+      key &&
+      (laterKeys.has(name) || commandOwner(name)) &&
       !Object.hasOwn(supplied, name) &&
       Object.values(supplied).some(
         (value) =>
@@ -162,6 +174,22 @@ export function parseSettings(text: string, touch: boolean): Settings {
     active.push(keys)
   }
   return config
+}
+
+// Plugins come and go between versions. Forget what a removed one saved
+// instead of rejecting the rest of the preferences with it.
+export function restoreSettings(saved: string, touch: boolean) {
+  const obj = JSON.parse(saved)
+  for (const [field, known] of [
+    ['plugins', defaults(touch).plugins],
+    ['keys', bindings],
+  ] as const) {
+    const values = obj?.[field]
+    if (!values || typeof values !== 'object') continue
+    if (field === 'keys') upgradeKeys(values)
+    for (const name of Object.keys(values)) if (!Object.hasOwn(known, name)) delete values[name]
+  }
+  return parseSettings(JSON.stringify(obj), touch)
 }
 
 export function migrate(storage: Pick<Storage, 'getItem'>, touch: boolean) {

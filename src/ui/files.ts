@@ -1,4 +1,5 @@
-import { $, icon } from './ui'
+import { icon } from './icons'
+import { $ } from './ui'
 import { saveSettings, settings } from '../core/config'
 import type { Note } from '../notebook/notebook'
 

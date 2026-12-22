@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/offline.mjs",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --experimental-strip-types --import ./tests/setup.ts --test tests/*.test.ts",
     "test:browser": "playwright test",
     "check": "npm test && npm run build && npm run test:browser",
     "benchmark": "node tests/benchmark.mjs && node tests/navigation-benchmark.mjs"

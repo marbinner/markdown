@@ -206,3 +206,36 @@ dialog details form {
 #toast:empty {
   display: none;
 }
+#plugins label {
+  display: flex;
+  flex-direction: row;
+  margin: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+#plugins strong,
+#plugins small {
+  display: block;
+}
+#plugins strong {
+  font-size: 14px;
+  font-weight: 560;
+}
+#plugins small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+#plugins input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

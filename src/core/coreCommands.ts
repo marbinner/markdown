@@ -1,0 +1,271 @@
+import type { Command } from './plugin.ts'
+
+// Stable IDs are shared by the palette, menus, keyboard router and Vim.
+export const coreCommands = {
+  agent: {
+    label: 'Agent chat · open, focus or hide',
+    leader: 'a',
+    shortcut: 'Ctrl K',
+    phrases:
+      'ask AI, ask a question, talk to assistant, open chat, start a chat, chat with agent, AI sidebar, close chat window, discuss or edit notes',
+  },
+  open: {
+    label: 'Find or create a note',
+    leader: 'o',
+    shortcut: 'Ctrl O',
+    aliases: ['files', 'find'],
+    phrases:
+      'find a file, open a file, find files, open files, files, find a note, open note, switch files, switch notes, open a different file, open recent files, go to note, find by name, search filenames, find document, quick open, fuzzy file search, telescope',
+  },
+  findtext: {
+    label: 'Find text in this note',
+    shortcut: 'Ctrl F',
+    phrases:
+      'vim search, forward search, find in file, find in note, search in file, search in this note, search current file, find in document',
+  },
+  search: {
+    label: 'Find and replace in this note',
+    phrases: 'replace all, replace text, substitute, search and replace',
+  },
+  grepnotes: {
+    label: 'Search note contents',
+    leader: 'fg',
+    shortcut: 'Ctrl Shift F',
+    aliases: ['grep'],
+    phrases:
+      'search all notes, find in files, find in all files, search across files, search in all files, search text in all files, find text in all notes, search in all notes, search all documents, global search, live grep, search everywhere',
+  },
+  notes: {
+    label: 'Toggle file sidebar',
+    leader: 'e',
+    shortcut: 'Ctrl B',
+    phrases:
+      'file browser, file explorer, file tree, folder tree, left sidebar, navigation bar, navbar, list all notes, all files, browse files',
+  },
+  new: {
+    label: 'New note',
+    leader: 'n',
+    phrases: 'new file, create note, create file, blank document, add note, start writing',
+  },
+  rename: {
+    label: 'Rename or move current note',
+    leader: 'r',
+    phrases: 'rename file, move file, change file name, change note title, move note to folder',
+  },
+  remove: {
+    label: 'Delete current note',
+    leader: 'd',
+    phrases: 'delete file, delete note, remove note, trash file, move note to trash',
+  },
+  previous: {
+    label: 'Switch to previous note',
+    leader: 'b',
+    phrases: 'last note, previous file, switch back, last opened file, jump to last file',
+  },
+  copy: {
+    label: 'Copy Markdown',
+    leader: 'y',
+    phrases:
+      'copy note, copy source, copy to clipboard, copy file contents, copy current note as markdown',
+  },
+  import: {
+    label: 'Import Markdown',
+    leader: 'i',
+    phrases: 'upload file, import note, load markdown file, open local file, import md',
+  },
+  write: {
+    label: 'Save current note',
+    leader: 'w',
+    shortcut: 'Ctrl S',
+    prefix: 'w',
+    phrases: 'save file, save note, save now, save changes, write to disk',
+  },
+  recover: {
+    label: 'Recover deleted notes and earlier drafts',
+    phrases:
+      'recover deleted files, restore deleted note, restore draft, local history, trash, undo delete, undelete file, lost notes, recycle bin',
+  },
+  versions: {
+    label: 'Version history',
+    leader: 'h',
+    phrases:
+      'previous versions, file history, note history, github history, restore old version, revision history',
+  },
+  commands: {
+    label: 'Commands and shortcuts',
+    leader: '?',
+    shortcut: 'Ctrl P',
+    aliases: ['help', 'palette'],
+    phrases:
+      'command palette, keybindings, keyboard shortcuts, key bindings, run command, search actions, hotkeys, shortcut list, keyboard help',
+  },
+  config: {
+    label: 'Edit settings · config.json',
+    leader: 'c',
+    shortcut: 'Ctrl ,',
+    aliases: ['settings'],
+    phrases:
+      'preferences, open settings, change settings, customize editor, keyboard settings, remap keys, keymap, edit config, change shortcuts, configure macros, latex macros, change agent model, edit preferences',
+  },
+  plugins: {
+    label: 'Turn plugins on or off',
+    phrases:
+      'extensions, add-ons, addons, optional features, manage plugins, enable plugin, disable plugin, install plugin',
+  },
+  live: {
+    label: 'Toggle inline live preview',
+    leader: 'vl',
+    phrases:
+      'live view, live mode, preview markdown, render markdown, math preview, render math, live math, formatted view, preview equations',
+  },
+  numbered: {
+    label: 'Toggle numbered mode · headings and equations',
+    leader: 'vn',
+    phrases:
+      'equation numbers, number equations, equation numbering, number math blocks, math numbering, heading numbers, heading numbering, number headings, section numbering, section numbers, number sections, number subsections, automatic numbering, latex numbering',
+  },
+  narrower: {
+    label: 'Decrease editor width',
+    leader: '[',
+    phrases:
+      'narrower, narrow column, shrink editor, reduce width, smaller width, shorter lines, less wide, narrow writing area',
+  },
+  wider: {
+    label: 'Increase editor width',
+    leader: ']',
+    phrases: 'wider, widen column, expand editor, longer lines, wider page, widen writing area',
+  },
+  smaller: {
+    label: 'Zoom out · smaller text',
+    leader: '-',
+    phrases:
+      'smaller font, shrink text, decrease font size, reduce text size, font size down, smaller letters, change font size, smaller math',
+  },
+  larger: {
+    label: 'Zoom in · larger text',
+    leader: '+',
+    phrases:
+      'bigger text, bigger font, larger font, increase font size, increase text size, enlarge text, font size up, bigger letters, change font size, bigger math',
+  },
+  resetsize: {
+    label: 'Reset width and zoom',
+    leader: '0',
+    phrases: 'reset font size, reset text size, default width, reset zoom, restore default size',
+  },
+  position: {
+    label: 'Cycle editor alignment',
+    leader: 'va',
+    phrases: 'move editor, change alignment, column position, align text',
+  },
+  theme: {
+    label: 'Toggle dark mode',
+    leader: 't',
+    phrases:
+      'dark theme, light mode, light theme, night mode, change theme, switch theme, day mode, color scheme, dark background',
+  },
+  export: {
+    label: 'Export notes',
+    leader: 'x',
+    phrases: 'export file, export current note, save as, download notes, export options',
+  },
+  account: {
+    label: 'GitHub account and sign in',
+    leader: 'g',
+    phrases:
+      'login, log in, log out, logout, sign out, connect github, link github account, set up git backup, disconnect github',
+  },
+  sync: {
+    label: 'Sync now',
+    leader: '',
+    phrases: 'sync notes, sync with github, save to github, back up notes, push changes, sync files',
+  },
+  repo: {
+    label: 'Open private GitHub repository',
+    phrases:
+      'open repo, open github, open notebook on github, view repository, open synced notes on github',
+  },
+  trace: {
+    label: 'Open agent trace',
+    shortcut: 'Ctrl Shift Enter',
+    phrases: 'agent logs, AI trace, model requests, debug agent, tool calls, chat history trace',
+  },
+  instructions: {
+    label: 'Edit agent instructions',
+    phrases:
+      'custom instructions, system prompt, agent preferences, AI instructions, agent rules, change agent behavior',
+  },
+  guide: {
+    label: 'Editor guide',
+    phrases:
+      'documentation, manual, editor help, how to, user guide, tutorial, read docs, help with settings, how to use the editor',
+  },
+  usage: {
+    label: 'Agent token usage and cost',
+    phrases:
+      'token count, AI cost, chat spending, how much did I spend, how many tokens have I used, usage statistics, model cost',
+  },
+  source: {
+    label: 'Show Markdown source',
+    phrases: 'raw markdown, plain text, source mode, edit source, markdown only, unformatted text',
+  },
+  left: { label: 'Align editor left', phrases: 'move editor left, align left, left align text' },
+  center: {
+    label: 'Center editor',
+    phrases:
+      'centre editor, center text, center column, align center, move editor to middle, center writing area',
+  },
+  right: { label: 'Align editor right', phrases: 'move editor right, align right, right align text' },
+  togglevim: {
+    label: 'Toggle Vim bindings',
+    phrases:
+      'vim mode, vim keys, vim keybindings, normal typing, normal text editor, modal editing, vim shortcuts',
+  },
+  togglewrap: {
+    label: 'Toggle line wrapping',
+    phrases: 'word wrap, wrap text, wrap long lines, soft wrap, line breaks, unwrap text',
+  },
+  numbers: {
+    label: 'Cycle line numbers',
+    phrases:
+      'line numbers, relative line numbers, absolute numbering, line numbering, gutter numbers, number lines',
+  },
+  'export html': {
+    label: 'Export current note as HTML',
+    phrases: 'save as html, download html, export as web page, html file',
+  },
+  'export md': {
+    label: 'Export current note as Markdown',
+    phrases:
+      'download markdown, download file, download a copy, save as md, save as markdown, export markdown, download this note, download current note',
+  },
+  'export pdf': {
+    label: 'Print or save as PDF',
+    phrases:
+      'print, print document, download pdf, export as pdf, save note as pdf, save file as pdf, create pdf, convert to pdf',
+  },
+  'export zip': {
+    label: 'Download all notes as ZIP',
+    phrases:
+      'download all notes, download all files, export all notes, backup, backup notebook, back up all notes, zip backup, download notebook, save everything',
+  },
+  wq: { label: 'Save and open files', phrases: 'save and quit, save and switch files' },
+  back: {
+    label: 'Go back',
+    shortcut: 'Alt ArrowLeft',
+    phrases:
+      'navigate back, jump backward, previous location, previous page, return to previous position',
+  },
+  forward: {
+    label: 'Go forward',
+    shortcut: 'Alt ArrowRight',
+    phrases: 'navigate forward, jump forward, next location, next page',
+  },
+  edit: {
+    label: 'Open or create by path',
+    prefix: 'e',
+    phrases: 'open by path, open path, create by filename',
+  },
+  quit: { label: 'Open the file picker', prefix: 'q', phrases: 'file picker, open picker' },
+} satisfies Record<string, Command>
+
+export type CoreCommand = keyof typeof coreCommands

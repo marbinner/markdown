@@ -2,7 +2,7 @@ import { autocompletion, acceptCompletion, type CompletionContext } from '@codem
 import { syntaxTree } from '@codemirror/language'
 import { Prec } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
-import type { Note } from '../../notebook/notebook'
+import type { PluginEditor } from '../../core/pluginEditor'
 
 function relative(from: string, to: string) {
   const folder = from.split('/').slice(0, -1)
@@ -17,7 +17,7 @@ function relative(from: string, to: string) {
   )
 }
 
-export function noteLinks(current: () => string, list: () => Note[]) {
+export function completeLinks(editor: PluginEditor) {
   function complete(context: CompletionContext) {
     const match = context.matchBefore(/\]\([^()\n]*$/)
     if (!match) return null
@@ -29,10 +29,11 @@ export function noteLinks(current: () => string, list: () => Note[]) {
       if (!node.parent) break
       node = node.parent
     }
-    const here = current()
+    const here = editor.position().path
     return {
       from: match.from + 2,
-      options: list()
+      options: editor
+        .notes()
         .filter((n) => n.path !== here)
         .map((n) => ({
           label: n.path,

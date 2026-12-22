@@ -1,4 +1,5 @@
 import { Decoration, MatchDecorator, ViewPlugin } from '@codemirror/view'
+import type { Plugin } from '../../core/plugin'
 import { inlineMath } from './inlineMath'
 import './style.css'
 
@@ -16,4 +17,10 @@ const decorateMath = ViewPlugin.define(
   { decorations: (p) => p.set },
 )
 
-export const mathEditing = [decorateMath, inlineMath]
+export const math: Plugin = {
+  id: 'math',
+  label: 'Math editing',
+  description:
+    'Highlights formulas in the source and previews inline equations while you type. Notes always render their math.',
+  extensions: () => [decorateMath, inlineMath],
+}

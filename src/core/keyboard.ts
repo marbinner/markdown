@@ -1,14 +1,13 @@
 import type { EditorView } from '@codemirror/view'
 import { shortcutKeys } from './commands'
 import { $, dialog } from '../ui/ui'
-import type { documentOutline } from '../plugins/outline'
 import type { files } from '../ui/files'
 
 export function bindKeyboard(
   view: EditorView,
   command: (id: string) => void,
   tree: ReturnType<typeof files>,
-  outline: ReturnType<typeof documentOutline>,
+  closePlugin: () => boolean,
   closeChat: () => void,
 ) {
   view.dom.addEventListener(
@@ -16,25 +15,10 @@ export function bindKeyboard(
     (event) => {
       if (event.key === 'Escape' && !event.isComposing && view.hasFocus) {
         if (tree.overlaysEditor()) tree.show(false)
-        else if (outline.floats()) command('outline')
-        else return // Let Vim handle its own modes, prefixes and selections.
+        else if (!closePlugin()) return // Let Vim handle its own modes, prefixes and selections.
         event.preventDefault()
         event.stopPropagation()
-        return
       }
-      if (
-        $('#outline').hidden ||
-        !event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.isComposing
-      )
-        return
-      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-      event.preventDefault()
-      event.stopPropagation()
-      outline.move(event.key === 'ArrowUp' ? -1 : 1)
     },
     true,
   )

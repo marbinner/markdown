@@ -1,26 +1,24 @@
-import type { FeatureEditor } from '../../core/featureEditor'
+import type { Plugin } from '../../core/plugin'
 
-export function wordCount(editor: Pick<FeatureEditor, 'on' | 'text' | 'status'>) {
-  const item = editor.status('words')
-  let timer: ReturnType<typeof setTimeout>
-  function update() {
-    clearTimeout(timer)
-    timer = setTimeout(() => {
-      const words =
-        editor
-          .text()
-          .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
-          .match(/[\p{L}\d]+/gu)?.length ?? 0
-      item.textContent = words + ' word' + (words === 1 ? '' : 's')
-    }, 180)
-  }
-  const offOpen = editor.on('note.opened', update)
-  const offChange = editor.on('document.changed', update)
-  update()
-  return () => {
-    offOpen()
-    offChange()
-    clearTimeout(timer)
-    item.remove()
-  }
+function count(text: string) {
+  const words = text.replace(/!\[[^\]]*\]\([^)]+\)/g, '').match(/[\p{L}\d]+/gu)?.length ?? 0
+  return words + ' word' + (words === 1 ? '' : 's')
+}
+
+export const wordCount: Plugin = {
+  id: 'word-count',
+  label: 'Word count',
+  description: 'Shows the length of the note in the bottom bar.',
+  start(editor) {
+    const item = editor.status('words')
+    let timer: ReturnType<typeof setTimeout>
+    function update() {
+      clearTimeout(timer)
+      timer = setTimeout(() => (item.textContent = count(editor.text())), 180)
+    }
+    editor.on('note.opened', update)
+    editor.on('document.changed', update)
+    update()
+    return () => clearTimeout(timer)
+  },
 }
