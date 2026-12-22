@@ -115,7 +115,7 @@ export function read(text: string): Doc {
   for (const line of doc) {
     if (typeof line === 'string') continue
     const first = known.get(line.id)
-    known.set(line.id, first ? blend(undefined, first, line, first.answers) : line)
+    known.set(line.id, first ? blend(undefined, first, line) : line)
   }
   return known.size === entriesOf(doc).length ? doc : edit(doc, known)
 }
@@ -163,8 +163,8 @@ export function edit(doc: Doc, changes: Changes): Doc {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-/** The answers without some others, each of which counts once. */
-function without(answers: readonly Answer[], others: readonly Answer[]) {
+/** The answers without some others, each of which takes away one. */
+function without(answers: readonly Answer[], others: readonly Answer[] = []) {
   const left = [...others]
   return answers.filter((answer) => {
     const at = left.findIndex((other) => same(answer, other))
@@ -174,19 +174,22 @@ function without(answers: readonly Answer[], others: readonly Answer[]) {
 }
 
 /**
- * Combine two versions of an entry. When both have new answers, all of them
- * count. `shared` are the answers that they have in common.
+ * Combine two versions of an entry. New answers from both count. The same grade
+ * on the same day in both counts once, since one can be a copy of the other,
+ * for example after an upload whose reply got lost.
  */
-function blend(before: Entry | undefined, mine: Entry, theirs: Entry, shared: readonly Answer[]): Entry {
+function blend(before: Entry | undefined, mine: Entry, theirs: Entry): Entry {
   const changed = (key: keyof Entry) => !same(before?.[key], mine[key])
   const result = { ...theirs }
   const take = <K extends keyof Entry>(key: K) => changed(key) && (result[key] = mine[key])
-  for (const key of ['title', 'path', 'kind', 'print', 'on', 'due', 'gone', 'answers'] as const)
-    take(key)
-  const others = without(theirs.answers, shared)
-  if (!changed('answers') || !others.length) return result
+  for (const key of ['title', 'path', 'kind', 'print', 'on', 'due', 'gone'] as const) take(key)
+  if (!changed('answers')) return result
+  const others = without(
+    without(theirs.answers, before?.answers),
+    without(mine.answers, before?.answers),
+  )
   const answers = [...mine.answers, ...others].sort((a, b) => a.day.localeCompare(b.day))
-  return { ...result, answers, due: dueAfter(answers) ?? result.due }
+  return { ...result, answers, due: others.length ? dueAfter(answers) : mine.due }
 }
 
 /**
@@ -203,11 +206,7 @@ export function carry(before: Doc | undefined, mine: Doc, theirs: Doc): Doc {
     const origin = old.get(id)
     const other = others.get(id)
     if (other) {
-      if (!same(entry, other) && !same(entry, origin)) {
-        // Without a common version, the same answer on the same day counts once.
-        const shared = before ? (origin?.answers ?? []) : entry.answers
-        changes.set(id, blend(origin, entry, other, shared))
-      }
+      if (!same(entry, other) && !same(entry, origin)) changes.set(id, blend(origin, entry, other))
     } else if (!origin || decided(origin, entry)) changes.set(id, entry)
   }
   for (const [id, entry] of others) {

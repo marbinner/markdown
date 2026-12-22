@@ -447,6 +447,26 @@ test('a review becomes one commit, and two devices never clash', async ({ browse
   await context.close()
 })
 
+test('answers sync when someone leaves in the middle', async ({ page }) => {
+  const github = repository({
+    'Measure.md': measure,
+    'Review.md': '- [x] [Measure](Measure.md "all cards")\n',
+  })
+  await github.install(page)
+  await connect(page)
+  await openNote(page, 'Measure.md')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  await start(page)
+  await give(page, 'Fatou', '3')
+  await expect(question(page)).toHaveText('Null set')
+  // A phone may stop the page a moment later.
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await expect.poll(() => github.text('Review.md'), { timeout: 5000 }).toMatch(/\[Fatou\].* good\n/)
+})
+
 test('a review leaves the note alone in the reading view, and ends with the plugin', async ({
   page,
 }) => {

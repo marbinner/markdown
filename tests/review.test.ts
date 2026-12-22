@@ -498,6 +498,16 @@ test('two devices that review on the same day end up with all answers', () => {
     assert.equal(find(deck([analysis], merged), 'Baire').entry?.due, dueAfter(both))
   }
 
+  // The same grade twice counts once, also if one device has the other's answer already.
+  const copy = answer(deck([analysis], first), 'Baire', good())
+  const reached = combine(base, copy, second)!
+  assert.deepEqual(answers(reached)[0], both)
+  assert.equal(combine(base, copy, reached), reached)
+  // The day fits the answers, also if the other device has nothing new.
+  const failed = answer(deck([analysis], base), 'Baire', again())
+  const twice = answer(deck([analysis], base), 'Baire', good(), again())
+  assert.equal(find(deck([analysis], combine(base, twice, failed)), 'Baire').entry?.due, day)
+
   // Both start with a file of their own, and meet later.
   const alone = combine(undefined, answer(deck([analysis]), 'Baire', good()), theirs)!
   assert.deepEqual(answers(alone), [[good('2026-12-10'), good()], undefined, [again()]])

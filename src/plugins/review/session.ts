@@ -106,9 +106,10 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
   const { signal } = stop
   // Keys work wherever the focus is.
   document.addEventListener('keydown', press, { signal })
-  document.addEventListener('visibilitychange', () => document.hidden && save(), { signal })
-  // Before the notebook puts away what is not saved yet.
-  window.addEventListener('pagehide', save, { signal, capture: true })
+  // Before the notebook puts away and syncs what is new.
+  const early = { signal, capture: true }
+  document.addEventListener('visibilitychange', () => document.hidden && save(), early)
+  window.addEventListener('pagehide', save, early)
   const close = editor.dialog('Review', root, () => {
     stop.abort()
     save()
