@@ -91,16 +91,6 @@
   }
 }
 @media print {
-  :root {
-    color-scheme: light;
-    --bg: white;
-    --text: #263037;
-    --heading: #152329;
-    --accent: #137263;
-    --soft: #f5f7f7;
-    --tint: #eef8f5;
-    --border: #dee4e5;
-  }
   #app,
   #menu,
   dialog,

@@ -32,27 +32,30 @@
   color: var(--text);
   background: var(--bg);
 }
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #20252b;
-  --soft: #292f37;
-  --editor: #191e23;
-  --border: #343c44;
-  --faint: #2c3339;
-  --text: #dce2e6;
-  --heading: #f2f6f8;
-  --muted: #abb7c1;
-  --weak: #84919c;
-  --accent: #74d6bf;
-  --tint: #203c37;
-  --hover: #323a41;
-  --math: #d2a5f4;
-  --blue: #91b5f6;
-  --code: #e5ac88;
-  --active: #243330;
-  --selection: #365b8a;
-  --danger: #f08b86;
-  --shadow: 0 12px 45px #0004;
+/* Paper is light in every theme. */
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #20252b;
+    --soft: #292f37;
+    --editor: #191e23;
+    --border: #343c44;
+    --faint: #2c3339;
+    --text: #dce2e6;
+    --heading: #f2f6f8;
+    --muted: #abb7c1;
+    --weak: #84919c;
+    --accent: #74d6bf;
+    --tint: #203c37;
+    --hover: #323a41;
+    --math: #d2a5f4;
+    --blue: #91b5f6;
+    --code: #e5ac88;
+    --active: #243330;
+    --selection: #365b8a;
+    --danger: #f08b86;
+    --shadow: 0 12px 45px #0004;
+  }
 }
 * {
   box-sizing: border-box;

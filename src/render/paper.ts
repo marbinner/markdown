@@ -13,24 +13,27 @@ export function mountPage(html: string) {
 
 /**
  * On paper an equation wraps between its terms, but a table or a fraction does
- * not. Note how much each has to shrink. Needs the fonts to be ready.
+ * not. Note how much each has to shrink, and the room that its tag needs. The
+ * formula stays in the center, so both sides get that room. Needs the fonts to
+ * be ready.
  */
 export function fitToPage(article: HTMLElement) {
-  const padding = (el: Element) => {
-    const { paddingLeft, paddingRight } = getComputedStyle(el)
-    return parseFloat(paddingLeft) + parseFloat(paddingRight)
-  }
   const sizes = Array.from(article.querySelectorAll<HTMLElement>('.katex-display'), (display) => {
     const terms = display.querySelector('.katex-html')!
-    const room = display.getBoundingClientRect().width - padding(display) - padding(terms)
+    const tag = terms.querySelector(':scope > .katex-tag')?.lastElementChild
+    const side = tag?.getBoundingClientRect().width ?? 0
+    const room = display.querySelector('.katex')!.getBoundingClientRect().width - 2 * side
     const widths = Array.from(
       terms.querySelectorAll(':scope > .katex-base'),
       (term) => term.getBoundingClientRect().width,
     )
-    return { display, fit: room / Math.max(1, ...widths) }
+    return { display, side, fit: room / Math.max(1, ...widths) }
   })
-  for (const { display, fit } of sizes)
-    // A numbered equation is often exactly as wide as its room.
-    if (fit < 0.999) display.style.setProperty('--fit', String(Math.floor(fit * 1000) / 1000))
+  for (const { display, side, fit } of sizes) {
+    if (side) display.style.setProperty('--side', side + 'px')
+    // A numbered equation is often exactly as wide as its room. Letters can be
+    // a little wider in print than on the screen, so leave some space.
+    if (fit < 0.999) display.style.setProperty('--fit', (fit * 0.99).toFixed(3))
+  }
   article.removeAttribute('style')
 }

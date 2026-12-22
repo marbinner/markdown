@@ -150,11 +150,23 @@ article > :first-child {
 .live-block {
   contain: inline-size;
 }
-/* KaTeX draws tags on top of a wide equation. Leave room for them. Equal
-   sides keep the formula in the center. */
-:is(article, .live-block) .katex-html:has(> .katex-tag) {
-  min-width: max-content;
-  padding-inline: 2.6em;
+/* KaTeX draws tags on top of a wide equation. Put them behind it, and center a
+   short one with an equal space in front. Not across several lines, though. */
+@media screen {
+  :is(article, .live-block) .katex-html:has(> .katex-tag):not(:has(> .katex-newline)) {
+    display: flex;
+    align-items: baseline;
+    min-width: max-content;
+  }
+  :is(article, .live-block) .katex-html:has(> .katex-tag):not(:has(> .katex-newline))::before {
+    content: '';
+    flex: 1;
+  }
+  :is(article, .live-block) .katex-html:not(:has(> .katex-newline)) > .katex-tag {
+    position: static;
+    flex: 1;
+    text-align: right;
+  }
 }
 /* Equal outer tracks center short equations. On a narrow line the tag
    retains its space and only the formula scrolls. */
@@ -176,12 +188,13 @@ article > :first-child {
   justify-self: end;
   padding-left: 0.8em;
   font-family: KaTeX_Main, serif;
+  font-style: normal;
   white-space: nowrap;
 }
 /* Tags inside a formula look the same: as large as the text around it. */
 :is(article, .live-block) .katex-tag :is(.equation-number, .text) {
   font-size: 0.82em;
-  padding: 0;
+  padding-left: 0.8em;
 }
 :is(article, .live-block) .katex-tag .vlist {
   text-align: right;
@@ -266,8 +279,8 @@ article > :first-child {
   :is(article, .live-block) :is(.katex-display, table) {
     overflow: visible;
   }
-  /* A wide equation wraps between its terms. What is still too wide shrinks,
-     see paper.ts. */
+  /* A wide equation wraps between its terms. What is still too wide shrinks.
+     See paper.ts, which measures both values. */
   :is(article, .live-block) .katex-display {
     font-size: calc(1.14em * var(--fit, 1));
   }
@@ -275,12 +288,13 @@ article > :first-child {
     white-space: normal;
   }
   :is(article, .live-block) .katex-display .katex-html {
-    min-width: 0;
+    padding-inline: var(--side, 0);
   }
   :is(article, .live-block) .katex-html:not(:has(> .katex-tag)) > .katex-base {
     margin-block: 0.15em;
   }
+  /* Tags stay readable, unless the rows come too close to each other. */
   :is(article, .live-block) .katex-tag :is(.equation-number, .text) {
-    font-size: calc(0.82em / var(--fit, 1));
+    font-size: calc(0.82em * min(1 / var(--fit, 1), 2));
   }
 }

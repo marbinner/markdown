@@ -76,7 +76,8 @@ export async function exportNote(
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
   )
   const style = doc.createElement('style')
-  style.textContent = (await inlineStyles()) + '\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
+  style.textContent =
+    (await inlineStyles()) + '\nbody{margin:0}\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
   doc.head.append(style)
   const copy = doc.adoptNode(page)
   // Give headings the names that [links](#like-this) use.
