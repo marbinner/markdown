@@ -92,6 +92,23 @@ test('edits match once, apply together and cannot overwrite a concurrent change'
   assert.equal(notes.get('A.md')!.text, 'Second\nThird\nUser typing')
 })
 
+test('embedded images are left out of reads and can never be overwritten by the stand-in', async () => {
+  const { notes, call } = fixture()
+  const image = '![Plot](data:image/png;base64,' + 'iVBORw0KGgo'.repeat(6000) + ')'
+  notes.get('A.md')!.text = 'First\n' + image + '\nLast'
+  const text = await call('read', { path: 'A.md' })
+  assert.equal(text, 'First\n![Plot](data:image/png;base64,[image data omitted])\nLast')
+  assert.ok((await call('grep', { pattern: 'Plot' })).length < 100)
+  await assert.rejects(call('write', { path: 'A.md', content: 'New' }), /Use edit instead/)
+  for (const edits of [
+    [{ oldText: 'Last', newText: text }],
+    [{ oldText: '[image data omitted]', newText: '' }],
+  ])
+    await assert.rejects(call('edit', { path: 'A.md', edits }), /Keep embedded images/)
+  await call('edit', { path: 'A.md', edits: [{ oldText: 'Last', newText: 'End' }] })
+  assert.equal(notes.get('A.md')!.text, 'First\n' + image + '\nEnd')
+})
+
 test('undo keeps sync metadata, reverses creations and refuses to overwrite later edits', async () => {
   const { notes, log, call } = fixture()
   await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'First one' }] })

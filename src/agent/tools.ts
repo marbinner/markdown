@@ -29,6 +29,16 @@ function listed(items: string[], limit: number) {
   return text || 'No matches.'
 }
 
+// An embedded image is tens of thousands of characters that a text model can't
+// see. Leave its data out of what the agent reads, and never save the stand-in.
+const imageData = /(data:image\/[\w.+-]+;base64,)[\w+/=]{64,}/g
+const omitted = '[image data omitted]'
+const withoutImages = (text: string) => text.replace(imageData, '$1' + omitted)
+function keepImages(text: string) {
+  if (text.includes(omitted))
+    throw new Error('Keep embedded images. Use edit on the text around them and leave their data alone.')
+}
+
 const clean = (path: string) => path.replace(/^(?:\.\/)+/, '')
 
 // Like Pi, match all replacements against the original text. Never partially
@@ -75,6 +85,8 @@ export function notebookTools(book: Notebook, run: string) {
     const current = visible(notes.get(path))
     if (current?.text !== versions.get(path))
       throw new Error('File changed. Read it again before editing.')
+    if (current && whole && withoutImages(current.text) !== current.text)
+      throw new Error('This note has embedded images that write would erase. Use edit instead.')
     if (current && whole && !read.has(path))
       throw new Error(
         'Read the complete existing note before overwriting it, or use edit for targeted changes.',
@@ -104,6 +116,7 @@ export function notebookTools(book: Notebook, run: string) {
       const path = file(args.path)
       const note = notes.get(path)
       if (!note) throw new Error('Note not found: ' + path)
+      for (const { oldText, newText } of args.edits) keepImages(oldText + newText)
       return save(path, replaceExact(lineFeeds(note.text), args.edits), false)
     },
   )
@@ -159,7 +172,7 @@ export function notebookTools(book: Notebook, run: string) {
           let line = 0
           for (const s of lineFeeds(n.text).split('\n')) {
             line++
-            if (re.test(s)) hits.push(n.path + ':' + line + ': ' + s.slice(0, 500))
+            if (re.test(s)) hits.push(n.path + ':' + line + ': ' + withoutImages(s).slice(0, 500))
             if (hits.length > Math.min(500, limit)) return listed(hits, Math.min(500, limit))
           }
         }
@@ -168,7 +181,7 @@ export function notebookTools(book: Notebook, run: string) {
     ),
     tool(
       'read',
-      'Read a Markdown note. offset is the first line (1-based), limit is a line count.',
+      'Read a Markdown note. offset is the first line (1-based), limit is a line count. The data of embedded images is left out.',
       obj({
         path,
         offset: opt(int({ minimum: 1 })),
@@ -178,7 +191,7 @@ export function notebookTools(book: Notebook, run: string) {
         const path = file(args.path)
         const note = notes.get(path)
         if (!note) throw new Error('Note not found: ' + path)
-        const lines = lineFeeds(note.text).split('\n')
+        const lines = withoutImages(lineFeeds(note.text)).split('\n')
         const start = (args.offset ?? 1) - 1
         if (start >= lines.length) throw new Error('File has ' + lines.length + ' lines.')
         const end = Math.min(start + (args.limit ?? 2000), lines.length)
@@ -199,7 +212,10 @@ export function notebookTools(book: Notebook, run: string) {
       'write',
       'Create or replace an entire Markdown note. Read an existing note first. Prefer edit for targeted changes.',
       obj({ path, content: str() }),
-      (args) => save(file(args.path), lineFeeds(args.content), true),
+      (args) => {
+        keepImages(args.content)
+        return save(file(args.path), lineFeeds(args.content), true)
+      },
     ),
   ]
 }
