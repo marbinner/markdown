@@ -1,5 +1,6 @@
 import type { Plugin } from '../core/plugin'
 import { diagrams } from './diagrams'
+import { frontMatter } from './front-matter'
 import { links } from './links'
 import { math } from './math'
 import { outline } from './outline'
@@ -16,6 +17,7 @@ export const plugins: Plugin[] = [
   math,
   theorems,
   tasks,
+  frontMatter,
   links,
   paste,
   templates,

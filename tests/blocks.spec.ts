@@ -1,0 +1,258 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Page } from '@playwright/test'
+import { ask, enterKey, open, router, writeNote } from './agentMock'
+
+async function start(page: Page, text: string) {
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page
+    .locator('#upload')
+    .setInputFiles({ name: 'Note.md', mimeType: 'text/markdown', buffer: Buffer.from(text) })
+  await expect(page.locator('#filename')).toHaveText('Note.md')
+  await page.locator('.cm-content').focus()
+}
+async function run(page: Page, command: string) {
+  await page.keyboard.type(':' + command)
+  await page.keyboard.press('Enter')
+}
+async function switchPlugin(page: Page, name: string, on: boolean) {
+  await run(page, 'plugins')
+  await page.getByRole('checkbox', { name }).setChecked(on)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+}
+async function exported(page: Page) {
+  const [file] = await Promise.all([page.waitForEvent('download'), run(page, 'export html')])
+  return readFile((await file.path())!, 'utf8')
+}
+const names = (page: Page) => page.locator('.live-block .callout-name')
+const outline = (page: Page) => page.locator('#outline .section-link')
+
+const theorems = String.raw`Start with \ref{thm:fatou}.
+
+# Results
+
+> [!definition] Simple
+> Text
+
+> [!theorem] Fatou \label{thm:fatou}
+> Let $x$ and
+>
+> $$a \label{eq}$$
+
+> [!proof]
+> ## Step
+>
+> By \eqref{eq}.
+
+End`
+
+test('theorem blocks are numbered, stay out of the outline and can be referred to', async ({ page }) => {
+  await start(page, theorems)
+  await page.keyboard.type('G')
+  await expect(names(page)).toHaveText(['Definition 1 (Simple). ', 'Theorem 2 (Fatou). ', 'Proof. '])
+  await expect(page.locator('.live-block .equation-number')).toHaveText('(1)')
+  await expect(page.locator('.proof-end')).toHaveCount(1)
+  await expect(outline(page)).toHaveText(['1 Results'])
+  const reference = page.locator('.live-block .equation-link', { hasText: '2' })
+  await reference.click({ modifiers: ['ControlOrMeta'] })
+  await expect(page.locator('.cm-activeLine')).toHaveText('> [!theorem] Fatou \\label{thm:fatou}')
+  // Its source is an ordinary block. The others keep their numbers.
+  await expect(names(page)).toHaveText(['Definition 1 (Simple). ', 'Proof. '])
+  await page.keyboard.type('gggf')
+  await expect(page.locator('#toast')).toContainText('Place the cursor on a link')
+  await page.keyboard.type('fmgf')
+  await expect(page.locator('.cm-activeLine')).toContainText('[!theorem]')
+  await run(page, 'numbered')
+  await page.keyboard.type('G')
+  await expect(names(page)).toHaveText(['Definition (Simple). ', 'Theorem (Fatou). ', 'Proof. '])
+})
+
+test('turning the plugin off and on redraws the note and leaves nothing behind', async ({ page }) => {
+  await start(page, theorems)
+  await page.keyboard.type('G')
+  await expect(names(page)).toHaveCount(3)
+  const styled = () =>
+    page.evaluate(() =>
+      [...document.styleSheets].some((sheet) =>
+        [...sheet.cssRules].some((rule) => rule.cssText.includes('.callout')),
+      ),
+    )
+  expect(await styled()).toBe(true)
+  await switchPlugin(page, 'Theorems and notes', false)
+  await expect(names(page)).toHaveCount(0)
+  await expect(page.locator('.live-block blockquote').first()).toContainText('[!definition] Simple')
+  expect(await styled()).toBe(false)
+  expect(await exported(page)).not.toContain('callout')
+  await switchPlugin(page, 'Theorems and notes', true)
+  await expect(names(page)).toHaveCount(3)
+  expect(await styled()).toBe(true)
+})
+
+test('exports keep the design of the blocks and leave out what only helps while writing', async ({
+  page,
+}) => {
+  await start(
+    page,
+    '---\ntitle: "Measure & integral"\nsecret: 1\n---\n\n# Intro\n\n' +
+      '> [!theorem] \\label{a}\n> Text\n\n- [x] Done\n\nBy \\ref{a}',
+  )
+  await page.keyboard.type('G')
+  await expect(page.locator('.live-block .front-matter')).toContainText('secret: 1')
+  await expect(outline(page)).toHaveText(['1 Intro'])
+  const html = await exported(page)
+  expect(html).toContain('<title>Measure &amp; integral</title>')
+  expect(html).not.toContain('secret')
+  expect(html).toMatch(/\.callout\s*\{/)
+  expect(html).toMatch(/\.task-box\s*\{/)
+  expect(html).toContain('id="equation:a"')
+  expect(html).toContain('href="#equation:a"')
+
+  await page.emulateMedia({ media: 'print' })
+  await page.evaluate(() => dispatchEvent(new Event('beforeprint')))
+  const paper = page.locator('body > article')
+  await expect(paper.locator('.callout')).toHaveCSS('font-style', 'italic')
+  await expect(paper.locator('.task-box')).toHaveAttribute('aria-checked', 'true')
+  await expect(paper).not.toContainText('secret')
+})
+
+test('front matter opens its source, which stays quiet', async ({ page }) => {
+  await start(page, '---\ntitle: Lecture\n---\n\nText\n\nEnd')
+  await page.keyboard.type('G')
+  await page.locator('.front-matter').click()
+  const line = page.locator('.cm-line', { hasText: 'title: Lecture' })
+  await expect(line).toBeVisible()
+  const weight = () => line.evaluate((el) => getComputedStyle(el.querySelector('span') ?? el).fontWeight)
+  expect(await weight()).toBe('400')
+  await switchPlugin(page, 'Front matter', false)
+  expect(await weight()).toBe('700')
+  await page.keyboard.type('G')
+  await expect(page.locator('.live-block h2')).toHaveText('1 title: Lecture')
+})
+
+const list = `Top
+
+- [ ] Same
+- [ ] Same
+
+  - [x] Same
+
+> 1. Text
+>
+> 2. [ ] Same
+
+End`
+const boxes = (page: Page) => page.locator('.live-block .task-box')
+const ticks = (page: Page) =>
+  boxes(page).evaluateAll((all) => all.map((box) => box.getAttribute('aria-checked') === 'true'))
+const position = (page: Page) => page.locator('#position').textContent()
+
+test('a click ticks the right box without moving the cursor or showing the source', async ({ page }) => {
+  await start(page, list)
+  await expect(boxes(page)).toHaveCount(4)
+  const before = await position(page)
+  // Watch for source that shows up, if only for a moment.
+  await page.evaluate(() => {
+    const watch = window as unknown as { shown: string[] }
+    watch.shown = []
+    new MutationObserver(() => {
+      for (const line of document.querySelectorAll('.cm-line'))
+        if (line.textContent?.includes('Same')) watch.shown.push(line.textContent)
+    }).observe(document.querySelector('.cm-content')!, { childList: true, subtree: true })
+  })
+  await boxes(page).nth(1).click()
+  await boxes(page).nth(3).click()
+  await boxes(page).nth(2).click()
+  expect(await ticks(page)).toEqual([false, true, false, true])
+  expect(await position(page)).toBe(before)
+  expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([])
+  // Vim goes to each change that it takes back.
+  await page.keyboard.type('u')
+  await expect(page.locator('.cm-activeLine')).toHaveText('  - [x] Same')
+  await page.keyboard.type('u')
+  await expect(page.locator('.cm-activeLine')).toHaveText('> 2. [ ] Same')
+  await page.keyboard.type('gg')
+  await expect(boxes(page)).toHaveCount(4)
+  expect(await ticks(page)).toEqual([false, true, true, false])
+
+  // The words next to a box still open the source, at that place.
+  await page.locator('.live-block li', { hasText: 'Same' }).last().click()
+  await expect(page.locator('.cm-activeLine')).toHaveText('> 2. [ ] Same')
+  await page.keyboard.type('gg')
+  await expect(boxes(page)).toHaveCount(4)
+  await boxes(page)
+    .first()
+    .click({ modifiers: ['Shift'] })
+  await expect(page.locator('.cm-line', { hasText: '- [ ] Same' }).first()).toBeVisible()
+})
+
+test('a box works right after a note opens and while other edits are drawn', async ({ page }) => {
+  await start(page, list)
+  await expect(boxes(page)).toHaveCount(4)
+  await run(page, 'e Other')
+  await expect(page.locator('#filename')).toHaveText('Other.md')
+  await page.keyboard.type('i- [x] Other')
+  await page.keyboard.press('Escape')
+  await run(page, 'previous')
+  await expect(page.locator('#filename')).toHaveText('Note.md')
+  await boxes(page).first().click()
+  await expect.poll(() => ticks(page)).toEqual([true, false, true, false])
+  // Both in one go, so that the note cannot be drawn in between.
+  await page.keyboard.type('A')
+  await page.evaluate(async () => {
+    document.execCommand('insertText', false, ' changed')
+    await Promise.resolve()
+    const at = { bubbles: true, cancelable: true }
+    const box = document.querySelector<HTMLElement>('.live-block .task-box')!
+    box.dispatchEvent(new MouseEvent('mousedown', at))
+    box.dispatchEvent(new MouseEvent('click', at))
+  })
+  await expect.poll(() => ticks(page)).toEqual([false, false, true, false])
+  await expect(page.locator('.cm-line').first()).toHaveText('Top changed')
+})
+
+test('the keyboard ticks the item at the cursor and makes new tasks', async ({ page }) => {
+  await start(page, list)
+  const line = page.locator('.cm-activeLine')
+  await page.keyboard.type('2jw k')
+  await expect(line).toHaveText('- [x] Same')
+  await run(page, 'check')
+  await expect(line).toHaveText('- [ ] Same')
+  await page.keyboard.type('G4k k')
+  await expect(line).toHaveText('> 1. [ ] Text')
+  await page.keyboard.type('u')
+  await expect(line).toHaveText('> 1. Text')
+  await page.keyboard.type('gg k')
+  await expect(page.locator('#toast')).toContainText('Place the cursor on a list item')
+  await expect(line).toHaveText('Top')
+})
+
+test('a command inserts a theorem with the cursor in it', async ({ page }) => {
+  await start(page, 'Before\n\n\n\nAfter')
+  await page.keyboard.type('2j')
+  await run(page, 'theorem lemma')
+  await expect(page.locator('.cm-activeLine')).toHaveText('>')
+  await page.keyboard.type('ALet $x$')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('G')
+  await expect(names(page)).toHaveText(['Lemma 1. '])
+  await expect(page.locator('.live-block .callout .katex')).toHaveCount(1)
+  await expect(page.locator('.cm-activeLine')).toHaveText('After')
+})
+
+test('chat replies use the same blocks, and boxes in them are only a picture', async ({ page }) => {
+  const { errors } = await router(page, ['> [!lemma] Zorn\n> Text\n\n- [x] Done'])
+  await writeNote(page, 'Math', 'Text')
+  await open(page)
+  await enterKey(page)
+  await ask(page, 'Prove it')
+  const reply = page.locator('.chat-reply article')
+  await expect(reply.locator('.callout-name')).toHaveText('Lemma (Zorn). ')
+  await reply.locator('.task-box').click()
+  await expect(reply.locator('.task-box')).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('Escape')
+  await switchPlugin(page, 'Theorems and notes', false)
+  await expect(reply.locator('blockquote')).toContainText('[!lemma] Zorn')
+  expect(errors).toEqual([])
+})
