@@ -122,6 +122,9 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
       style.top = tops[i] + 'px'
       style.left = beside ? '' : Math.max(gap, Math.min(left, width - offsetWidth - gap)) + 'px'
     }
+    // Leave some room below the lowest card.
+    const lowest = beside ? rows.length - 1 : active
+    layer.style.height = (rows[lowest] ? tops[lowest] + rows[lowest].height + gap : 0) + 'px'
     if (open && open === reveal) show(open)
   }
   function mark({ id, kind }: Comment, { left, right, top, bottom }: Box) {
@@ -195,6 +198,11 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     card.el.onmouseenter = () => point(id, true)
     card.el.onmouseleave = () => point(id, false)
     return card
+  }
+  /** Show all of a card that a click has opened, once the page is where the click leaves it. */
+  function revealOpen() {
+    reveal = open
+    measure()
   }
   /** Tells which passage a card belongs to while the mouse is on it. */
   function point(id: string, on: boolean) {
@@ -331,7 +339,7 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     const clicked = transactions.some((tr) => tr.isUserEvent('select.pointer'))
     if (state.field(liveBlocks).pressed) return
     if (beside || clicked || here !== open) open = beside || clicked ? here : undefined
-    if (clicked) reveal = open
+    if (clicked) queueMicrotask(revealOpen)
   }
 
   return {
@@ -346,8 +354,7 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     update(update: ViewUpdate) {
       const { docChanged, changes, state, transactions } = update
       if (docChanged) {
-        editor.comments.follow(path(), changes, state.doc)
-        if (list.length) draw()
+        if (editor.comments.follow(path(), changes, state.doc)) draw()
         if (!beside && transactions.some((tr) => tr.isUserEvent('input') || tr.isUserEvent('delete')))
           open = undefined
       }
@@ -367,11 +374,11 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     close,
     /** Whether a card covers a part of the text. */
     covers: () => !beside && !!open,
-    /** Open the comment at the cursor or the next one, and go to its card. */
+    /** Open the comment at the cursor, or else the nearest one below or above, and go to its card. */
     show() {
-      const comment = current()
+      const comment = current() ?? next(1) ?? next(-1)
       if (comment) go(comment, true)
-      else step(1, undefined, true)
+      else editor.notify('This note has no comments')
     },
     step,
     accept,

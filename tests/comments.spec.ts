@@ -129,6 +129,13 @@ test('the keyboard goes from comment to comment, accepts and dismisses them', as
   await page.keyboard.type('u')
   await expect(cards(page)).toHaveCount(3)
 
+  // With nothing at the cursor or below it, the nearest one above opens.
+  await page.keyboard.type('Go')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+.')
+  await expect(card(page, 'Say which')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('u')
   // On a card, single letters are enough.
   await page.keyboard.type('gg')
   await page.keyboard.press('Control+.')
@@ -181,6 +188,53 @@ test('with less room, a comment opens below its passage', async ({ page }) => {
   await expect(opened(page)).toHaveCount(0)
 })
 
+test('a click on the last line shows all of its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 500 })
+  const long = 'First words\n\n' + 'Another paragraph.\n\n'.repeat(8) + 'The last words'
+  await commented(page, 'Low.md', long, [
+    { quote: 'last words', kind: 'question', text: 'Why?\n\nAnd how?\n\nAnd when?' },
+  ])
+  const words = page.locator('.live-block p', { hasText: 'The last words' })
+  await words.click({ position: { x: 60, y: 12 } })
+  await expect(opened(page)).toContainText('And when?')
+  const hidden = async () => {
+    const [box, area] = await Promise.all([
+      opened(page).boundingBox(),
+      page.locator('.cm-scroller').boundingBox(),
+    ])
+    return box!.y + box!.height - area!.y - area!.height
+  }
+  await expect.poll(hidden).toBeLessThan(0)
+})
+
+test('links in a comment open with a click or Enter', async ({ page }) => {
+  const linked = '# Top\n\nSee [this](Other.md) first.\n\nThe end.\n'
+  await commented(page, 'Links.md', linked, [
+    { quote: 'The end', kind: 'question', text: 'As in [Lemma 2](Lemma.md)?' },
+    { quote: 'Other.md', kind: 'question', text: 'Is it there?' },
+  ])
+  // The address does not show, so its paragraph gets the line.
+  const [paragraph, mark] = await Promise.all([
+    page.locator('.live-block p', { hasText: 'See this' }).boundingBox(),
+    page.locator('.comment-marks i').first().boundingBox(),
+  ])
+  expect(Math.abs(mark!.x - paragraph!.x)).toBeLessThan(2)
+
+  const link = cards(page).getByRole('link', { name: 'Lemma 2' })
+  await link.click()
+  await expect(toast(page)).toHaveText('There is no note called Lemma.md')
+  await page.keyboard.press('Control+Shift+e')
+  await expect(page.locator('.cm-reading')).toBeVisible()
+  await page.keyboard.press('Control+.')
+  await expect(card(page, 'Is it there?')).toBeFocused()
+  await page.keyboard.press('n')
+  await expect(card(page, 'As in')).toBeFocused()
+  await expect(toast(page)).toBeHidden()
+  await link.focus()
+  await page.keyboard.press('Enter')
+  await expect(toast(page)).toHaveText('There is no note called Lemma.md')
+})
+
 test('a comment follows its passage and tells when that has changed', async ({ page }) => {
   await start(page)
   await page.keyboard.type('OSome new line')
@@ -203,6 +257,13 @@ test('a comment follows its passage and tells when that has changed', async ({ p
   await page.keyboard.type('dd')
   await expect(cards(page)).toHaveCount(2)
   await page.keyboard.type('u')
+  await expect(cards(page)).toHaveCount(3)
+  // Also after most of the note was gone, up to the middle of a passage.
+  await page.keyboard.type('gg0d/quence of\n')
+  await expect(cards(page)).toHaveCount(0)
+  await page.keyboard.type('OMore')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('uu')
   await expect(cards(page)).toHaveCount(3)
 })
 
@@ -280,6 +341,9 @@ test('people can read and dismiss comments in the reading view', async ({ page }
     .click({ position: { x: 150, y: 12 } })
   await expect(opened(page)).toContainText('Say which')
   await expect(opened(page)).toContainText('Replace with')
+  // The buttons in the corner do not cover the card.
+  const edit = page.getByRole('button', { name: 'Edit', exact: true })
+  await expect(edit).toBeHidden()
   await expect(opened(page).getByRole('button', { name: 'Accept' })).toBeHidden()
   await page.keyboard.press('Control+.')
   await expect(opened(page)).toBeFocused()
@@ -292,6 +356,7 @@ test('people can read and dismiss comments in the reading view', async ({ page }
   await page.keyboard.press('Escape')
   await expect(opened(page)).toHaveCount(0)
   await expect(content(page)).toBeFocused()
+  await expect(edit).toBeVisible()
   expect(await written(page)).toBe(text)
 })
 

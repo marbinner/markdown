@@ -42,7 +42,7 @@ function shown(view: EditorView, from: number, to: number) {
     at = stop + 1
   }
   // Some of the source does not show, such as the address of a link.
-  return parts.length || !hidden ? parts : [hidden]
+  return parts.length || !hidden ? parts : [hidden.firstElementChild ?? hidden]
 }
 
 function boxesOf(part: Range | Element): Iterable<DOMRect> {

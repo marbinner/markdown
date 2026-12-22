@@ -13,11 +13,15 @@
     margin-right: calc(14px + max(0px, 100% - var(--measure)));
   }
 }
-/* As wide as the text and at the start of the note. It scrolls with it. */
+/* It would cover the end of a card that is open over the text. */
+.cm-editor:has(.comments:not(.beside) .comment.open) .reading-sign {
+  visibility: hidden;
+}
+/* Over the text and as wide as that. It scrolls with it, and only the cards take clicks. */
 .comments {
   position: absolute;
   top: 0;
-  height: 0;
+  pointer-events: none;
   font:
     13px/1.5 Inter,
     system-ui,
@@ -38,7 +42,6 @@
 .comment-marks i {
   position: absolute;
   box-sizing: content-box;
-  pointer-events: none;
   border-bottom: 2px solid color-mix(in srgb, var(--kind) 55%, transparent);
 }
 .comment-marks :is(.open, .near) {
@@ -56,6 +59,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
+  pointer-events: auto;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -117,6 +121,9 @@
 }
 .comment-body {
   padding-right: 8px;
+}
+.comment a {
+  cursor: pointer;
 }
 .comment .live-block :is(p, ul, ol) {
   margin-block: 0 0.5em;

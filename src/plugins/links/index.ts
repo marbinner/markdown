@@ -41,12 +41,14 @@ function followOutside(editor: PluginEditor, label: string) {
 }
 
 // Ctrl or Cmd with a click follows a link, both in rendered text and in the
-// source. Capture the press as well, since it would add a second cursor.
+// source. Capture the press as well, since it would add a second cursor. What a
+// card over the text says cannot be edited, so a click is enough there.
 function clicks(view: EditorView, editor: PluginEditor) {
   let pressed: Target | undefined
   const open = () => ({ path: editor.position().path, text: editor.text() })
   function targetOf(event: MouseEvent) {
-    if (!(event.ctrlKey || event.metaKey) || event.button || !(event.target instanceof Element)) return
+    if (event.button || !(event.target instanceof Element)) return
+    if (!event.ctrlKey && !event.metaKey && !event.target.closest('.over-text')) return
     const block = event.target.closest('.live-block')
     if (block) {
       const href = event.target.closest<HTMLElement>('a[data-href]')?.dataset.href
@@ -63,10 +65,11 @@ function clicks(view: EditorView, editor: PluginEditor) {
     event.stopPropagation()
   }
   function click(event: MouseEvent) {
-    if (!pressed) return
+    const target = pressed ?? targetOf(event)
+    if (!target) return
     event.preventDefault()
     event.stopPropagation()
-    follow(editor, pressed)
+    follow(editor, target)
     pressed = undefined
   }
   view.dom.addEventListener('mousedown', press, true)

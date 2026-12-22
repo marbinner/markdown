@@ -48,6 +48,8 @@ async function draw(editor: PluginEditor, text: string) {
   for (const link of el.querySelectorAll('a')) {
     link.dataset.href = link.getAttribute('href') ?? ''
     link.removeAttribute('href')
+    link.role = 'link'
+    link.tabIndex = 0
   }
   return el
 }
@@ -116,6 +118,7 @@ export function commentCard(
   }
   el.onkeydown = (event) => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'Enter' && event.target instanceof HTMLAnchorElement) event.target.click()
     const run = keys[event.key]
     if (!run) return
     event.preventDefault()
