@@ -5,13 +5,13 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 | Folder | What it holds |
 | --- | --- |
 | `src/main.ts`, `src/app.ts` | `main.ts` registers the plugins, reads the settings and makes sure the page may open the notebook. `app.ts` connects the parts below to the page. |
-| `src/core/` | Settings, commands, keyboard shortcuts, editor events and the plugin system. |
-| `src/editor/` | The CodeMirror editor, live view and jump history. `pointer.ts` handles the mouse on rendered text, with `align.ts` and `blockText.ts` to find the matching Markdown. `images.ts` shows the data of embedded images as labels. |
-| `src/render/` | The Markdown parser, its worker, diagrams and exports. |
-| `src/notebook/` | Notes, links and storage. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots, and `retention.ts` decides which to keep. `merge.ts` combines two edits of a note and `conflicts.ts` settles those it cannot. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
+| `src/core/` | Settings, commands, keyboard shortcuts, editor events and the plugin system. `problems.ts` remembers errors for the problem report and removes private content from them. |
+| `src/editor/` | The CodeMirror editor, live view and jump history. `pointer.ts` handles the mouse on rendered text, with `align.ts` and `blockText.ts` to find the matching Markdown. `images.ts` shows the data of embedded images as labels. `composing.ts` makes the keyboard of a phone finish its word before an edit. |
+| `src/render/` | The Markdown parser, its worker, diagrams and exports. `background.ts` talks to the worker, which only knows the note it is given. `elsewhere.ts` finds what references to other notes show. |
+| `src/notebook/` | Notes, links and storage. `moves.ts` plans what a rename or move does to every note in a folder, and `links.ts` updates the links. `labels.ts` knows which labels each note has and reads a note again only after its text has changed. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots, and `retention.ts` decides which to keep. `merge.ts` combines two edits of a note and `conflicts.ts` settles those it cannot. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
 | `src/sync/` | GitHub sign-in and requests. `reconcile.ts` compares the notebook with GitHub and picks the next upload. `sync.ts` handles timing and retries. `review.ts` shows conflicting versions side by side. |
 | `src/search/` | The picker, ranking and the search worker. |
-| `src/ui/` | Dialogs, menus, the file sidebar, the update button and shared styles. |
+| `src/ui/` | Dialogs, menus, the file sidebar, the update button and shared styles. `viewport.ts` measures the part of the page above an on-screen keyboard. |
 | `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
 | `src/plugins/` | One folder for each plugin. |
 
@@ -46,9 +46,17 @@ A plugin can have any of these parts:
 - **`start(editor)`** runs when the plugin turns on. Use it to follow events, as in `word-count`, or to add a side panel, as in `outline`. Everything registered through `editor` is removed when the plugin turns off. Return a function to clean up anything else, such as a timer.
 - **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note. For suggestions while typing, call `editor.complete(source)` in `start` instead of adding your own `autocompletion()`. All plugins share one list. See `src/plugins/links/completion.ts` for an example.
 - **`style`** is CSS for the Markdown it adds, usually from `./style.css?inline`. It is in the page while the plugin is on, and in exported pages.
-- **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`.
+- **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`. With `enabled: 'touch'` it starts on only on phones and tablets, as in `touch-keys`.
 
-`src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Use `editor.replace({ from, to, insert })` to change another part of the note without moving the cursor, and `editor.insertBlock(markdown)` for Markdown that needs lines of its own. It adds the blank lines around it. `editor.create(path, text, { cursor, draft })` creates a note and opens it, or opens the one that is there without changing it. A draft does not sync before someone writes in it. `editor.defineMacros(list)` adds TeX macros until the plugin turns off. See `daily` and `macros`. Pass paths to `editor.chooseNote` to let people pick a note. Keep document contents out of event payloads. Don't touch the page while the module loads, since the tests load plugins without a browser. A plugin that fails shows a message and leaves the rest of the editor running.
+`src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Use `editor.replace({ from, to, insert })` to change another part of the note without moving the cursor, and `editor.insertBlock(markdown)` for Markdown that needs lines of its own. It adds the blank lines around it. `editor.create(path, text, { cursor, draft })` creates a note and opens it, or opens the one that is there without changing it. A draft does not sync before someone writes in it. `editor.defineMacros(list)` adds TeX macros until the plugin turns off. See `daily` and `macros`. Pass paths to `editor.chooseNote` to let people pick a note.
+
+- `editor.otherLabels()` lists the labels of the other notes. `editor.draw(note, lines)` draws some lines of any note as they look there. See `link-previews`.
+- `editor.bar(id, label)` adds a row of buttons below the bar at the bottom. A button that changes the note while someone writes should first call `finishWord(view)` from `src/editor/composing.ts`. Otherwise the keyboard of an Android phone may overwrite the last word. See `touch-keys`.
+- `editor.refresh()` asks for the plugin’s `extensions` again when they should change, and the page stays where it is. Don’t register anything else in `extensions` then. The facet `renderAll` in `src/editor/live.ts` draws every block, also the one with the cursor, for plugins that show a note without editing it. `editor.canGoBack()` says whether the command `back` has somewhere to go. See `reading`.
+
+When you catch an error that nobody should see, pass it to `logProblem('What failed', error)` instead of `console.error`, so that it appears in the problem report. Never put note text or names in the first argument, since it is copied as it is.
+
+Keep document contents out of event payloads. Don't touch the page while the module loads, since the tests load plugins without a browser. A plugin that fails shows a message and leaves the rest of the editor running.
 
 ### Adding to Markdown
 
@@ -71,7 +79,7 @@ export const centered: Syntax = (md) => {
 
 Its `index.ts` holds the plugin itself, with `style: '.centered { text-align: center }'`.
 
-The rules run in a worker, so nothing that `syntax.ts` imports may need the page. That is why they are listed apart from the plugins. `state.env` tells whether numbered mode is on and holds the labels that `\ref` can show. See `NoteEnv` in `src/render/syntax.ts`. Exports leave out elements with the class `live-only`. If a rule throws, the note is drawn without that plugin and the browser console says why. `tasks` is a short complete example.
+The rules run in a worker, so nothing that `syntax.ts` imports may need the page. That is why they are listed apart from the plugins. `state.env` tells whether numbered mode is on and holds the labels that `\ref` can show. Add a label with `labels.define(name, number)`. It returns false if the name is taken, and references then say so. See `NoteEnv` in `src/render/syntax.ts`. Exports leave out elements with the class `live-only`. If a rule throws, the note is drawn without that plugin and the browser console says why. `tasks` is a short complete example.
 
 Plugins ship with the app and work offline. The public `window.markdownEditor` interface remains read-only.
 
@@ -87,6 +95,8 @@ npm run check
 ```
 
 This runs the unit tests, the type-checked production build and the browser tests in Chromium. For Firefox and WebKit, the engine of Safari, run `npx playwright install` and `npm run test:browsers`. GitHub runs all three before it publishes a new version.
+
+The build takes its version from the last commit that changed the app, so it needs the full Git history. Without it, the problem report shows the latest commit or “unknown”.
 
 The browser tests answer sign-in, sync and the agent with simulated services, and they cannot reach the internet. Tag a test with `@chromium` if only Chromium can run it, or `@offline` if it needs the service worker without a network.
 
