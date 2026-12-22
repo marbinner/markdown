@@ -124,7 +124,7 @@ test('the layout menu goes to the reading view and back', async ({ page }) => {
   await (await menu('Reading view')).click()
   await expect(reading(page)).toBeVisible()
   await expect(await menu('Reading view')).toHaveAttribute('aria-pressed', 'true')
-  const live = page.locator('#menu').getByRole('button', { name: 'Live preview' })
+  const live = page.locator('#menu').getByRole('button', { name: 'Live view' })
   await expect(live).toHaveAttribute('aria-pressed', 'false')
   await live.click()
   await expect(reading(page)).toHaveCount(0)
@@ -174,6 +174,9 @@ test('search finds words in the finished text', async ({ page }) => {
   await page.keyboard.press('/')
   const field = page.getByRole('textbox', { name: 'Find' })
   await expect(field).toBeFocused()
+  // There is nothing to change here.
+  await expect(page.getByRole('textbox', { name: 'Replace with' })).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Select all' })).toBeHidden()
   await page.keyboard.type('needle')
   await page.keyboard.press('Enter')
   // It is at the end of a paragraph that is taller than the window.

@@ -276,11 +276,11 @@ test('palette aliases work without overriding an existing custom Space p prefix'
   assert.equal(migrated.keys.palette, '')
 })
 
-test('relative lines and numbered sections default on and preserve saved preferences', () => {
+test('line numbers and numbered sections have defaults and preserve saved preferences', () => {
   for (const touch of [false, true]) {
     const settings = parseSettings('{}', touch)
     assert.equal(settings.numbered, true)
-    assert.equal(settings.lineNumbers, 'relative')
+    assert.equal(settings.lineNumbers, touch ? 'off' : 'relative')
   }
   assert.equal(parseSettings('{"lineNumbers":"absolute"}', false).lineNumbers, 'absolute')
   assert.equal(parseSettings('{"relativeNumbers":false}', false).lineNumbers, 'absolute')

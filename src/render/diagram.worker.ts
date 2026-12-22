@@ -7,6 +7,8 @@ self.onmessage = ({ data }: MessageEvent<{ id: number; text: string }>) => {
       bg: '#f8fafb',
       fg: '#24353b',
       accent: '#137263',
+      muted: '#627079',
+      transparent: true,
       padding: 20,
       font: 'sans-serif',
     }).replace(/@import\s+url\([^)]*\);/g, '')

@@ -1,8 +1,7 @@
 import type { NoteEnv, Syntax } from '../../render/syntax'
 
-/** A box to tick. `line` counts from the start of its block. */
-export const taskBox = (done: boolean, line: number) =>
-  `<span class="task-box" role="checkbox" aria-label="Task" aria-checked="${done}" data-line="${line}"></span>`
+/** What tells one box from another. `line` counts from the start of its block. */
+export const taskState = (done: boolean, line: number) => `aria-checked="${done}" data-line="${line}"`
 
 /** Turns `[ ]` and `[x]` at the start of a list item into a box. */
 export const tasks: Syntax = (md) => {
@@ -19,6 +18,12 @@ export const tasks: Syntax = (md) => {
       return [box, text]
     })
   })
-  md.renderer.rules.task_box = (tokens, i, _options, env) =>
-    taskBox(tokens[i].markup[1] !== ' ', tokens[i].map![0] - (env as NoteEnv).line)
+  md.renderer.rules.task_box = (tokens, i, _options, env) => {
+    const words = tokens[i + 1].children
+      ?.map(({ type, content }) => (type.endsWith('break') ? ' ' : content))
+      .join('')
+    const name = md.utils.escapeHtml(words?.slice(0, 200).trim() || 'Task')
+    const state = taskState(tokens[i].markup[1] !== ' ', tokens[i].map![0] - (env as NoteEnv).line)
+    return `<span class="task-box" role="checkbox" aria-label="${name}" ${state}></span>`
+  }
 }

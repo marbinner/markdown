@@ -27,7 +27,8 @@ export function notify(message: string, action?: { label: string; hint?: string;
     }
     toast.append(button)
   }
-  toastTimer = window.setTimeout(hide, action ? 12000 : 4300)
+  // Leave enough time to read a long message.
+  toastTimer = window.setTimeout(hide, Math.max(action ? 12000 : 4300, message.length * 70))
 }
 function small(text: string) {
   const el = document.createElement('small')
@@ -39,6 +40,8 @@ export function message(e: unknown) {
   if (isBug(e)) logProblem('Shown in a message', e)
   return explain(e)
 }
+export const dateTime = (time: number | string) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 export const dialog = $<HTMLDialogElement>('dialog')
 export const body = $('#body')
@@ -49,9 +52,22 @@ export function modal(title: string, html = '') {
   $('#title').textContent = title
   body.innerHTML = html
   dialog.showModal()
-  body.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
+  const first = '[autofocus], input:not([type=checkbox])'
+  body.querySelector<HTMLElement>(first)?.focus()
 }
-$('.dialog-head button').onclick = () => dialog.close()
+/** The last row of a dialog that asks for something. */
+export const actions = (label: string, look = 'accent') => `<div class="actions">
+  <button type="button" class="outline" data-close${look === 'danger' ? ' autofocus' : ''}>Cancel</button>
+  <button type="submit" class="${look}">${label}</button>
+</div>`
+/** Something to choose in a dialog, with a few words about it below its name. */
+export function item(name: string, about: string, choose: () => unknown) {
+  const button = document.createElement('button')
+  button.className = 'item'
+  button.append(name, small(about))
+  button.onclick = choose
+  return button
+}
 // A click beside the dialog closes it, but not the end of a selection that
 // began inside.
 let pressedOutside = false
@@ -66,11 +82,17 @@ dialog.onclick = (e) => {
   if (pressedOutside && outside(e)) dialog.close()
   pressedOutside = false
 }
+// Apart from the one above, which a notebook that cannot open turns off.
+dialog.addEventListener('click', ({ target }) => {
+  if (target instanceof Element && target.closest('[data-close]')) dialog.close()
+})
 export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
   const fault = document.createElement('p')
   fault.className = 'error'
-  form.append(fault)
+  const row = form.querySelector('.actions')
+  if (row) row.before(fault)
+  else form.append(fault)
   form.onsubmit = async (e) => {
     e.preventDefault()
     const button = form.querySelector('button[type=submit]')!
@@ -100,8 +122,15 @@ export function dropdown(anchor: Anchor, items: (Item | false)[], controls?: HTM
     }
     const [symbol, label, action, hint, pressed] = item
     const el = document.createElement('button')
-    el.append(icon(symbol), label)
+    const name = document.createElement('span')
+    name.textContent = label
+    el.append(icon(symbol), name)
     if (pressed !== undefined) el.setAttribute('aria-pressed', String(pressed))
+    if (pressed) {
+      const check = icon('Check')
+      check.classList.add('check')
+      el.append(check)
+    }
     if (hint) el.append(small(hint))
     el.onclick = async () => {
       menu.hidePopover()
@@ -142,9 +171,11 @@ menu.onkeydown = (e) => {
     if (!$('aside').contains(document.activeElement)) $('.cm-content').focus()
     return
   }
-  if (e.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
-  e.preventDefault()
+  if (e.target instanceof HTMLInputElement) return
   const buttons = [...menu.querySelectorAll('button')]
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
-  buttons[(index + buttons.length + (e.key === 'ArrowDown' ? 1 : -1)) % buttons.length].focus()
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[e.key]
+  if (next === undefined) return
+  e.preventDefault()
+  buttons.at(next % buttons.length)?.focus()
 }

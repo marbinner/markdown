@@ -1,0 +1,23 @@
+const advice: Record<string, string> = {
+  401: 'Enter another key with /key.',
+  402: 'Add credits at OpenRouter, or choose another model with /model.',
+  429: 'Wait a moment, then send it again.',
+}
+
+/** Show what OpenRouter says about a failure instead of its raw answer. The trace keeps that. */
+export function explain(error: string) {
+  const [, status, json] = /^(\d{3}):?\s*(\{.*\})$/s.exec(error) ?? []
+  try {
+    const data = JSON.parse(json)
+    const said = (data.error ?? data).message
+    if (typeof said !== 'string') return error
+    return [`OpenRouter: ${said.replace(/\.$/, '')} (${status}).`, advice[status]]
+      .filter(Boolean)
+      .join(' ')
+  } catch {
+    return error
+  }
+}
+
+/** The agent reads one of these after the person said no. That is not a failure. */
+export const refused = (result: string) => /^The user (did not allow|declined)/.test(result)

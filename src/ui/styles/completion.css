@@ -2,7 +2,7 @@
 #editor .cm-tooltip.cm-tooltip-autocomplete {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--r-panel);
   box-shadow: var(--shadow);
 }
 #editor .cm-tooltip-autocomplete > ul {
@@ -20,7 +20,7 @@
   gap: 8px;
   min-height: 27px;
   padding: 2px 10px 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--r);
 }
 #editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
   background: var(--tint);

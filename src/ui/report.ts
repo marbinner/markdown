@@ -3,7 +3,7 @@ import { settings, touch } from '../core/config'
 import { problems, type Problem } from '../core/problems'
 import type { Note } from '../notebook/notebook'
 import { count } from './importNotes'
-import { $, modal, notify, submit } from './ui'
+import { $, actions, modal, notify, submit } from './ui'
 import './styles/report.css'
 
 // The commit of this build and its date. See vite.config.ts.
@@ -93,7 +93,7 @@ export function showReport(notebook?: Notebook) {
     `<form id="report"><label>What happened?<textarea name="happened" rows="3" placeholder="What did you do, and what went wrong?"></textarea></label>
      <p>This is exactly what will be copied. Text and names from your notes, keys and chats are left out. Look it over before you send it.</p>
      <pre tabindex="0" aria-label="Report"></pre>
-     <button type="submit" class="accent">Copy report</button></form>`,
+     ${actions('Copy report')}</form>`,
   )
   const form = $<HTMLFormElement>('#report')
   const field = form.querySelector('textarea')!

@@ -7,6 +7,7 @@ import { traceChannel } from '../notebook/store'
 import { plain, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
+import { explain, refused } from './errors'
 import { cleanPath, type Change, type Entry } from './notebook'
 
 function element(tag: string, text = '', cls = '') {
@@ -33,8 +34,9 @@ function detail(label: string, text: string, expanded = false) {
   return Object.assign(el, {
     result(value: string, failed: boolean) {
       if (failed) {
-        summary.querySelector('span')!.textContent = 'Failed · ' + label
-        el.className = 'error'
+        const no = refused(value)
+        summary.querySelector('span')!.textContent = (no ? 'Not allowed · ' : 'Failed · ') + label
+        if (!no) el.className = 'error'
       }
       text = [text, value].filter(Boolean).join('\n\n')
       refresh()
@@ -214,7 +216,9 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
         row.append(call)
       }
     if (m.errorMessage || m.stopReason === 'aborted')
-      row.append(element('div', m.stopReason === 'aborted' ? 'Stopped.' : m.errorMessage, 'error'))
+      row.append(
+        element('div', m.stopReason === 'aborted' ? 'Stopped.' : explain(m.errorMessage!), 'error'),
+      )
     else if (m.stopReason === 'length')
       row.append(element('div', 'Response limit reached. Send a message to continue.', 'chat-event'))
     return row

@@ -69,8 +69,12 @@ export async function start() {
     path: activePath,
     command,
     mode(mode) {
-      $('#mode').textContent = mode.toUpperCase()
-      $('#mode').classList.toggle('insert', mode === 'insert')
+      const badge = $('#mode')
+      badge.textContent = mode.toUpperCase()
+      badge.classList.toggle('insert', mode === 'insert')
+      badge.title = settings.vim
+        ? 'Vim is on. Press i to write and Esc to stop. Click to turn Vim off.'
+        : 'Vim is off. Click to turn it on.'
     },
     cursor(head, line, column) {
       $('#position').textContent = 'Ln ' + line + ', Col ' + column
@@ -158,7 +162,7 @@ export async function start() {
     status()
   }
   function unsaved(advice = retry) {
-    notify('Local save failed. ' + advice, {
+    notify('Saving failed. ' + advice, {
       label: 'Try again',
       hint: touch() ? undefined : 'Ctrl S',
       run: () => command('write'),
@@ -192,7 +196,7 @@ export async function start() {
   $('#settings').onclick = () => command('config')
   function timeline() {
     const path = activePath()
-    void versions(sync, path, (text) => add(availableName(path, notes, 'restored'), text))
+    void versions(sync, store, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
   function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
     const saved = saveSettings(patch, origin)
@@ -270,7 +274,10 @@ export async function start() {
     plugins: () => showPlugins(configure),
     theme: () =>
       configure({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }),
-    togglevim: () => configure({ vim: !settings.vim }),
+    togglevim: () => {
+      configure({ vim: !settings.vim })
+      notify(settings.vim ? 'Vim is on. Press i to write.' : 'Vim is off. Just type.')
+    },
     togglewrap: () => configure({ wrap: !settings.wrap }),
     numbers: () => {
       const next = { absolute: 'relative', relative: 'off', off: 'absolute' } as const
@@ -287,7 +294,8 @@ export async function start() {
       if (!arg) return command('open')
       try {
         const path = noteName(arg)
-        if (notes.get(path)?.deleted) return notify('This file has a pending deletion')
+        if (notes.get(path)?.deleted)
+          return notify('A deleted note with this name still has to sync. Use another name for now.')
         if (notes.has(path)) openNote(path)
         else add(path, '')
       } catch (e) {

@@ -1,0 +1,66 @@
+/* What people ask their system for. */
+@media (prefers-contrast: more) {
+  :root {
+    --muted: #46535b;
+    --weak: #56636b;
+    --border: #7b8890;
+    --accent: #0c5a4f;
+  }
+  :root[data-theme='dark'] {
+    --muted: #ccd5dc;
+    --weak: #b4bfc8;
+    --border: #75818b;
+    --accent: #8ae6d0;
+  }
+}
+/* High contrast themes paint every background in one color. Use their color
+   for selected things where a background is all that tells them apart. */
+@media (forced-colors: active) {
+  /* Icons and matches keep the colors of the page, so give them the right ones. */
+  :root,
+  :root[data-theme='dark'] {
+    --text: CanvasText;
+    --muted: CanvasText;
+    --weak: CanvasText;
+    --accent: CanvasText;
+    --danger: CanvasText;
+  }
+  :root
+    :is(
+      #menu button[aria-pressed='true'],
+      #results [aria-selected='true'],
+      #guide button[aria-pressed='true'],
+      #files .current,
+      #outline li > div:has([aria-current]),
+      #repo-list label:has(:checked),
+      #chat-commands [aria-selected='true'],
+      #chat-models [aria-selected='true'],
+      #editor .cm-tooltip-autocomplete li[aria-selected]
+    ) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    --text: HighlightText;
+    --accent: HighlightText;
+    --muted: HighlightText;
+    --weak: HighlightText;
+  }
+  :root :is(#picker mark, mark) {
+    forced-color-adjust: none;
+    color: var(--text);
+    background: none;
+    text-decoration: underline;
+  }
+  #mode,
+  #toast,
+  .accent,
+  .primary,
+  dialog .danger,
+  .chat-user {
+    border: 1px solid;
+  }
+  #editor .cm-searchMatch,
+  #editor .cm-activeLine {
+    outline: 1px solid;
+  }
+}

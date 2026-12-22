@@ -74,7 +74,10 @@ export function notebookSession(store: Store) {
       status()
     })
     function title() {
-      $('#filename').textContent = selected
+      // A phone leaves the folder out, so that the name fits.
+      const folder = document.createElement('span')
+      folder.textContent = selected.slice(0, selected.lastIndexOf('/') + 1)
+      $('#filename').replaceChildren(folder, selected.slice(folder.textContent.length))
       $('#file').title = selected + ' · Note actions'
       document.title = selected
       editorEvents.publish({ type: 'note.opened', ...cm.position() })
@@ -96,7 +99,7 @@ export function notebookSession(store: Store) {
         view.dispatch({ selection: { anchor }, scrollIntoView: true })
     }
     function openNote(path: string, line?: number, column = 0, restoring = false) {
-      if (!visible(notes.get(path))) return notify('Note no longer available')
+      if (!visible(notes.get(path))) return notify('This note no longer exists')
       if (!restoring && (path !== selected || line)) history.leave(locationHere())
       if (path !== selected) {
         cm.remember(selected)
@@ -166,7 +169,7 @@ export function notebookSession(store: Store) {
     async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
       if (entry.kind === 'undo' && sync.busy)
         throw new Error('Wait for sync to finish and try /undo again.')
-      if (store.needsRetry) throw new Error('Resolve the local save failure before editing.')
+      if (store.needsRetry) throw new Error('The last save failed. Press Ctrl S to try again first.')
       const active = changes.find((n) => n.path === selected)
       const action = store.commit(entry, ...changes)
       if (active?.deleted) {

@@ -1,6 +1,7 @@
 import { icon } from './icons'
 import { rowPath, rows } from './rows'
 import { $, type Anchor } from './ui'
+import { fingers } from './viewport'
 import { saveSettings, settings } from '../core/config'
 import { folderOf, type Moves } from '../notebook/moves'
 import type { Note } from '../notebook/notebook'
@@ -117,8 +118,10 @@ export function files(
   }
   function highlight() {
     active?.classList.remove('current')
+    active?.removeAttribute('aria-current')
     active = buttons.get(current())
     active?.classList.add('current')
+    active?.setAttribute('aria-current', 'page')
     // Show where a newly opened note is. A folder closed after that stays closed.
     if (shown === current()) return
     shown = current()
@@ -192,7 +195,10 @@ export function files(
     $('#sidebar').setAttribute('aria-expanded', String(on))
     if (on) draw()
     if (opening) scrollToCurrent()
-    if (focus) focusEditor()
+    if (!focus) return
+    // The list needs the room that an on-screen keyboard takes.
+    if (opening && fingers()) (document.activeElement as HTMLElement | null)?.blur()
+    else focusEditor()
   }
 
   function navigate(key: string) {

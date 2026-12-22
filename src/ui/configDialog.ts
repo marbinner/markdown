@@ -6,7 +6,7 @@ import { $, body, message, modal, notify, submit } from './ui'
 
 export function editConfig(apply: (config: Settings) => boolean) {
   modal(
-    'config.json',
+    'Settings',
     `
     <form id="config-form">
       <div class="config-area">
@@ -14,7 +14,7 @@ export function editConfig(apply: (config: Settings) => boolean) {
         <div class="reference">
           <strong>Writing</strong>
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
-          <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative, off<br><code>numbered</code> true to number headings and equations</p>
+          <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative (counts from the cursor, only with Vim), off<br><code>numbered</code> true to number headings and equations</p>
           <strong>Appearance</strong>
           <p><code>theme</code> system, light, dark</p>
           <strong>Plugins</strong>
@@ -23,7 +23,8 @@ export function editConfig(apply: (config: Settings) => boolean) {
           <p><code>agent.model</code> OpenRouter model ID with tool support. Edit <code>agent.instructions</code> with /instructions in chat. Use /key for access.</p>
           <strong>Vim keys</strong>
           <p>Each shortcut starts with Space in normal mode. Both <code>find</code> and <code>open</code> open the file picker. An empty string disables a shortcut.</p>
-          <p>Saved only in this browser. No notes or credentials are included.</p>
+          <strong>File</strong>
+          <p>This is your <code>config.json</code>. It is saved only in this browser and holds no notes, keys or tokens. Download it to use it elsewhere.</p>
         </div>
       </div>
       <div class="config-actions">

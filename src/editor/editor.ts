@@ -27,6 +27,7 @@ import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { completion } from './completion'
+import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
 import { pointer } from './pointer'
@@ -88,12 +89,15 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const suggestions = completion()
   let pluginExtensions: Extension = []
   let enabled = settings.vim
+  const invitation = document.createElement('span')
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
     if (settings.lineNumbers === 'off') return []
     function formatNumber(n: number, state: EditorState) {
       const current = state.doc.lineAt(state.selection.main.head).number
-      return String(settings.lineNumbers === 'relative' && n !== current ? Math.abs(n - current) : n)
+      // Distances only help Vim, where they count for jumps such as 5j.
+      const relative = enabled && settings.lineNumbers === 'relative'
+      return String(relative && n !== current ? Math.abs(n - current) : n)
     }
     return [
       lineNumberWidgetMarker.of(
@@ -133,6 +137,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         drawSelection(),
         bracketMatching(),
         suggestions.extension,
+        find,
         keymap.of([
           ...defaultKeymap,
           ...historyKeymap,
@@ -162,7 +167,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           autocapitalize: 'off',
         }),
         wrapping.of(wrap()),
-        placeholder('Write your note here…'),
+        placeholder(() => invitation),
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const changes = u.transactions
@@ -198,6 +203,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   function setMode(next: string) {
     if (mode === next) return
     mode = next
+    invitation.textContent = next === 'normal' ? 'Press i to write…' : 'Write your note here…'
     actions.mode(next)
     editorEvents.publish({ type: 'mode.changed', path: actions.path(), mode })
   }

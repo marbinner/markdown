@@ -23,19 +23,29 @@ dialog {
   gap: 11px;
   font-size: 13px;
 }
+#menu button + button {
+  margin-top: 2px;
+}
 #menu hr,
 dialog hr {
   border: 0;
   border-top: 1px solid var(--border);
   margin: 5px;
 }
+dialog hr {
+  margin: 4px 0 18px;
+}
 #menu svg {
   color: var(--muted);
 }
 #menu small {
-  margin-left: auto;
   color: var(--muted);
   font: 11px var(--mono);
+}
+/* What comes after the name moves to the right edge. */
+#menu button > span {
+  flex: 1;
+  text-align: left;
 }
 #menu:has(#sizing) {
   width: min(282px, calc(100vw - 16px));
@@ -43,6 +53,11 @@ dialog hr {
 #menu button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--tint);
+}
+#menu .check {
+  width: 14px;
+  height: 14px;
+  color: inherit;
 }
 #sizing {
   padding: 4px 11px 8px;
@@ -62,20 +77,31 @@ dialog hr {
 #sizing input {
   margin: 5px 0;
   width: 100%;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 dialog {
+  --pad: 24px;
   width: min(450px, 94vw);
   max-height: 90dvh;
-  padding: 21px 24px 25px;
+  padding: 0 var(--pad) var(--pad);
+  overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #0d1e2a4d;
+  background: #0d1e2a40;
   backdrop-filter: blur(2px);
 }
+/* The way out stays in reach in a long dialog. */
 .dialog-head {
-  margin-bottom: 17px;
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  margin-inline: calc(-1 * var(--pad));
+  padding: 20px var(--pad) 14px;
+  background: var(--bg);
+}
+/* The icon ends where the text does. */
+.dialog-head button {
+  margin-right: -7px;
 }
 .dialog-head h2 {
   margin: 0;
@@ -98,8 +124,10 @@ dialog p {
   font-size: 13.5px;
   color: var(--muted);
   margin: 0 0 14px;
+  overflow-wrap: anywhere;
 }
-dialog form p {
+dialog form p,
+#body > p:last-child {
   margin: 0;
 }
 dialog input:not([type='checkbox'], [type='radio']),
@@ -107,7 +135,7 @@ dialog textarea {
   width: 100%;
   background: var(--soft);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   padding: 9px 11px;
   font-size: 14px;
 }
@@ -141,6 +169,30 @@ dialog .actions {
   gap: 10px;
   margin-top: 9px;
 }
+dialog .actions .danger {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+dialog .actions .danger:hover {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+/* A note or a version to choose, with a few words about it below. */
+dialog .item {
+  flex-direction: column;
+  align-items: start;
+  gap: 1px;
+  /* The names start where the text above them does. */
+  width: calc(100% + 22px);
+  margin-inline: -11px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+dialog .item small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
 dialog .error {
   color: var(--danger);
 }
@@ -149,6 +201,8 @@ dialog .error:empty {
 }
 dialog .wide {
   width: 100%;
+}
+dialog .wide:not(:last-child) {
   margin-bottom: 14px;
 }
 dialog summary {
@@ -158,15 +212,19 @@ dialog summary {
 dialog details form {
   margin-top: 14px;
 }
+/* Half a row at the end shows that there are more. */
 #repo-list {
-  max-height: min(250px, 36dvh);
+  max-height: min(217px, 36dvh);
   overflow-y: auto;
+}
+#repo-search:not([hidden]) + #repo-list {
+  border-bottom: 1px solid var(--border);
 }
 #repo-list label {
   flex-direction: row;
   align-items: center;
   padding: 10px 8px;
-  border-radius: 7px;
+  border-radius: var(--r);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -179,7 +237,6 @@ dialog details form {
 }
 #repo-list input {
   flex: none;
-  accent-color: var(--accent);
 }
 .repo-actions {
   display: flex;
@@ -192,14 +249,15 @@ dialog details form {
 #toast {
   position: fixed;
   bottom: 56px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: min(94vw, 560px);
   background: var(--heading);
   color: var(--bg);
   padding: 10px 16px;
-  border-radius: 9px;
+  border-radius: var(--r-panel);
   z-index: 20;
-  max-width: 94vw;
   font-size: 13px;
   box-shadow: var(--shadow);
   pointer-events: none;
@@ -237,7 +295,6 @@ dialog details form {
   width: 17px;
   height: 17px;
   margin: 0;
-  accent-color: var(--accent);
   cursor: pointer;
 }
 #import table {
@@ -281,7 +338,6 @@ dialog details form {
 #import label input {
   flex: none;
   margin: 0;
-  accent-color: var(--accent);
 }
 #drop {
   position: fixed;
@@ -290,10 +346,19 @@ dialog details form {
   display: grid;
   place-content: center;
   border: 2px dashed var(--accent);
-  border-radius: 14px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--tint) 75%, transparent);
   color: var(--accent);
   font-size: 19px;
   font-weight: 600;
   pointer-events: none;
+}
+#sync-issues {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+#sync-issues li + li {
+  margin-top: 6px;
 }

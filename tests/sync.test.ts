@@ -122,9 +122,9 @@ test('public repos, changed IDs and incomplete trees fail closed', async (t) => 
   const github = new GitHub({ repo: 'someone/notes', id: 456, token: 'test' })
   await assert.rejects(() => github.write(fixture().note), /private/)
   metadata = { ...metadata, private: true, visibility: 'private' }
-  await assert.rejects(() => github.write(fixture().note), /identity/)
+  await assert.rejects(() => github.write(fixture().note), /not the repository you connected/)
   metadata.id = 456
-  await assert.rejects(() => github.tree(), /Incomplete/)
+  await assert.rejects(() => github.tree(), /could not list all files/)
   assert.ok(methods.every((method) => method === 'GET'))
 })
 test('Worker enforces origin, PKCE and fixed callback and exchanges refresh tokens', async (t) => {

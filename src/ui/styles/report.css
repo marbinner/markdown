@@ -10,7 +10,7 @@ dialog:has(#report) {
   margin: 0 0 16px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--soft);
   font: 12px/1.6 var(--mono);
   white-space: pre-wrap;

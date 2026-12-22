@@ -274,6 +274,15 @@ test('opening a note to look at it leaves the keyboard closed', async ({ page })
   await expect(content(page)).not.toBeFocused()
 })
 
+test('the file list closes the keyboard to get its room', async ({ page }) => {
+  await page.locator('.cm-line').first().tap()
+  await expect(content(page)).toBeFocused()
+  await page.locator('#sidebar').tap()
+  await expect(page.locator('aside')).toBeVisible()
+  await expect(content(page)).not.toBeFocused()
+  await expect(page.locator('.bar')).toBeHidden()
+})
+
 test('a tap on a link offers to open it', async ({ page }) => {
   await note(page, 'The other note.', 'Other')
   await note(

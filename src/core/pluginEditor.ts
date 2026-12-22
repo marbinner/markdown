@@ -176,7 +176,7 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
                 return notify('The active note changed. Try again.')
               const note = visible(store.notes.get(path))
               if (note) choose(noteText(note))
-              else notify('Note no longer available')
+              else notify('This note no longer exists')
             },
           },
         )

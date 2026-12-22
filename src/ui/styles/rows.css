@@ -15,7 +15,7 @@ aside {
   background: var(--tint);
 }
 #files summary {
-  border-radius: 7px;
+  border-radius: var(--r);
 }
 #row-menu {
   position: absolute;
@@ -23,7 +23,7 @@ aside {
   height: 31px;
   padding: 0 8px 0 0;
   justify-content: end;
-  border-radius: 0 7px 7px 0;
+  border-radius: 0 var(--r) var(--r) 0;
   color: var(--muted);
   background: linear-gradient(to right, transparent, var(--hover) 40%);
 }
@@ -36,7 +36,7 @@ aside {
   color: var(--text);
 }
 #files .target {
-  border-radius: 7px;
+  border-radius: var(--r);
   outline: 2px solid var(--accent);
   outline-offset: -1px;
   background: var(--tint);
@@ -51,7 +51,7 @@ aside {
   max-width: 260px;
   padding: 6px 11px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--r);
   background: var(--bg);
   box-shadow: var(--shadow);
   font-size: 13px;

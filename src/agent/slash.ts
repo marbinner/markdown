@@ -2,22 +2,23 @@ import type { Prompt } from './prompts'
 
 type Row = { command: string; label: string; shortcut?: string; prompt?: Prompt }
 
+// The ones that people need most come first.
 const commands = [
-  ['/trace', 'Open full trace', 'Ctrl Shift Enter'],
-  ['/search', 'Search chat', 'Ctrl F'],
-  ['/instructions', 'Agent preferences'],
   ['/model', 'Choose a model'],
+  ['/instructions', 'Agent instructions'],
+  ['/undo', 'Undo note edits'],
+  ['/undo-settings', 'Undo settings'],
+  ['/context', 'See what is shared'],
+  ['/search', 'Search chat', 'Ctrl F'],
   ['/usage', 'Tokens and cost'],
-  ['/undo', 'Undo last note edits'],
-  ['/undo-settings', 'Undo last settings change'],
   ['/compact', 'Summarize history'],
+  ['/clear', 'Clear chat'],
   ['/key', 'Change API key'],
   ['/forget', 'Forget key'],
-  ['/clear', 'Clear chat'],
-  ['/help', 'Show shortcuts'],
-  ['/guide', 'Read the editor guide'],
-  ['/context', 'Preview cursor and recent edits'],
+  ['/help', 'Keys in chat'],
+  ['/guide', 'Editor guide'],
   ['/stop', 'Stop agent', 'Ctrl C'],
+  ['/trace', 'Full trace', 'Ctrl Shift Enter'],
 ].map(([command, label, shortcut]): Row => ({ command, label, shortcut }))
 
 // Keep focus in the composer for both keyboard and pointer navigation.

@@ -184,7 +184,7 @@ test('import, settings, layout, rename and delete with a second tab open', async
   await expect(page.locator('#filename')).toHaveText('Folder/New.md')
   await page.locator('#file').click()
   await page.getByRole('button', { name: 'Delete note' }).click()
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
   await page.setViewportSize({ width: 375, height: 812 })
   await expect(page.locator('#output, #resize, article')).toHaveCount(0)

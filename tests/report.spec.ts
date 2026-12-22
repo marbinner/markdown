@@ -169,7 +169,7 @@ test('a preview that cannot be drawn says so once and leaves the text alone', as
   await page.route(/assets\/render-[\w-]+\.js/, (route) => route.abort())
   await ready(page)
   await expect(toast(page)).toHaveText(
-    'Formatting is not available right now. Your text is safe. Reload the page to try again.',
+    'Could not format this note. Its text is safe. Reload the page to try again.',
   )
   await countToasts(page, 'Formatting')
   await page.keyboard.type('Go')
@@ -194,18 +194,18 @@ test('a part that cannot be loaded says what to do', async ({ page }) => {
   )
   await ex(page, 'agent')
   await expect(toast(page)).toHaveText(
-    'Could not open agent. Part of the editor could not be loaded. Reload the page and try again.',
+    'Could not open the agent. Part of the editor could not be loaded. Reload the page and try again.',
   )
 })
 
 test('a failing save says so once, and the button saves everything', async ({ page }) => {
   await ready(page)
-  await countToasts(page, 'Local save failed.')
+  await countToasts(page, 'Saving failed.')
   await fillDevice(page, 'transaction')
   await page.keyboard.type('A one')
   await expect(page.locator('#status')).toHaveText('Save failed')
   await expect(toast(page)).toContainText(
-    'Local save failed. This device has no space left for notes. Keep this window open and try again, or export a copy.',
+    'Saving failed. This device has no space left for notes. Keep this window open and try again, or export a copy.',
   )
   await page.keyboard.type(' two three four', { delay: 60 })
   expect(await toasts(page)).toBe('1')
@@ -277,7 +277,7 @@ test('a browser that lost its connection to the notes asks for a reload', async 
   })
   await page.keyboard.type('A one')
   await expect(toast(page)).toContainText(
-    'Local save failed. The browser lost its connection to your notes. Export a copy, then reload the page.',
+    'Saving failed. The browser lost its connection to your notes. Export a copy, then reload the page.',
   )
   await page.keyboard.type(' two')
   await page.reload()
@@ -294,7 +294,7 @@ test('clearing the device forgets the errors as well', async ({ page }) => {
   expect(await kept()).toContain('row is undefined')
   await page.locator('#account').click()
   await page.locator('#disconnect').click()
-  await page.locator('#clear').click()
+  await page.getByRole('button', { name: 'Clear this device' }).click()
   await expect(page.locator('#account')).toHaveText('Sign in')
   expect(await kept()).toBeNull()
 })
@@ -314,7 +314,16 @@ test('a notebook that does not open still offers the report', async ({ page }) =
   await expect(report(page)).toContainText(
     'The notebook could not open\n  TypeError: store is undefined',
   )
-  await page.keyboard.press('Escape')
-  await expect(dialog).toContainText('Cannot open this notebook')
+  const close = [
+    () => page.keyboard.press('Escape'),
+    () => page.getByRole('button', { name: 'Close' }).click(),
+    () => page.getByRole('button', { name: 'Cancel' }).click(),
+  ]
+  for (const leave of close) {
+    await leave()
+    await expect(dialog).toContainText('Cannot open this notebook')
+    await page.getByRole('button', { name: 'Copy problem report' }).click()
+  }
+  await close[0]()
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
 })

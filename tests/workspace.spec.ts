@@ -70,11 +70,11 @@ test('keyboard help searches keys and actions, rename and delete require deliber
   await page.keyboard.press('Control+p')
   await query.fill('delete')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#cancel-delete')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Move/Example.md')
   await leader(page, 'd')
-  await expect(page.locator('#cancel-delete')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('Tab')
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Untitled.md')
@@ -109,13 +109,13 @@ test('file picker Ctrl D confirms the highlighted note and restores the search a
   await expect(selected).toHaveText('Draft B.md')
   await page.keyboard.press('Control+d')
   await expect(page.locator('dialog p').first()).toContainText('Draft B.md')
-  await expect(page.locator('#cancel-delete')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('Draft')
   await expect(selected).toHaveText('Draft B.md')
   await page.keyboard.press('Meta+d')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('Draft')
   await expect(page.locator('#results')).not.toContainText('Draft B.md')
@@ -140,7 +140,7 @@ test('file picker Ctrl D skips new paths and can delete the active note', async 
   await input.fill('')
   await page.keyboard.press('Control+d')
   await expect(page.locator('dialog p').first()).toContainText('Gaussian integral.md')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(input).toBeFocused()
   await expect(page.getByRole('option', { selected: true })).toHaveText('Untitled.md')
   await page.reload()
@@ -656,9 +656,7 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
 })
 
-test('command and file queries stay just above center as results change and scroll', async ({
-  page,
-}) => {
+test('command and file queries stay in place as results change and scroll', async ({ page }) => {
   const query = page.getByRole('combobox')
   for (const [width, height] of [
     [1400, 900],
@@ -675,7 +673,9 @@ test('command and file queries stay just above center as results change and scro
         await page.keyboard.press('ArrowUp')
         const box = (await query.boundingBox())!
         expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
-        expect(box.y + box.height / 2).toBeCloseTo(height * 0.42, 0)
+        // Just above the center, or at the top of a low window.
+        if (height > 520) expect(box.y + box.height / 2).toBeCloseTo(height * 0.42, 0)
+        else expect(box.y).toBeLessThan(20)
         await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
       }
     }
@@ -723,7 +723,7 @@ test('the command palette finds plain language actions offline and runs only the
   await context.setOffline(true)
   await page.keyboard.press('Control+p')
   await input.fill('find in all files')
-  await expect(selected).toContainText('Search note contents')
+  await expect(selected).toContainText('Search in all notes')
   await expect(selected.locator('kbd')).toHaveText('Ctrl Shift F')
   await input.fill('equation numbres')
   await expect(selected).toContainText('Toggle numbered mode')
@@ -757,9 +757,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(menu).not.toContainText(
     /side.by.side|full preview|swap sides|preview (below|above)|divider|synchronized scrolling|:stack|:zen|:resize/i,
   )
-  await expect(menu.getByRole('button', { pressed: true, name: /Live preview/ })).toContainText(
-    'Live preview',
-  )
+  await expect(menu.getByRole('button', { pressed: true, name: /Live view/ })).toContainText('Live view')
   const width = page.getByRole('slider', { name: 'Editor width' })
   const zoom = page.getByRole('slider', { name: 'Text size' })
   await width.press('ArrowLeft')

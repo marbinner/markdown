@@ -1,6 +1,7 @@
 import { StateField, type EditorState } from '@codemirror/state'
 import { showTooltip, type EditorView, type Tooltip } from '@codemirror/view'
 import type { Target } from '../../notebook/links'
+import { labelOf } from '../../render/equations'
 import { icon } from '../../ui/icons'
 
 /** Finds a link around an offset in some Markdown. */
@@ -44,7 +45,7 @@ function button(view: EditorView, target: Target, open: (target: Target) => void
   dom.className = 'open-link'
   dom.append(icon('ArrowUpRight'), 'Open')
   const { url, path, heading } = { url: '', path: '', heading: '', ...target }
-  dom.setAttribute('aria-label', 'Open ' + (url || heading || path))
+  dom.setAttribute('aria-label', 'Open ' + (url || labelOf(heading) || heading || path))
   // The cursor stays where it is until the click.
   dom.onmousedown = (event) => event.preventDefault()
   dom.onclick = () => {

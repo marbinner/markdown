@@ -9,8 +9,8 @@ const html = (s: string) =>
     .map((t) => t.html)
     .join('')
 test('renders equations, macros, tables and footnotes', () => {
-  assert.equal(render(sample).filter((t) => t.html.includes('katex-display')).length, 3)
-  assert.doesNotMatch(html(sample), /math-error/)
+  assert.equal(render(sample(true)).filter((t) => t.html.includes('katex-display')).length, 3)
+  assert.doesNotMatch(html(sample(true)), /math-error/)
   const output = html('Test $x$ and \\(y\\) [^1]\n\n| a | b |\n| - | - |\n| 2 | 3 |\n\n[^1]: note')
   assert.equal(output.match(/class="katex"/g)?.length, 2)
   assert.match(output, /<table>/)

@@ -195,7 +195,7 @@ test('deleting a folder names its notes, asks first and can be undone', async ({
   await page.keyboard.press('d')
   await expect(page.locator('dialog')).toContainText('Remove “Old” with 4 notes from this device?')
   await expect(page.locator('dialog')).toContainText('Deep/Three.md, Four.md, One.md and 1 more')
-  await expect(page.locator('#cancel-delete')).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(folder(page, 'Old')).toBeFocused()
   await page.keyboard.press('Delete')

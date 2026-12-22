@@ -62,7 +62,7 @@ test('a refused note holds back only the deletion that belongs to its own rename
   }
   await open(page, 'Old.md')
   await page.keyboard.type(' d')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(page.locator('dialog')).toBeHidden()
   await open(page, 'Deep/Huge.md')
   await page.keyboard.press('Control+s')
@@ -105,7 +105,7 @@ test('a note can be renamed or deleted while it is being uploaded', async ({ pag
   await page.keyboard.press('Control+s')
   await upload
   await page.keyboard.type(' d')
-  await page.locator('#delete').click()
+  await page.locator('dialog .danger').click()
   await expect(page.locator('dialog')).toBeHidden()
   release()
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
@@ -205,7 +205,7 @@ test('recovery copies hold only text that GitHub does not have', async ({ page }
   await expect(page.locator('#status')).toHaveText('Synced')
   await page.keyboard.type(':recover')
   await page.keyboard.press('Enter')
-  await expect(page.locator('#body')).toContainText('No saved drafts yet.')
+  await expect(page.locator('#body')).toContainText('Nothing to recover yet.')
   await page.keyboard.press('Escape')
   // Another device rewrites the text before our next edit is saved there.
   await expect(page.locator('.cm-content')).toBeFocused()

@@ -23,12 +23,16 @@
   #position,
   #status span,
   footer .divider,
+  #filename span,
   #excerpt {
     display: none;
   }
 
   #source {
     --writing-top: 20px;
+  }
+  #files {
+    padding-top: 12px;
   }
   footer {
     padding-inline: 6px;
@@ -40,6 +44,9 @@
   footer button {
     height: 36px;
     padding: 0 6px;
+  }
+  #agent-status {
+    margin-right: 0;
   }
   #mode {
     font-size: 10px;
@@ -61,6 +68,10 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* The name follows its folder like words in a sentence. */
+  #results .path {
+    display: block;
+  }
   .config-area {
     display: block;
   }
@@ -75,7 +86,7 @@
     padding-inline: 6px;
   }
   dialog:has(#config-form) {
-    padding: 14px;
+    --pad: 14px;
   }
 }
 @media (pointer: coarse) {
@@ -83,9 +94,39 @@
   #files summary {
     padding-block: 10px;
   }
+  .dialog-head button {
+    padding: 14px;
+    margin: -8px -14px -8px 0;
+  }
+  dialog input[type='checkbox'],
+  dialog input[type='radio'] {
+    width: 20px;
+    height: 20px;
+  }
+  #menu button {
+    min-height: 42px;
+  }
+}
+@media (pointer: coarse) and (max-width: 740px) {
+  footer {
+    min-height: 48px;
+  }
+  footer button {
+    height: 44px;
+    min-width: 34px;
+    outline-offset: -3px;
+  }
+  /* As high as the others to hit, but not to look at. */
+  #mode {
+    height: 44px;
+    border-block: 11px solid transparent;
+    border-radius: var(--r-small) / calc(var(--r-small) + 11px);
+    background-clip: padding-box;
+  }
 }
 @media (max-width: 480px) {
-  #agent-status:not([hidden]) ~ #guide-button,
+  #guide-button,
+  #update span,
   #agent-activity,
   #finder,
   #file svg {

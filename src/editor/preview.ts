@@ -94,7 +94,7 @@ export function preview(view: EditorView, current: () => Note, notes: () => Note
       if (late) void refresh()
       // Once is enough, since this happens again with every key.
       if (!blocks && !failing)
-        notify('Formatting is not available right now. Your text is safe. Reload the page to try again.')
+        notify('Could not format this note. Its text is safe. Reload the page to try again.')
       failing = !blocks
     }
   }

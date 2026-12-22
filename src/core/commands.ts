@@ -19,6 +19,7 @@ export const shortcutKeys = new Map<string, string>()
 
 export const commandIds = () => [...commands.keys()]
 export const commandOwner = (id: string) => owners.get(id)
+export const shortcutOf = (id: string) => commands.get(id)?.shortcut
 
 function claim(taken: { has(key: string): boolean }, key: string, id: string) {
   if (taken.has(key)) throw new Error('Command “' + id + '” reuses “' + key + '”. Choose another.')
