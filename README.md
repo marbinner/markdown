@@ -10,7 +10,7 @@ Open the [Editor guide](docs/guide.md) for writing, shortcuts, settings, backups
 
 ## Editor integrations
 
-The [integration guide](docs/guide.md#integrations) describes the local `window.markdownEditor` API and the version 1 event schema. [Events](src/events.ts) carry metadata. [Editor snapshots](src/editorContext.ts) supply bounded text to chat on demand. [Change analysis](src/changes.ts) is shared by live rendering, event summaries and recent edits.
+The [integration guide](docs/guide.md#integrations) describes the local `window.markdownEditor` API and the version 1 event schema. [Events](src/core/events.ts) carry metadata. [Editor snapshots](src/core/editorContext.ts) supply bounded text to chat on demand. [Change analysis](src/core/changes.ts) is shared by live rendering, event summaries and recent edits.
 
 ## Run locally
 
@@ -254,7 +254,7 @@ A plugin can have any of these parts:
 
 - **`commands`** are named actions. Add `leader`, `shortcut` or `vim` for keys and `menu` for a place in the layout menu. Two commands can never share a name or a key. The unit tests catch that.
 - **`start(editor)`** runs when the plugin turns on. Use it to follow events, as in `word-count`, or to add a side panel, as in `outline`. Everything registered through `editor` is removed when the plugin turns off. Return a function to clean up anything else, such as a timer.
-- **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note.
+- **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note. Only one plugin can offer completions for now, and `links` already does.
 - **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`.
 
 `src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Pass paths to `editor.chooseNote` to let people pick a note. Keep document contents out of event payloads. Don't touch the page while the module loads, since the tests load plugins without a browser. A plugin that fails shows a message and leaves the rest of the editor running.
