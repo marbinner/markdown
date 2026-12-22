@@ -45,11 +45,14 @@ function mockGitHub() {
           const tree = remote ? [{ path: 'Draft.md', mode: '100644', type: 'blob', sha: remote }] : []
           return route.fulfill({ headers, json: { truncated: false, tree } })
         }
-        if (path.includes('/git/blobs/'))
+        // Each version is named after its text here, so that old ones can be read too.
+        if (path.includes('/git/blobs/')) {
+          const text = decodeURIComponent(path.split('/').at(-1)!)
           return route.fulfill({
             headers,
-            json: { encoding: 'base64', content: Buffer.from(remote!).toString('base64') },
+            json: { encoding: 'base64', content: Buffer.from(text).toString('base64') },
           })
+        }
         return route.fulfill({ headers, json: { ...metadata, id } })
       })
     },

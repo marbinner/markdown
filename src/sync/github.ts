@@ -65,7 +65,8 @@ async function request(token: string, path: string, method = 'GET', body?: objec
       409: 'The repository changed. Refreshing on the next sync.',
     }
     const text = messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.'
-    throw rejected.has(res.status) ? new NoteError(text) : new Error(text)
+    const error = rejected.has(res.status) ? new NoteError(text) : new Error(text)
+    throw Object.assign(error, { status: res.status })
   }
   return res.json()
 }
@@ -220,7 +221,9 @@ export class GitHub {
   }
   async read(sha: string) {
     if (!this.unreadable.has(sha)) {
-      const result = await this.request('/git/blobs/' + encodeURIComponent(sha))
+      const result = await this.request('/git/blobs/' + encodeURIComponent(sha)).catch((error) => {
+        throw error.status === 404 ? new NoteError('GitHub no longer has this version.') : error
+      })
       try {
         if (result.encoding === 'base64') return decode(result.content)
       } catch {

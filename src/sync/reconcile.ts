@@ -1,3 +1,4 @@
+import { merge } from '../notebook/merge.ts'
 import { availableName, type Note } from '../notebook/notebook.ts'
 
 // Bring the notebook and the repository together. Timing, retries and sign-in
@@ -47,11 +48,23 @@ function removed(path: string): Note {
   return { path, text: '', cursor: 0, deleted: true }
 }
 
-// Inspect live entries again after network waits. The user may be typing while
-// a read is in flight, or immediately after a PUT but before its response.
-// Return the notes that could not be read. Their local versions stay untouched.
+// The text that both versions started from, if GitHub still has it.
+async function ancestor(api: Remote, { base }: Note) {
+  try {
+    return base && (await api.read(base))
+  } catch (error) {
+    if (!(error instanceof NoteError)) throw error
+    return undefined
+  }
+}
+
+const edited = (note: Note) => note.dirty && !note.deleted
+
+// Return the notes that could not be read, whose local versions stay untouched,
+// and the notes that now hold the edits of two devices.
 export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Apply) {
   const issues: Issues = new Map()
+  const merged: string[] = []
   const tree = await api.tree()
   const used = new Set([...notes.keys(), ...tree.keys()])
   for (const path of used) {
@@ -66,13 +79,25 @@ export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Ap
       issues.set(path, error.message)
       continue
     }
-    const local = notes.get(path)
+    let local = notes.get(path)
+    const ours = !!sha && !!local?.sent?.includes(sha)
+    const original = local && sha && !ours && edited(local) ? await ancestor(api, local) : undefined
+    // Inspect the live entry again after every wait, since the user may be
+    // typing. From here on, nothing may wait before it calls apply.
+    local = notes.get(path)
     const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
-    if (local && sha && local.sent?.includes(sha)) {
+    if (local && ours) {
       // Our own upload arrived, but its reply did not. Later edits build on it.
       const dirty = !!local.deleted || local.text !== text
       await apply({ ...local, base: sha, sent: undefined, dirty })
-    } else if (local?.dirty && !local.deleted && (!sha || local.text !== text)) {
+    } else if (local && edited(local) && (!sha || local.text !== text)) {
+      const combined = original === undefined ? undefined : merge(original, local.text, text)
+      if (combined !== undefined) {
+        merged.push(path)
+        const dirty = combined !== text
+        await apply({ ...local, text: combined, base: sha, sent: undefined, dirty })
+        continue
+      }
       const copy = availableName(path, new Set([...used, ...notes.keys()]), 'local conflict')
       // Keep both versions even when the other device deleted the original.
       await apply({ ...local, path: copy, base: undefined, sent: undefined, conflict: true }, remote)
@@ -82,7 +107,7 @@ export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Ap
       await apply(remote)
     }
   }
-  return issues
+  return { issues, merged }
 }
 
 // Write down which version is on its way. If the reply gets lost, the next sync

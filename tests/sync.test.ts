@@ -16,7 +16,7 @@ function fixture() {
   }
   const api: Remote = {
     tree: async () => new Map([['n.md', 'new']]),
-    read: async () => 'remote',
+    read: async (sha) => (sha === 'old' ? 'original' : 'remote'),
     write: async () => 'saved',
   }
   return { notes, note, api, apply }
@@ -281,7 +281,7 @@ test('one unreadable file or refused note never stops the others', async (t) => 
     notes.set(path, { path, text: path, cursor: 0, dirty: true })
   const github = new GitHub({ repo: 'me/notes', token: 'test' })
   for (let check = 0; check < 2; check++) {
-    const issues = await reconcile(notes, github, apply)
+    const { issues } = await reconcile(notes, github, apply)
     assert.deepEqual([...issues.keys()], ['latin1.md'])
     assert.match(issues.get('latin1.md')!, /UTF-8/)
   }

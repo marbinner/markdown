@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Note } from '../src/notebook/notebook.ts'
-import { blobId, reconcile, uploadOne, type Remote } from '../src/sync/reconcile.ts'
+import { blobId, NoteError, reconcile, uploadOne, type Remote } from '../src/sync/reconcile.ts'
 import { GitHub } from '../src/sync/github.ts'
 
 // A device and a repository that names versions after their content, like Git.
@@ -153,4 +153,58 @@ test('a file list that lags behind does not bring old text back', async (t) => {
   // An old version that stays is a real change.
   t.mock.timers.tick(61000)
   assert.equal((await github.tree()).get('n.md'), 'new')
+})
+
+test('edits from two devices are combined, including what is typed meanwhile', async () => {
+  const { notes, remote, api, type, sync, upload } = await setup({ 'n.md': 'one\n\ntwo' })
+  type('n.md', 'one,\n\ntwo')
+  await remote.set('n.md', 'one\n\ntwo\n\nthree')
+  const { read } = api
+  api.read = async (sha) => {
+    type('n.md', notes.get('n.md')!.text.replace(',', ',,'))
+    return read(sha)
+  }
+  assert.deepEqual((await sync()).merged, ['n.md'])
+  api.read = read
+  const note = notes.get('n.md')!
+  assert.equal(note.text, 'one,,,\n\ntwo\n\nthree')
+  assert.equal(note.dirty, true)
+  assert.equal(notes.size, 1)
+  await upload()
+  assert.equal(remote.text('n.md'), note.text)
+})
+
+test('edits to the same line keep both versions', async () => {
+  const { notes, remote, type, sync } = await setup({ 'n.md': 'one\n\ntwo' })
+  type('n.md', 'one, mine\n\ntwo')
+  await remote.set('n.md', 'one, theirs\n\ntwo')
+  assert.deepEqual((await sync()).merged, [])
+  assert.equal(notes.get('n.md')?.text, 'one, theirs\n\ntwo')
+  assert.equal(notes.get('n (local conflict).md')?.text, 'one, mine\n\ntwo')
+})
+
+test('without the last synced version, both versions are kept', async () => {
+  const { notes, remote, api, type, sync } = await setup({ 'n.md': 'one\n\ntwo' })
+  const base = notes.get('n.md')!.base
+  const { read } = api
+  api.read = async (sha) => {
+    if (sha === base) throw new NoteError('Gone')
+    return read(sha)
+  }
+  type('n.md', 'ONE\n\ntwo')
+  await remote.set('n.md', 'one\n\nTWO')
+  await sync()
+  assert.equal(notes.get('n.md')?.text, 'one\n\nTWO')
+  assert.equal(notes.get('n (local conflict).md')?.text, 'ONE\n\ntwo')
+  // A failed connection is different. Wait and try the same thing again.
+  type('n.md', 'ONE\n\nTWO')
+  await remote.set('n.md', 'one\n\nTWO\n\nthree')
+  api.read = async () => {
+    throw new Error('Offline')
+  }
+  await assert.rejects(sync(), /Offline/)
+  assert.equal(notes.size, 2)
+  api.read = read
+  await sync()
+  assert.equal(notes.get('n.md')?.text, 'ONE\n\nTWO\n\nthree')
 })

@@ -200,8 +200,14 @@ export class Sync {
     }
     const { notes } = this.store
     const before = this.issues
-    this.unreadable = await reconcile(notes, api, this.hooks.changed)
+    const { issues, merged } = await reconcile(notes, api, this.hooks.changed)
+    this.unreadable = issues
     this.lastCheck = Date.now()
+    if (merged.length)
+      this.hooks.message(
+        'Combined your edits with changes from another device in ' +
+          (merged.length === 1 ? merged[0] : merged.length + ' notes'),
+      )
     const preferred = this.preferred
     if (force) {
       if (preferred) this.held.delete(preferred)
