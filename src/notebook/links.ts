@@ -107,10 +107,10 @@ export function headingLine(text: string, heading: string) {
 /** Find the line of the equation with a \label, counted from 1. */
 export function labelLine(text: string, name: string) {
   const source = lineFeeds(text)
-  const label = '\\label{' + name + '}'
   const tree = markdownLanguage.parser.parse(source)
-  for (let at = source.indexOf(label); at >= 0; at = source.indexOf(label, at + 1))
-    if (!tree.resolveInner(at, 1).name.includes('Code')) return source.slice(0, at).split('\n').length
+  for (const { index: at, 1: label } of source.matchAll(/\\label\s*\{([^{}]+)\}/g))
+    if (label === name && !tree.resolveInner(at, 1).name.includes('Code'))
+      return source.slice(0, at).split('\n').length
   return undefined
 }
 

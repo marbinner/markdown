@@ -40,6 +40,12 @@ test('a preview drops nothing but the unknown command', () => {
   assert.equal(plain(draft('\\foo x + y', true).html).replace(/\s/g, '').match(/x\+y/g)?.length, 2)
   assert.match(draft('\\', true).html, /katex-display/)
 })
+test('an equation whose closing marks are missing ends at the next dollar sign', () => {
+  const { draft } = mathRenderer('')
+  const { html, error } = draft('x + y\n\n$$b', true, false)
+  assert.match(html, /<annotation[^>]*>x \+ y\s*</)
+  assert.equal(error, 'Closing marks are missing before $')
+})
 test('typing in the middle of an environment keeps its other rows', () => {
   const { draft } = mathRenderer('')
   const [before, after] = ['\\begin{align} a &= b \\\\ c &= ', ' \\\\ e &= f \\end{align}']
@@ -70,6 +76,8 @@ test('errors say what is wrong in plain words', () => {
   // The command at the end may still grow, but one before it is wrong.
   assert.equal(draft('x + \\fo', true).error, undefined)
   assert.equal(draft('\\foo + x', true).error, 'Unknown command \\foo')
+  // KaTeX can also fail in ways that it did not foresee.
+  assert.equal(draft('\\begin{CD} A @', true).error, 'KaTeX cannot draw this')
   assert.match(html('Then $\\foo{x}$'), /<code class="math-error" title="Unknown command \\foo">/)
 })
 
@@ -105,6 +113,14 @@ test('a broken equation takes no number, except while it is edited', () => {
   assert.match(edited.html, /\(1\)/)
   assert.equal(edited.math!.held, undefined)
 })
+test('an equation that cannot be drawn at all keeps its number while it is edited', () => {
+  const source = '$$a$$\n\n$$\nb \\color\n$$\n\n$$c$$'
+  assert.deepEqual(numbers(source), ['(1)', '(2)'])
+  const [, edited, last] = render(source, undefined, true, 3)
+  assert.equal(edited.math!.preview, '')
+  assert.equal(edited.math!.held, true)
+  assert.match(last.html, /\(3\)/)
+})
 test('an equation in a list or a quote has a preview of its own', () => {
   const [list, quote] = render('- Words\n\n  $$\n  x\n  $$\n\n> $$\n> y + \\foo\n> $$')
   assert.equal(list.nested!.length, 1)
@@ -132,6 +148,12 @@ test('references show the number of their equation and lead to it', () => {
   assert.match(unnumbered.html, /href="#equation:second">\(second\)</)
   assert.match(unnumbered.html, /\(X\)/)
 })
+test('references work with a space or from a macro', () => {
+  assert.match(html('$$a \\label{main}$$\n\n$\\eqref {main}$'), /href="#equation:main"[^>]*>.*?\(1\)/)
+  assert.match(html('$$a \\label{main}$$\n\nBy \\eqref {main}'), /By <a [^>]*>\(1\)</)
+  const [, text] = renderer('\\main = \\eqref{main}')('$$a \\label{main}$$\n\n$\\main$', undefined, true)
+  assert.match(text.html, /href="#equation:main"[^>]*>.*?\(1\)/)
+})
 test('references leave code, escapes and links alone', () => {
   assert.match(html('Write `\\eqref{a}`'), /<code>\\eqref\{a\}<\/code>/)
   assert.doesNotMatch(html('Write \\\\eqref{a}'), /equation-link/)
@@ -145,6 +167,7 @@ test('a reference is found in the source, and so is the line of its equation', (
   assert.equal(referenceAt(text, 1), undefined)
   assert.equal(labelLine(text, 'main'), 8)
   assert.equal(labelLine(text, 'other'), undefined)
+  assert.equal(labelLine('$$\nx \\label {main}\n$$', 'main'), 2)
 })
 
 test('the cache keeps everything that the latest render used', () => {

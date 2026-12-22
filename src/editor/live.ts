@@ -180,6 +180,47 @@ function editDraft(tr: Transaction, draft: MathDraft | undefined, first: number,
   return undefined
 }
 
+// Draw the equation around the caret below its source.
+function equationPreview(
+  doc: Text,
+  blocks: DecorationSet,
+  { anchor, head }: SelectionRange,
+  previous: DecorationSet,
+) {
+  let preview = Decoration.none
+  blocks.between(Math.max(head - 1, 0), head, (from, _to, { spec }) => {
+    const block = spec.widget as RenderedBlock
+    const first = doc.lineAt(from).number
+    // Vim selects what it is about to change, so a selection counts, too.
+    const equation = block.equations.find(({ line, endLine, open }) =>
+      [anchor, head].every((at) => {
+        const { number, length } = doc.lineAt(at)
+        const offset = number - first
+        return offset >= line && (offset < endLine || (open && offset === endLine && !length))
+      }),
+    )
+    if (!equation) return
+    // Keep the newline on the editable line. A block widget after its
+    // last character can swallow that break when CodeMirror reads input.
+    const end = Math.max(doc.line(first + equation.endLine - 1).to, head)
+    const following = end < doc.length
+    const at = following ? end + 1 : end
+    let html = equation.preview ?? block.html
+    let stale = false
+    if (!html) {
+      // Leave the last version that worked, so that the text below stays.
+      const last = previous.iter()
+      if (last.value && last.from === at) html = (last.value.spec.widget as MathPreview).html
+      stale = !!html
+    }
+    if (!html && !equation.error) return
+    const widget = new MathPreview(html, equation, stale)
+    const side = following ? -1 : 1
+    preview = Decoration.set([Decoration.widget({ block: true, side, widget }).range(at)])
+  })
+  return preview
+}
+
 // Block replacements must be supplied directly by editor state so that
 // CodeMirror can measure variable-height equations before drawing the viewport.
 export const liveBlocks = StateField.define<LiveState>({
@@ -226,44 +267,11 @@ export const liveBlocks = StateField.define<LiveState>({
           })
         : Decoration.none
     let preview = Decoration.none
-    if (enabled && all && selected.length === 1) {
-      const { anchor, head } = selected[0]
+    if (enabled && all && selected.length === 1)
       // The edited block is gone until its render arrives. Keep what is there.
-      if (pending) preview = value.preview.map(tr.changes)
-      else
-        all.between(Math.max(head - 1, 0), head, (from, _to, deco) => {
-          const block = deco.spec.widget as RenderedBlock
-          const doc = tr.newDoc
-          const first = doc.lineAt(from).number
-          const inside = ({ line, endLine, open }: Equation, at: number) => {
-            const { number, length } = doc.lineAt(at)
-            const offset = number - first
-            return offset >= line && (offset < endLine || (open && offset === endLine && !length))
-          }
-          // Vim selects what it is about to change, so a selection counts, too.
-          const equation = block.equations.find(
-            (equation) => inside(equation, head) && inside(equation, anchor),
-          )
-          if (!equation) return
-          // Keep the newline on the editable line. A block widget after its
-          // last character can swallow that break when CodeMirror reads input.
-          const end = Math.max(doc.line(first + equation.endLine - 1).to, head)
-          const following = end < doc.length
-          const at = following ? end + 1 : end
-          let html = equation.preview ?? block.html
-          let stale = false
-          if (!html) {
-            // Leave the last version that worked, so that the text below stays.
-            const last = value.preview.iter()
-            if (last.value && last.from === at) html = (last.value.spec.widget as MathPreview).html
-            stale = !!html
-          }
-          if (!html && !equation.error) return
-          const widget = new MathPreview(html, equation, stale)
-          const side = following ? -1 : 1
-          preview = Decoration.set([Decoration.widget({ block: true, side, widget }).range(at)])
-        })
-    }
+      preview = pending
+        ? value.preview.map(tr.changes)
+        : equationPreview(tr.newDoc, all, selected[0], value.preview)
     return { enabled, all, visible, preview, draft, pending }
   },
   provide: (field) => [

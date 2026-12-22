@@ -107,6 +107,8 @@ function mend(text: string, { message, position, length = 0 }: Problem) {
   if (says('Double s')) return before + '{}' + found + after
   if (says('Unexpected character', "Expected 'EOF'"))
     return before + (found === '\\end' ? after.replace(/^\s*\{[^{}]*\}/, '') : after)
+  // The closing marks are missing, so the rest is ordinary text.
+  if (says("Can't use function '$'")) return before
   // Someone renames an environment. Trust the name at the other end.
   if (says('Mismatch')) {
     const name = /^Mismatch: \\begin\{([a-zA-Z*]+)/.exec(message)?.[1]

@@ -42,9 +42,10 @@ export function numberEquation(html: string, source: string, next?: () => number
   }
   const start = html.indexOf(tags)
   if (start < 0) {
-    if (!html || !next || silent.test(source)) return { html, rows }
+    if (!next || silent.test(source)) return { html, rows }
     rows.push(String(count()))
-    return { html: '<div class="numbered-equation">' + html + label(number!) + '</div>', rows, number }
+    const numbered = html && '<div class="numbered-equation">' + html + label(number!) + '</div>'
+    return { html: numbered, rows, number }
   }
   const spoken: string[] = []
   const parts = html.slice(start).split(row)

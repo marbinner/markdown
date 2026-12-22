@@ -196,7 +196,7 @@ export function renderer(input: string) {
     return true
   })
   md.renderer.rules.reference = (tokens, i) =>
-    tokens[i].content.replace(/^.(\w+)\{(.*)\}$/, '<a href="#$1:$2">$2</a>')
+    tokens[i].content.replace(/^.(\w+) *\{(.*)\}$/, '<a href="#$1:$2">$2</a>')
 
   // Never contact a third party or send private paths while previewing a note.
   md.renderer.rules.image = (tokens, i) => {
@@ -267,7 +267,7 @@ export function renderer(input: string) {
       start = i + 1
     }
     settle()
-    if (source.includes('ref{')) for (const block of blocks) fillReferences(block, env.labels)
+    if (/ref/.test(source + input)) for (const block of blocks) fillReferences(block, env.labels)
     return blocks
   }
 }

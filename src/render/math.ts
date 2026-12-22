@@ -50,6 +50,7 @@ const plainWords: [RegExp, string][] = [
   [/^Expected & or .*$/, 'Missing \\end'],
   [/^Expected group (?:after|as argument to) '(.*)'$/, 'Nothing follows $1'],
   [/^Got function '(.*?)' with no arguments.*$/, 'Put braces around $1'],
+  [/^Can't use function '\$' in math mode$/, 'Closing marks are missing before $'],
   [/^Mismatch: (.*) matched by (.*)$/, '$1 does not match $2'],
 ]
 function explain({ message }: Problem) {
@@ -80,7 +81,8 @@ export function mathRenderer(input: string) {
       })
       return { html }
     } catch (error) {
-      if (!(error instanceof katex.ParseError)) return { html: '', problem: { message: String(error) } }
+      if (!(error instanceof katex.ParseError))
+        return { html: '', problem: { message: 'KaTeX cannot draw this' } }
       const { rawMessage: message, position, length } = error
       return { html: '', problem: { message, position, length } }
     }

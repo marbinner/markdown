@@ -8,7 +8,7 @@ export const equationsOf = ({ math, nested = [] }: Block) => (math ? [math] : ne
 // anywhere in the note.
 // Leave out what TeX and HTML treat as special. A name appears in both.
 const label = '([^{}\\\\<>&"\'$%#~^\\n]+)'
-export const referencePattern = '\\\\(eqref|ref)\\{' + label + '\\}'
+export const referencePattern = '\\\\(eqref|ref) *\\{' + label + '\\}'
 
 const anchor = 'equation:'
 /** The address of an equation within its note, as in `Note.md#equation:main`. */

@@ -109,6 +109,20 @@ test('a broken equation keeps the numbers after it until the caret leaves', asyn
   await expect(later).toHaveText(['(1)'])
 })
 
+test('leaving a broken equation right after a key still frees its number', async ({ page }) => {
+  await note(page, 'Top\n\n$$\na\n$$\n\n$$b$$\n\nEnd')
+  await page.keyboard.type('3jA')
+  // The caret has left before the first render of the broken equation.
+  await page.evaluate(() => {
+    document.execCommand('insertText', false, ' + \\foo')
+    const [content, end] = [document.querySelector('.cm-content')!, { key: 'End', ctrlKey: true }]
+    content.dispatchEvent(new KeyboardEvent('keydown', { ...end, keyCode: 35, bubbles: true }))
+  })
+  await expect(page.locator('.cm-activeLine')).toHaveText('End')
+  await expect(page.locator('.live-block .math-error')).toHaveText('a + \\foo')
+  await expect(page.locator('.live-block .equation-number')).toHaveText(['(1)'])
+})
+
 test('references lead to their equation with Ctrl click and gf', async ({ page }) => {
   await note(
     page,
@@ -171,6 +185,42 @@ test('a printed note has the size of paper, and wide equations fit on it', async
   await expect(article).toHaveCount(0)
 })
 
+/** Where the formula of each display equation begins and ends, and where its tag does. */
+const layouts = (page: Page, place: string) =>
+  page.locator(place + ' .katex-display').evaluateAll((displays) =>
+    displays.map((display) => {
+      const box = (selector: string) =>
+        [...display.querySelectorAll(selector)].map((el) => el.getBoundingClientRect())
+      const formula = box('.katex-html > .katex-base')
+      return {
+        left: Math.min(...formula.map(({ left }) => left)) - display.getBoundingClientRect().left,
+        right: Math.max(...formula.map(({ right }) => right)),
+        tag: Math.min(...box('.katex-tag :is(.equation-number, .text)').map(({ left }) => left)),
+      }
+    }),
+  )
+
+test('a tag never covers its equation, on the screen or on paper', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  const row = '\\begin{align} a &= ' + wide + ' \\end{align}'
+  await note(page, `# Title\n\n$$\n${row}\n$$\n\n$$\\frac{${wide}}{2} \\tag{A long name}$$\n\nEnd`)
+  await expect(page.locator('.live-block .katex-display')).toHaveCount(2)
+  for (const { left, right, tag } of await layouts(page, '.live-block')) {
+    // Nothing is wasted in front of an equation that has to scroll.
+    expect(left).toBeLessThan(2)
+    expect(tag).toBeGreaterThanOrEqual(right)
+  }
+  await page.setViewportSize({ width: 643, height: 900 })
+  await page.evaluate(() => document.fonts.ready.then(() => dispatchEvent(new Event('beforeprint'))))
+  await page.emulateMedia({ media: 'print' })
+  for (const { left, right, tag } of await layouts(page, 'body > article')) {
+    expect(left).toBeGreaterThanOrEqual(0)
+    expect(tag).toBeGreaterThanOrEqual(right)
+  }
+  // The dark theme is for screens.
+  await expect(page.locator('body > article h1')).toHaveCSS('color', 'rgb(24, 36, 42)')
+})
+
 test('an exported page keeps numbers, references and the fit on paper', async ({ page, context }) => {
   await note(page, long)
   const downloading = page.waitForEvent('download')
@@ -191,4 +241,8 @@ test('an exported page keeps numbers, references and the fit on paper', async ({
   expect(Number(fits[1])).toBeLessThan(1)
   expect(Number(fits[1])).toBeGreaterThan(0.2)
   expect(fits[2]).toBe('')
+  // On paper it gets the whole width that the fit was measured for.
+  await tab.setViewportSize({ width: 643, height: 900 })
+  await tab.emulateMedia({ media: 'print' })
+  expect(await tab.locator('article').evaluate((el) => el.clientWidth)).toBe(643)
 })

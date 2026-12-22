@@ -71,6 +71,7 @@ export function preview(view: EditorView, text: () => string) {
           ? [rendered.of(next), EditorView.scrollIntoView(head, { y: 'center' })]
           : rendered.of(next),
     })
+    release()
   }
   async function drain() {
     while (pending) {
@@ -107,13 +108,19 @@ export function preview(view: EditorView, text: () => string) {
     if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
 
+  // The caret can also leave a broken equation while its render is under way.
+  function release() {
+    if (held && (cursor() < held.line || cursor() >= held.endLine)) update()
+  }
+
   // Only build the full document for export or printing. The editor itself
   // mounts just the inline blocks in CodeMirror's viewport.
   function markup() {
     return last?.map((block) => block.html).join('')
   }
   async function html() {
-    if (held) update(false)
+    // Not everything counts here that counts while editing.
+    if (held || !last) update(false)
     const requested = revision
     await ready()
     if (requested !== revision) throw new Error('Note changed during rendering. Try exporting again.')
@@ -135,7 +142,7 @@ export function preview(view: EditorView, text: () => string) {
   editorEvents.on('note.opened', () => update())
   editorEvents.on('document.changed', () => update())
   editorEvents.on('selection.changed', () => {
-    if (held && last && (cursor() < held.line || cursor() >= held.endLine)) update()
+    if (last) release()
   })
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('macros') || fields.includes('numbered')) update()
