@@ -1,5 +1,6 @@
 import { persistence, resume, type Snapshot, type Pending } from './persistence'
 import { openDB, type DBSchema } from 'idb'
+import { discardHandoffs, handOff } from './unload'
 import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from './session'
 import type { Change, Entry, Undo } from './agent/notebook'
@@ -57,7 +58,8 @@ export async function openStore() {
     await initial.objectStore('notes').put(note)
   }
   await initial.done
-  const { writeBatch, watch } = persistence(db, notes)
+  const { writeBatch, watch, writer, unconfirmed } = persistence(db, notes)
+  let opening = 0
   return {
     db,
     watch,
@@ -69,6 +71,12 @@ export async function openStore() {
     failedEdit: undefined as Change | Undo | undefined,
     get needsRetry() {
       return this.failed.size > 0 || !!this.failedEdit
+    },
+    // Call last, when the page is about to go away.
+    leave() {
+      if (this.clearing) return
+      const intents = unconfirmed()
+      handOff(db.name, writer, { intents, recent: opening ? recent : undefined })
     },
     async clearChat() {
       await db.clear('chat')
@@ -93,6 +101,7 @@ export async function openStore() {
           tx.objectStore('chat').clear(),
           tx.done,
         ])
+        discardHandoffs(db.name)
         traceChannel?.postMessage('clear')
       } catch (error) {
         this.clearing = false
@@ -107,10 +116,15 @@ export async function openStore() {
     async opened(path: string) {
       const other = recent.filter((p) => p !== path && visible(notes.get(p)))
       recent.splice(0, recent.length, path, ...other.slice(0, 99))
-      const tx = db.transaction('meta', 'readwrite')
-      const request = tx.store.put(recent, 'recent')
-      tx.commit?.()
-      await Promise.all([request, tx.done])
+      opening++
+      try {
+        const tx = db.transaction('meta', 'readwrite')
+        const request = tx.store.put(recent, 'recent')
+        tx.commit?.()
+        await Promise.all([request, tx.done])
+      } finally {
+        opening--
+      }
     },
     async apply(...changes: Note[]) {
       // An agent edit is visible immediately. If its transaction failed,

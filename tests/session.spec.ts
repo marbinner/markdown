@@ -389,3 +389,39 @@ test('remote edits above the cursor preserve the active line and local undo hist
   await expect(page.locator('.cm-content')).toContainText('New beginning')
   expect(github.writes).toHaveLength(1)
 })
+
+test('a refused note is reported while imported notes keep uploading', async ({ page }) => {
+  const saved = new Map<string, string>()
+  await page.route('https://api.github.com/**', async (route) => {
+    const request = route.request()
+    const path = decodeURIComponent(new URL(request.url()).pathname)
+    const headers = { 'Access-Control-Allow-Origin': '*' }
+    if (request.method() === 'PUT') {
+      const name = path.split('/contents/')[1]
+      if (name === 'refused.md') return route.fulfill({ headers, status: 422, json: {} })
+      saved.set(name, 'sha-' + saved.size)
+      return route.fulfill({ headers, json: { content: { sha: saved.get(name) } } })
+    }
+    if (path.includes('/git/trees/')) {
+      const tree = [...saved].map(([path, sha]) => ({ path, sha, mode: '100644', type: 'blob' }))
+      return route.fulfill({ headers, json: { truncated: false, tree } })
+    }
+    return route.fulfill({ headers, json: metadata })
+  })
+  await page.clock.install()
+  await page.goto('./')
+  await connect(page)
+  const names = ['refused.md', ...Array.from({ length: 8 }, (_, i) => 'note-' + i + '.md')]
+  await page
+    .locator('#upload')
+    .setInputFiles(names.map((name) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(name) })))
+  await expect(page.locator('#filename')).toHaveText('note-7.md')
+  for (let second = 0; second < 40; second++) {
+    await page.clock.runFor(1000)
+    await page.waitForTimeout(20)
+  }
+  expect(saved.size).toBe(8)
+  await expect(page.locator('#status')).toHaveText('Sync issue')
+  await page.locator('#status').click()
+  await expect(page.locator('#sync-issues li')).toHaveText(/^refused\.md · GitHub rejected this note/)
+})

@@ -62,6 +62,18 @@ export function pending(notes: Map<string, Note>) {
     .sort((a, b) => Number(!!a.deleted) - Number(!!b.deleted))
 }
 
+// What can go to GitHub now. Keep a deleted original there until every new copy
+// has arrived, even if GitHub refuses the renamed note.
+export function uploads(notes: Map<string, Note>, skip: Pick<Set<string>, 'has'> = new Set()) {
+  const queue = pending(notes)
+  const unsaved = queue.some((n) => !n.deleted && !n.base)
+  return queue.filter((n) => !skip.has(n.path) && !(n.deleted && n.base && unsaved))
+}
+
+// A problem with a single note. The rest of the notebook can still sync.
+export class NoteError extends Error {}
+export type Issues = Map<string, string>
+
 export interface Remote {
   tree(): Promise<Map<string, string>>
   read(sha: string): Promise<string>
@@ -76,14 +88,23 @@ function removed(path: string): Note {
 
 // Inspect live entries again after network waits. The user may be typing while
 // a read is in flight, or immediately after a PUT but before its response.
+// Return the notes that could not be read. Their local versions stay untouched.
 export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Apply) {
+  const issues: Issues = new Map()
   const tree = await api.tree()
   const used = new Set([...notes.keys(), ...tree.keys()])
   for (const path of used) {
     const sha = tree.get(path)
     const before = notes.get(path)
     if (before?.base === sha) continue
-    const text = sha ? await api.read(sha) : ''
+    let text = ''
+    try {
+      if (sha) text = await api.read(sha)
+    } catch (error) {
+      if (!(error instanceof NoteError)) throw error
+      issues.set(path, error.message)
+      continue
+    }
     const local = notes.get(path)
     const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
     if (local?.dirty && !local.deleted && (!sha || local.text !== text)) {
@@ -96,6 +117,7 @@ export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Ap
       await apply(remote)
     }
   }
+  return issues
 }
 
 export async function uploadOne(
@@ -103,8 +125,9 @@ export async function uploadOne(
   api: Remote,
   apply: Apply,
   preferred?: string,
+  skip?: Pick<Set<string>, 'has'>,
 ) {
-  const queue = pending(notes)
+  const queue = uploads(notes, skip)
   const next = queue.find((n) => n.path === preferred && !n.deleted) ?? queue[0]
   if (!next) return
   const sent = { ...next }

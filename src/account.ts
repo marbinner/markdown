@@ -12,6 +12,7 @@ export function account(sync: Sync, store: Store) {
   }
   const info = sync.api
     ? `<p id="details"></p>
+       <ul id="sync-issues"></ul>
        <p>${persistence[sync.persistence]}</p>
        <button class="wide accent" id="sync">Sync now</button>
        <button class="wide outline" id="signout">Sign out and keep local notes</button>`
@@ -37,6 +38,11 @@ export function account(sync: Sync, store: Store) {
   )
   if (sync.api) {
     $('#details').textContent = sync.repo + ' · ' + (sync.problem || $('#status').textContent)
+    for (const [path, reason] of sync.issues) {
+      const row = document.createElement('li')
+      row.textContent = path + ' · ' + reason
+      $('#sync-issues').append(row)
+    }
     $('#signout').onclick = async () => {
       try {
         await sync.signOut()

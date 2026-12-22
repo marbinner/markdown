@@ -23,6 +23,12 @@ test('private note markup cannot load external images or inject active content',
   assert.doesNotMatch(result, /<script|<img|href="javascript|class="foo"/)
   assert.match(result, /Image: x/)
 })
+test('labels like (c) stay literal while dashes, ellipses and quotes are typeset', () => {
+  assert.equal(
+    html('Prove (a), (b) and (c). *Part (R)* -- "see (tm)"...').trim(),
+    '<p>Prove (a), (b) and (c). <em>Part (R)</em> – “see (tm)”…</p>',
+  )
+})
 test('a half-written formula preserves surrounding paragraphs', () => {
   const result = html('top\n\n$\\frac{x}{$\n\nbottom')
   assert.match(result, /math-error/)

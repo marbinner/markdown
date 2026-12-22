@@ -18,6 +18,7 @@ import { noteLinks } from './features/links/completion'
 import { availableName, noteName } from './notebook'
 import { preview } from './preview'
 import { openStore } from './store'
+import { protectStorage } from './unload'
 import { autosave } from './autosave'
 import { Sync } from './sync'
 import { editConfig, saveSettings, settings } from './config'
@@ -68,6 +69,7 @@ async function start() {
     change(text, transactions) {
       for (const tr of transactions) if (tr.docChanged) activityLog.record(activePath(), tr)
       Object.assign(current(), { text, dirty: true, example: false })
+      protectStorage()
       const starting = !local.busy
       local.schedule(activePath())
       if (starting) status()

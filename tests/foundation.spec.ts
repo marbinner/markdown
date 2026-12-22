@@ -383,3 +383,63 @@ test('overwritten drafts are recoverable without overwriting the new version', a
   await page.keyboard.type(' b')
   await expect(page.locator('.cm-content')).toContainText('Replacement')
 })
+
+test('a new note survives a reload while the database is still busy', async ({ page }) => {
+  await open(page, 'Earlier')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  // Hold every store so that nothing more can commit before the page closes.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('folio:/markdown/')
+        request.onsuccess = () => {
+          const db = request.result
+          const tx = db.transaction([...db.objectStoreNames], 'readwrite')
+          const hold = () => {
+            tx.objectStore('applied').count().onsuccess = hold
+          }
+          hold()
+          tx.objectStore('notes').count().onsuccess = () => resolve()
+        }
+      }),
+  )
+  await open(page, 'Late')
+  await type(page, 'Last words')
+  await page.reload()
+  await expect(page.locator('#filename')).toHaveText('Late.md')
+  await expect(page.locator('.cm-content')).toContainText('Last words')
+  const left = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes(':unsaved:')))
+  expect(await left()).toEqual([])
+  await page.reload()
+  await expect(page.locator('.cm-content')).toContainText('Last words')
+  await page.keyboard.press('Control+o')
+  await expect(page.locator('#results')).not.toContainText('conflict')
+  await expect(page.locator('#results [role=option]')).toHaveCount(3)
+})
+
+test('a deleted note stays recoverable through an hour of writing elsewhere', async ({ page }) => {
+  await page.clock.install()
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  const settle = () => page.clock.runFor(1000)
+  await open(page, 'Precious')
+  await type(page, 'Keep me')
+  await settle()
+  await page.keyboard.type(' d')
+  await page.locator('#delete').click()
+  await expect(page.locator('#filename')).not.toHaveText('Precious.md')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await open(page, 'Work')
+  await page.keyboard.type('i')
+  for (let minute = 0; minute < 60; minute++) {
+    await page.keyboard.type('w')
+    await page.clock.runFor(61000)
+  }
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(':recover')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: /Precious.md.*Deleted/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Work.md/ })).toHaveCount(50)
+})

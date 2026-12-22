@@ -111,7 +111,7 @@ Press **Ctrl D** in the file picker to delete the highlighted note. Check the fi
 
 **Save and recover**
 
-Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note.
+Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
 
 **Back up and export**
 

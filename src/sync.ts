@@ -1,7 +1,7 @@
 import { renew } from './auth'
 import { GitHub, SignInRequired, type Session } from './github'
 import { binding, restore, seal, type Binding } from './session'
-import { reconcile, uploadOne, type Note } from './notebook'
+import { NoteError, reconcile, uploadOne, uploads, type Issues, type Note } from './notebook'
 import type { Store } from './store'
 
 type Hooks = {
@@ -9,6 +9,10 @@ type Hooks = {
   status: () => void
   message: (text: string) => void
 }
+
+// Space out versions of the same note. Different notes can follow each other.
+const spacing = 30000
+const holdTime = 600000
 
 export class Sync {
   api?: GitHub
@@ -20,7 +24,10 @@ export class Sync {
   private store: Store
   private hooks: Hooks
   private lastCheck = 0
-  private lastWrite = 0
+  private written = new Map<string, number>()
+  private unreadable: Issues = new Map()
+  // Notes GitHub refused. Wait for an edit, a manual sync or ten minutes.
+  private held = new Map<string, { text: string; reason: string; until: number }>()
   private retry = 0
   private delay = 30000
   private firstEdit = 0
@@ -50,13 +57,13 @@ export class Sync {
     setInterval(() => {
       const now = Date.now()
       if (this.busy || !this.api || this.retry > now) return
-      const dirty = this.dirty
-      if (dirty && !this.firstEdit) this.edit()
+      const waiting = uploads(store.notes, this.blocked())
+      if (waiting.length && !this.firstEdit) this.edit()
       if (
-        (dirty &&
-          now - this.lastWrite >= 30000 &&
-          (now - this.lastEdit >= 10000 || now - this.firstEdit >= 60000)) ||
-        (!dirty && document.visibilityState === 'visible' && now - this.lastCheck >= 60000)
+        waiting.length
+          ? waiting.some((n) => !this.recent(n.path)) &&
+            (now - this.lastEdit >= 10000 || now - this.firstEdit >= 60000)
+          : document.visibilityState === 'visible' && now - this.lastCheck >= 60000
       )
         void this.run()
     }, 1000)
@@ -70,6 +77,28 @@ export class Sync {
   get dirty() {
     for (const note of this.store.notes.values()) if (note.dirty) return true
     return false
+  }
+  // One reason per note that cannot sync, for the status bar and account dialog.
+  get issues(): Issues {
+    if (!this.api) return new Map()
+    const issues = new Map(this.unreadable)
+    for (const path of this.blocked()) {
+      const reason = this.held.get(path)?.reason
+      if (reason) issues.set(path, reason)
+    }
+    return issues
+  }
+  private recent(path: string) {
+    return Date.now() - (this.written.get(path) ?? 0) < spacing
+  }
+  private blocked() {
+    const paths = new Set(this.unreadable.keys())
+    for (const [path, { text, until }] of this.held) {
+      const note = this.store.notes.get(path)
+      if (note?.dirty && note.text === text && until > Date.now()) paths.add(path)
+      else this.held.delete(path)
+    }
+    return paths
   }
   edit() {
     this.firstEdit ||= Date.now()
@@ -134,6 +163,8 @@ export class Sync {
     this.persistence = 'temporary'
     this.problem = ''
     this.requested = false
+    this.unreadable.clear()
+    this.held.clear()
   }
   private async expire(reason: string) {
     this.resetSession()
@@ -166,15 +197,48 @@ export class Sync {
       await this.persist(api.session)
       this.persistence = 'saved'
     }
-    await reconcile(this.store.notes, api, this.hooks.changed)
+    const { notes } = this.store
+    const before = this.issues
+    this.unreadable = await reconcile(notes, api, this.hooks.changed)
     this.lastCheck = Date.now()
-    if (this.dirty && (force || Date.now() - this.lastWrite >= 30000)) {
-      const preferred = this.preferred
-      await uploadOne(this.store.notes, api, this.hooks.changed, preferred)
-      if (this.preferred === preferred) this.preferred = undefined
-      this.lastWrite = Date.now()
-      this.firstEdit = 0
+    const preferred = this.preferred
+    if (force) {
+      if (preferred) this.held.delete(preferred)
+      else this.held.clear()
     }
+    // Upload a single note, passing over the few that GitHub refuses. The next
+    // one follows a second later, so other actions can run in between.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const skip = this.blocked()
+      if (!force) for (const path of this.written.keys()) if (this.recent(path)) skip.add(path)
+      let sending: Note | undefined
+      try {
+        await uploadOne(
+          notes,
+          {
+            tree: () => api.tree(),
+            read: (sha) => api.read(sha),
+            write: (note) => {
+              sending = note
+              return api.write(note)
+            },
+          },
+          this.hooks.changed,
+          preferred,
+          skip,
+        )
+        if (sending) this.written.set(sending.path, Date.now())
+        break
+      } catch (error) {
+        if (!(error instanceof NoteError) || !sending) throw error
+        const { path, text } = sending
+        this.held.set(path, { text, reason: error.message, until: Date.now() + holdTime })
+      }
+    }
+    if (this.preferred === preferred) this.preferred = undefined
+    if (uploads(notes, this.blocked()).every((n) => this.recent(n.path))) this.firstEdit = 0
+    for (const [path, reason] of this.issues)
+      if (before.get(path) !== reason) this.hooks.message('Could not sync ' + path + '. ' + reason)
   }
   private async syncWithAuth(api: GitHub, force: boolean) {
     const session = api.session

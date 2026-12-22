@@ -35,7 +35,10 @@ export function autosave(store: Store, status: () => void, fail: (e: unknown) =>
       status()
     }
   }
-  window.addEventListener('pagehide', () => void flush())
+  window.addEventListener('pagehide', () => {
+    void flush()
+    store.leave()
+  })
   window.addEventListener('beforeunload', (e) => {
     void flush()
     if (store.needsRetry) {

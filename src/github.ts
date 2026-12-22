@@ -1,4 +1,4 @@
-import { isNote, type Note } from './notebook.ts'
+import { isNote, NoteError, type Note } from './notebook.ts'
 
 export type Access = {
   token: string
@@ -39,25 +39,32 @@ function encoded(path: string) {
   return path.split('/').map(encodeURIComponent).join('/')
 }
 
+// Sending the same note again cannot fix these. Others may still go through.
+const rejected = new Set([413, 422])
+
 async function request(token: string, path: string, method = 'GET', body?: object) {
+  const payload = body && JSON.stringify(body)
   const res = await fetch('https://api.github.com' + path, {
     method,
     cache: 'no-store',
     redirect: 'error',
     credentials: 'omit',
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(20000),
+    body: payload,
+    // Leave a note with embedded images enough time on a slow connection.
+    signal: AbortSignal.timeout(20000 + Math.ceil((payload?.length ?? 0) / 50)),
   })
   if (!res.ok) {
     if (res.status === 401) throw new SignInRequired()
     const messages: Record<number, string> = {
       403: 'Check Contents permissions or wait for GitHub’s rate limit to reset.',
       404: 'Repository or note unavailable. Check the name and GitHub access.',
-      422: 'GitHub rejected a change. Check the file size and repository permissions.',
+      413: 'This note is too large for GitHub. Remove embedded images or split it.',
+      422: 'GitHub rejected this note. Check its name, size and the repository rules.',
       409: 'The repository changed. Refreshing on the next sync.',
     }
-    throw new Error(messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.')
+    const text = messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.'
+    throw rejected.has(res.status) ? new NoteError(text) : new Error(text)
   }
   return res.json()
 }
@@ -144,6 +151,8 @@ export class GitHub {
   session: Session
   private branch = ''
   private envSha?: string
+  // Blobs are immutable. Don't download an unreadable one again on every check.
+  private unreadable = new Set<string>()
   repositoryKey?: () => Promise<string | undefined>
   private environment(sha?: string) {
     if (sha === this.envSha) return
@@ -196,9 +205,16 @@ export class GitHub {
     return files
   }
   async read(sha: string) {
-    const result = await this.request('/git/blobs/' + encodeURIComponent(sha))
-    if (result.encoding !== 'base64') throw new Error('Unsupported file encoding.')
-    return decode(result.content)
+    if (!this.unreadable.has(sha)) {
+      const result = await this.request('/git/blobs/' + encodeURIComponent(sha))
+      try {
+        if (result.encoding === 'base64') return decode(result.content)
+      } catch {
+        // Not text. Leave the file on GitHub as it is.
+      }
+      this.unreadable.add(sha)
+    }
+    throw new NoteError('This file is not UTF-8 text. Convert it on GitHub to open it here.')
   }
   async write(note: Note): Promise<string | undefined> {
     if (!isNote(note.path)) throw new Error('Invalid note path.')
@@ -212,7 +228,11 @@ export class GitHub {
         branch: this.branch,
         content: note.deleted ? undefined : encode(new TextEncoder().encode(note.text)),
       },
-    )
+    ).catch((error) => {
+      // GitHub just answered the check, so a timeout here is about this note.
+      if (error?.name !== 'TimeoutError') throw error
+      throw new NoteError('The upload timed out. Remove large embedded images or try a faster network.')
+    })
     return note.deleted ? undefined : result.content.sha
   }
   async history(path: string) {

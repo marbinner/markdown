@@ -4,7 +4,9 @@ import {
   availableName,
   reconcile,
   uploadOne,
+  uploads,
   pending,
+  NoteError,
   isNote,
   noteName,
   type Note,
@@ -253,4 +255,68 @@ test('the repository picker requires write access for the installation and the u
     return Response.json({ total_count: entries.length, repositories: entries })
   })
   assert.deepEqual(await repositories('test'), [{ repo: 'user/notes', id: 7 }])
+})
+
+test('one unreadable file or refused note never stops the others', async (t) => {
+  const files: Record<string, Buffer> = {
+    'latin1.md': Buffer.from([0x63, 0x61, 0x66, 0xe9]),
+    'fine.md': Buffer.from('fine'),
+  }
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const path = decodeURIComponent(new URL(url).pathname.replace('/repos/me/notes', ''))
+    calls.push(init.method + ' ' + path)
+    if (path.startsWith('/git/trees/'))
+      return Response.json({
+        tree: Object.keys(files).map((path) => ({ path, sha: path, type: 'blob', mode: '100644' })),
+      })
+    if (path.startsWith('/git/blobs/'))
+      return Response.json({
+        encoding: 'base64',
+        content: files[path.split('/').at(-1)!].toString('base64'),
+      })
+    if (path === '/contents/refused.md') return new Response('{}', { status: 422 })
+    if (init.method === 'PUT') return Response.json({ content: { sha: 'saved' } })
+    return Response.json({
+      id: 1,
+      private: true,
+      visibility: 'private',
+      permissions: { push: true },
+      default_branch: 'main',
+    })
+  })
+  const { notes, apply } = fixture()
+  notes.clear()
+  for (const path of ['refused.md', 'draft.md'])
+    notes.set(path, { path, text: path, cursor: 0, dirty: true })
+  const github = new GitHub({ repo: 'me/notes', token: 'test' })
+  for (let check = 0; check < 2; check++) {
+    const issues = await reconcile(notes, github, apply)
+    assert.deepEqual([...issues.keys()], ['latin1.md'])
+    assert.match(issues.get('latin1.md')!, /UTF-8/)
+  }
+  assert.equal(notes.get('fine.md')?.text, 'fine')
+  assert.equal(notes.has('latin1.md'), false)
+  // An immutable blob that can't be decoded is not downloaded twice.
+  assert.equal(calls.filter((call) => call === 'GET /git/blobs/latin1.md').length, 1)
+  await assert.rejects(uploadOne(notes, github, apply), NoteError)
+  await uploadOne(notes, github, apply, undefined, new Set(['refused.md']))
+  assert.deepEqual(
+    pending(notes).map((n) => n.path),
+    ['refused.md'],
+  )
+})
+
+test('a deleted original stays on GitHub until its renamed copy has arrived', async () => {
+  const { notes, note, api, apply } = fixture()
+  note.deleted = true
+  notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true })
+  const refused = new Set(['new.md'])
+  assert.deepEqual(uploads(notes, refused), [])
+  await uploadOne(notes, api, apply, undefined, refused)
+  assert.equal(notes.get('n.md')?.dirty, true)
+  await uploadOne(notes, api, apply)
+  await uploadOne(notes, api, apply)
+  assert.equal(notes.has('n.md'), false)
+  assert.equal(notes.get('new.md')?.base, 'saved')
 })

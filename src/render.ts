@@ -19,6 +19,8 @@ export type Block = {
 export type MathDraft = { line: number; endLine: number }
 export type RenderInput = { text: string; macros: string; numbered?: boolean; draft?: MathDraft }
 
+const label = /(\((?:c|r|tm)\))/i
+
 type RenderEnvironment = Env & {
   draft?: MathDraft
   numbers?: ReturnType<typeof documentNumbers>
@@ -53,6 +55,22 @@ export function renderer(input: string) {
       env.equation = env.numbers.nextEquation()
       return numberedEquation(html, env.equation)
     },
+  })
+  // "(c)" usually labels part of a proof or an exam question. Keep the dashes
+  // and ellipses of the typographer, without turning labels into © or ®.
+  md.core.ruler.before('replacements', 'literal_labels', (state) => {
+    for (const { type, content, children } of state.tokens) {
+      if (type !== 'inline' || !children || !label.test(content)) continue
+      const literal = children.flatMap((child) => {
+        if (child.type !== 'text' || !label.test(child.content)) return child
+        return child.content.split(label).flatMap((part, i) => {
+          if (!part) return []
+          const token = new state.Token(i % 2 ? 'text_special' : 'text', '', 0)
+          return Object.assign(token, { content: part, level: child.level })
+        })
+      })
+      children.splice(0, children.length, ...literal)
+    }
   })
   md.renderer.rules.heading_open = (tokens, i, options, env: RenderEnvironment | undefined, self) => {
     const tag = self.renderToken(tokens, i, options)

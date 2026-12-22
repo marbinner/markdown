@@ -23,6 +23,9 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   } else if (sync.problem) {
     name = 'TriangleAlert'
     label = 'Sync failed'
+  } else if (sync.issues.size) {
+    name = 'TriangleAlert'
+    label = 'Sync issue'
   } else if (sync.repo && !sync.api) {
     name = 'CloudOff'
     label = 'Sign in to sync'
@@ -38,7 +41,8 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   span.textContent = label
   el.classList.toggle('warning', name === 'TriangleAlert')
   el.replaceChildren(icon(name), span)
-  el.title = sync.problem || label + ' · Backup details'
+  const [issue] = sync.issues
+  el.title = sync.problem || (issue ? issue.join(' · ') : label + ' · Backup details')
   $('#account span').textContent = sync.api ? 'Account' : 'Sign in'
   $('#account').title = sync.api ? 'GitHub account' : 'Sign in with GitHub'
   $('#account').setAttribute('aria-label', $('#account').title)
