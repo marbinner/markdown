@@ -5,16 +5,27 @@ import { align, type Span } from './align'
 
 /** A stretch of text, or a formula or an image that counts as one. */
 type Piece = { node: Text | Element; at: number; length: number }
-export type BlockText = { pieces: Piece[]; spans: Span[]; source: string }
+export type BlockText = {
+  pieces: Piece[]
+  spans: Span[]
+  source: string
+  /** A formula or an image that is all there is, such as a display equation. */
+  only?: Piece
+}
 
 const whole = '.katex, img, .equation-link'
 const generated = '.section-number, .equation-number'
+
+/** Only separates two words or two blocks. */
+const isBlank = ({ node }: Piece) => node instanceof Text && !node.data.trim()
 
 /** What a formula, an image or a reference looks like in the source. */
 function written(el: Element) {
   if (el instanceof HTMLImageElement) return el.matches('.diagram') ? '' : '![' + el.alt
   if (el.matches('.katex')) return el.querySelector('annotation')?.textContent ?? ''
-  return labelOf((el as HTMLElement).dataset.href?.slice(1) ?? '') ?? el.textContent
+  const [, open, label] = /^(\(?)(.*?)\??\)?$/.exec(el.textContent)!
+  const name = labelOf((el as HTMLElement).dataset.href?.slice(1) ?? '') ?? label
+  return `\\${open && 'eq'}ref{${name}}`
 }
 
 function read(block: Element, source: string): BlockText {
@@ -31,7 +42,9 @@ function read(block: Element, source: string): BlockText {
     node.childNodes.forEach(visit)
   }
   visit(block)
-  return { pieces, spans: align(text, source), source }
+  const [first, second] = pieces.filter((piece) => !isBlank(piece))
+  const only = second || first?.node instanceof Text ? undefined : first
+  return { pieces, spans: align(text, source), source, only }
 }
 
 // Comparing takes a moment in a long list, and a drag asks again and again.
@@ -55,13 +68,17 @@ function caretAt(x: number, y: number) {
 }
 
 /** The source of a formula, an image or a reference with the marks around it. */
-function extent({ pieces, spans, source }: BlockText, { node, at, length }: Piece): Span {
-  if (pieces.every((piece) => piece.node === node || !piece.node.textContent?.trim()))
-    return { from: 0, to: source.length }
+function extent({ spans, source, only }: BlockText, piece: Piece): Span {
+  if (piece === only) return { from: 0, to: source.length }
+  const { node, at, length } = piece
   const from = spans[at]?.from ?? 0
   const to = spans[at + length - 1]?.to ?? from
-  const before = /(?:\$\$?|\\[([]|\\(?:eq)?ref *\{)\s*$/.exec(source.slice(Math.max(0, from - 99), from))
-  const after = node instanceof HTMLImageElement ? /^[^\]]*\]\([^)]*\)/ : /^\s*(?:\$\$?|\\[)\]]|\})/
+  const isImage = node instanceof HTMLImageElement
+  // An equation in a quote has its marks on other lines.
+  const before = isImage
+    ? null
+    : /(?:\$\$?|\\[([])[\s>]*$/.exec(source.slice(Math.max(0, from - 99), from))
+  const after = isImage ? /^[^\]]*\]\([^)]*\)/ : /^[\s>]*(?:\$\$?|\\[)\]])/
   return {
     from: from - (before?.[0].length ?? 0),
     to: to + (after.exec(source.slice(to))?.[0].length ?? 0),
@@ -73,10 +90,11 @@ function extent({ pieces, spans, source }: BlockText, { node, at, length }: Piec
  * as one character, and `inside` is where to edit it.
  */
 export function offsetAt(text: BlockText, x: number, y: number): { at: number; inside?: number } {
-  const { pieces, spans, source } = text
+  const { pieces, spans, source, only } = text
   const caret = caretAt(x, y)
   const target = document.elementFromPoint(x, y)
-  const hit = pieces.find(({ node }) => node.contains(target) || (caret && node.contains(caret.node)))
+  const hit =
+    only ?? pieces.find(({ node }) => node.contains(target) || (caret && node.contains(caret.node)))
   if (hit?.node instanceof Element) {
     const { from, to } = extent(text, hit)
     // A long formula can continue on the next line.
@@ -90,8 +108,11 @@ export function offsetAt(text: BlockText, x: number, y: number): { at: number; i
   // Beside the text, such as in the margin of a list.
   const range = document.createRange()
   if (caret) range.setStart(caret.node, caret.offset)
-  const next = caret && pieces.find(({ node, length }) => length && range.comparePoint(node, 0) >= 0)
-  return { at: next ? spans[next.at].from : source.length }
+  const next =
+    caret &&
+    pieces.find((piece) => piece.length && !isBlank(piece) && range.comparePoint(piece.node, 0) >= 0)
+  if (!next) return { at: source.length }
+  return { at: next.node instanceof Text ? spans[next.at].from : extent(text, next).from }
 }
 
 /** The piece for an offset in the source, and how far in. */

@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const { raw } = String
 
+const dot =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+
 test.beforeEach(async ({ page, context, hasTouch }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto('./')
@@ -129,6 +132,67 @@ test('a click beside a link with an address edits its text', async ({ page }) =>
   const { x, y } = await place(link, 'ap', 'left')
   await page.mouse.click(x, y)
   await expect(page.locator('#position')).toHaveText('Ln 1, Col 7')
+})
+
+const formulas = raw`- $q$ is first
+- $r$
+
+> A quote
+>
+> $$
+> s = t
+> $$
+
+$$
+x = y \label{e}
+$$
+
+By \eqref{e} and \ref{e} too.
+
+![a](data:image/png;base64,${dot}) ![b](data:image/png;base64,${dot})
+
+Last`
+
+test('no place on the page is in the middle of a formula, a reference or an image', async ({ page }) => {
+  await write(page, formulas)
+  await page.locator('#mode').click()
+  await expect(page.locator('#mode')).toHaveText('TEXT')
+  await expect(page.locator('.rendered-block')).toHaveCount(5)
+  await expect(page.locator('.equation-link')).toHaveText(['(2)', '2'])
+  const whole = Array.from(
+    formulas.matchAll(/\$\$[^$]+\$\$|\$\w\$|\\(?:eq)?ref\{e\}|!\[[^)]+\)/g),
+    ({ index, 0: text }) => [index, index + text.length],
+  )
+  expect(whole).toHaveLength(8)
+  // Drag to many places, and see where the selection ends.
+  const block = page.locator('.rendered-block')
+  await page.mouse.move(5, 5)
+  const ends = new Set<string>()
+  for (let i = 0; i < 5; i++) {
+    const { x, y, width, height } = (await block.nth(i).boundingBox())!
+    const from = await page.locator('.cm-activeLine').boundingBox()
+    await page.mouse.move(from!.x + 60, from!.y + 10)
+    await page.mouse.down()
+    for (let row = 0.15; row < 1; row += 0.14)
+      for (const column of [0.01, 0.045, 0.3, 0.5, 0.7, 0.99]) {
+        await page.mouse.move(x + width * column, y + height * row)
+        ends.add((await page.locator('#position').textContent())!)
+      }
+    await page.mouse.up()
+    await page.keyboard.press('Control+End')
+    await expect(block).toHaveCount(5)
+  }
+  const lines = formulas.split('\n')
+  const offsets = Array.from(ends, (end) => {
+    const [line, column] = end.match(/\d+/g)!.map(Number)
+    return lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0) + column - 1
+  })
+  expect(offsets.length).toBeGreaterThan(10)
+  for (const at of offsets)
+    expect(
+      whole.filter(([from, to]) => from < at && at < to),
+      `offset ${at}`,
+    ).toEqual([])
 })
 
 const note = raw`# A **bold** heading
