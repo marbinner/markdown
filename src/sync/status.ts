@@ -3,7 +3,7 @@ import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 import type { Sync } from './sync'
 import { icon, type Icon } from '../ui/icons'
-import { $, body, modal, dialog } from '../ui/ui'
+import { $, body, modal, dialog, notify } from '../ui/ui'
 
 export function showStatus(sync: Sync, store: Store, current: Note, saving: boolean) {
   const el = $('#status')
@@ -12,6 +12,9 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   if (store.needsRetry) {
     name = 'TriangleAlert'
     label = 'Save failed'
+  } else if (sync.missing.length) {
+    name = 'TriangleAlert'
+    label = 'Sync paused'
   } else if ([...store.notes.values()].some((n) => n.conflict && !n.deleted)) {
     name = 'TriangleAlert'
     label = 'Conflict'
@@ -50,6 +53,36 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   $('#account').classList.toggle('connected', !!sync.api)
 }
 
+// Closing this dialog changes nothing. Sync stays paused and the question can wait.
+function askMissing(sync: Sync) {
+  modal(
+    'Keep these notes?',
+    `<p id="missing"></p>
+     <p>The repository’s default branch may have changed, or somebody deleted the files there. Sync is paused and nothing changes on this device until you decide.</p>
+     <button class="accent wide" id="keep-notes">Keep my notes and save them to GitHub again</button>
+     <button class="danger wide" id="remove-notes">Remove them from this device too</button>`,
+  )
+  const { missing } = sync
+  const names = missing.slice(0, 3).join(', ')
+  const more = missing.length - 3
+  $('#missing').textContent =
+    'GitHub no longer has ' +
+    missing.length +
+    ' of your notes: ' +
+    names +
+    (more > 0 ? ` and ${more} more.` : '.')
+  $('#keep-notes').onclick = () => {
+    dialog.close()
+    void sync.keepMissing()
+  }
+  $('#remove-notes').onclick = async () => {
+    dialog.close()
+    await sync.removeMissing()
+    if (!sync.problem) notify('Removed ' + missing.length + ' notes. You can still recover them.')
+  }
+  $('#keep-notes').focus()
+}
+
 export function backupDetails(
   sync: Sync,
   store: Store,
@@ -57,6 +90,7 @@ export function backupDetails(
   status: () => void,
   failSave: (e: unknown) => void,
 ) {
+  if (sync.missing.length) return askMissing(sync)
   const conflicts = [...store.notes.values()].filter((n) => n.conflict && !n.deleted)
   if (!conflicts.length) {
     account(sync, store)

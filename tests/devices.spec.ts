@@ -118,3 +118,53 @@ test('a note can be renamed or deleted while it is being uploaded', async ({ pag
   }
   expect([...github.tree.keys()]).toEqual(['Gaussian integral.md'])
 })
+
+test('sync pauses and asks before it empties the notebook', async ({ page }) => {
+  const names = Array.from({ length: 12 }, (_, i) => `Note ${i}.md`)
+  const github = repository(Object.fromEntries(names.map((name) => [name, 'About ' + name])))
+  await github.install(page)
+  await connect(page)
+  await open(page, 'Note 3.md')
+  // A new default branch without any notes.
+  github.tree.clear()
+  github.set('README.md', 'Empty branch')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Sync paused')
+  await expect(page.locator('#toast')).toContainText('GitHub no longer has 12 of your notes')
+  await expect(page.locator('#filename')).toHaveText('Note 3.md')
+  // Closing the question changes nothing.
+  await page.locator('#status').click()
+  await expect(page.locator('#keep-notes')).toBeFocused()
+  await expect(page.locator('#missing')).toHaveText(
+    'GitHub no longer has 12 of your notes: Note 0.md, Note 1.md, Note 2.md and 9 more.',
+  )
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#status')).toHaveText('Sync paused')
+  expect(github.writes).toEqual([])
+  await page.locator('#status').click()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#status')).toHaveText('Backup pending')
+  await expect.poll(() => github.writes).toEqual(['PUT Note 3.md'])
+  await expect(page.locator('#filename')).toHaveText('Note 3.md')
+  await page.keyboard.press('Control+b')
+  for (const name of names) await expect(page.locator('#files')).toContainText(name)
+})
+
+test('notes that are gone from GitHub leave this device only after agreeing', async ({ page }) => {
+  const github = repository({ 'A.md': 'one', 'B.md': 'two', 'C.md': 'three' })
+  await github.install(page)
+  await connect(page)
+  await open(page, 'B.md')
+  github.tree.clear()
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Sync paused')
+  await page.locator('#status').click()
+  await page.locator('#remove-notes').click()
+  await expect(page.locator('#toast')).toContainText('Removed 3 notes')
+  await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type(':recover')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#body .item').filter({ hasText: 'Deleted' })).toHaveCount(3)
+})

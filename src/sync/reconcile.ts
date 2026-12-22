@@ -61,23 +61,67 @@ async function ancestor(api: Remote, { base }: Note) {
 
 const edited = (note: Note) => note.dirty && !note.deleted
 
+// Load a few items at once and hand them out in their original order. After an
+// error, or when the caller stops, nothing new starts.
+async function* ahead<T, R>(items: T[], load: (item: T) => Promise<R>, limit = 6) {
+  const running: Promise<R>[] = []
+  for (let next = 0; next < items.length || running.length;) {
+    while (next < items.length && running.length < limit) {
+      const result = load(items[next++])
+      result.catch(() => {}) // Thrown below, when its turn comes.
+      running.push(result)
+    }
+    yield await running.shift()!
+  }
+}
+
+export class NotesMissing extends Error {
+  readonly paths: string[]
+  constructor(paths: string[]) {
+    super('GitHub no longer has ' + paths.length + ' of your notes. Open the sync status to decide.')
+    this.paths = paths
+  }
+}
+
+// People delete a few notes on another device all the time. When all or most of
+// the notebook is gone at once, the default branch may have changed or somebody
+// made a mistake, so ask first. A note listed under another name only moved.
+function checkMissing(notes: Map<string, Note>, tree: Map<string, string>, agreed: Set<string>) {
+  const listed = new Set(tree.values())
+  const synced = [...notes.values()].filter((n) => n.base && !n.deleted)
+  const gone = synced.filter((n) => !tree.has(n.path) && !listed.has(n.base!)).map((n) => n.path)
+  const all = gone.length > 1 && gone.length === synced.length
+  const many = gone.length > Math.min(20, Math.max(4, synced.length / 2))
+  if ((all || many) && !gone.every((path) => agreed.has(path))) throw new NotesMissing(gone)
+}
+
 // Return the notes that could not be read, whose local versions stay untouched,
-// and the notes that now hold the edits of two devices.
-export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Apply) {
+// and the notes that now hold the edits of two devices. `agreed` names notes
+// that may be removed here even if there are many.
+export async function reconcile(
+  notes: Map<string, Note>,
+  api: Remote,
+  apply: Apply,
+  agreed = new Set<string>(),
+) {
   const issues: Issues = new Map()
   const merged: string[] = []
   const tree = await api.tree()
+  checkMissing(notes, tree, agreed)
   const used = new Set([...notes.keys(), ...tree.keys()])
-  for (const path of used) {
+  const changed = [...used].filter((path) => notes.get(path)?.base !== tree.get(path))
+  const downloads = ahead(changed, async (path) => {
     const sha = tree.get(path)
-    const before = notes.get(path)
-    if (before?.base === sha) continue
-    let text = ''
     try {
-      if (sha) text = await api.read(sha)
+      return { path, sha, text: sha ? await api.read(sha) : '' }
     } catch (error) {
-      if (!(error instanceof NoteError)) throw error
-      issues.set(path, error.message)
+      if (error instanceof NoteError) return { path, sha, text: '', issue: error.message }
+      throw error
+    }
+  })
+  for await (const { path, sha, text, issue } of downloads) {
+    if (issue) {
+      issues.set(path, issue)
       continue
     }
     let local = notes.get(path)

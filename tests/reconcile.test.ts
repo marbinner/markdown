@@ -1,7 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { retired, type Note } from '../src/notebook/notebook.ts'
-import { blobId, NoteError, reconcile, uploadOne, uploads, type Remote } from '../src/sync/reconcile.ts'
+import {
+  blobId,
+  NoteError,
+  NotesMissing,
+  reconcile,
+  uploadOne,
+  uploads,
+  type Remote,
+} from '../src/sync/reconcile.ts'
 import { GitHub } from '../src/sync/github.ts'
 
 // A device and a repository that names versions after their content, like Git.
@@ -223,4 +231,87 @@ test('a refused note holds back only the file it was renamed from', async () => 
   // Deleting the new note as well leaves nothing to wait for.
   await apply(retired(notes.get('new.md')!))
   assert.deepEqual(paths([]), ['old.md', 'other.md'])
+})
+
+const many = (count: number) =>
+  Object.fromEntries(Array.from({ length: count }, (_, i) => ['Note ' + i + '.md', 'Text ' + i]))
+
+test('sync asks before it removes most of the notebook, but not after a few deletions', async () => {
+  const survives = async (total: number, removed: number) => {
+    const { notes, remote, sync } = await setup(many(total))
+    for (let i = 0; i < removed; i++) remote.tree.delete('Note ' + i + '.md')
+    try {
+      await sync()
+      return false
+    } catch (error) {
+      assert.ok(error instanceof NotesMissing)
+      assert.equal(error.paths.length, removed)
+      assert.equal(notes.size, total)
+      return true
+    }
+  }
+  assert.equal(await survives(80, 80), true)
+  assert.equal(await survives(80, 21), true)
+  assert.equal(await survives(10, 6), true)
+  assert.equal(await survives(2, 2), true)
+  assert.equal(await survives(1, 1), false)
+  assert.equal(await survives(6, 4), false)
+  assert.equal(await survives(80, 15), false)
+})
+
+test('agreeing removes the notes, and moved notes do not count as missing', async () => {
+  const { notes, remote, api, apply, type } = await setup(many(30))
+  for (const [path, id] of [...remote.tree]) {
+    remote.tree.delete(path)
+    remote.tree.set('Moved/' + path, id)
+  }
+  await reconcile(notes, api, apply)
+  assert.equal(notes.size, 30)
+  assert.ok([...notes.keys()].every((path) => path.startsWith('Moved/')))
+
+  type('Moved/Note 3.md', 'Not saved yet')
+  remote.tree.clear()
+  await assert.rejects(reconcile(notes, api, apply), NotesMissing)
+  await reconcile(notes, api, apply, new Set(notes.keys()))
+  // Text that never reached GitHub stays, as with any other deletion.
+  assert.deepEqual([...notes.keys()], ['Moved/Note 3 (local conflict).md'])
+})
+
+test('notes download six at a time and arrive in order', async () => {
+  const { notes, remote, api, apply } = await setup()
+  for (const [path, text] of Object.entries(many(20))) await remote.set(path, text)
+  const { read } = api
+  let running = 0
+  let most = 0
+  api.read = async (sha) => {
+    most = Math.max(most, ++running)
+    // Later notes answer sooner.
+    await new Promise((resolve) => setTimeout(resolve, 20 - (notes.size % 7)))
+    running--
+    return read(sha)
+  }
+  await reconcile(notes, api, apply)
+  assert.equal(most, 6)
+  assert.deepEqual([...notes.keys()], Object.keys(many(20)))
+})
+
+test('a failed download keeps what arrived before it and starts nothing new', async () => {
+  const { notes, remote, api, apply, sync } = await setup()
+  for (const [path, text] of Object.entries(many(40))) await remote.set(path, text)
+  const ids = [...remote.tree.values()]
+  const { read } = api
+  const started: string[] = []
+  api.read = async (sha) => {
+    started.push(sha)
+    if (sha === ids[2]) throw new NoteError('Not text')
+    if (sha === ids[5]) throw new Error('Rate limit')
+    return read(sha)
+  }
+  await assert.rejects(reconcile(notes, api, apply), /Rate limit/)
+  assert.deepEqual([...notes.keys()], ['Note 0.md', 'Note 1.md', 'Note 3.md', 'Note 4.md'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(started.length <= 11, started.length + ' downloads started')
+  api.read = read
+  await sync()
+  assert.equal(notes.size, 40)
 })

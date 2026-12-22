@@ -92,9 +92,10 @@ test('a stale device cannot delete an updated server file', async () => {
 test('a remote delete preserves an edited draft and removes clean notes', async () => {
   const { notes, api, apply } = fixture()
   notes.set('clean.md', { path: 'clean.md', text: 'clean', base: 'old', cursor: 0 })
-  api.tree = async () => new Map()
+  notes.set('other.md', { path: 'other.md', text: 'other', base: 'other', cursor: 0 })
+  api.tree = async () => new Map([['other.md', 'other']])
   await reconcile(notes, api, apply)
-  assert.deepEqual([...notes.keys()], ['n (local conflict).md'])
+  assert.deepEqual([...notes.keys()], ['other.md', 'n (local conflict).md'])
 })
 test('retries after an ambiguous save do not create a duplicate', async () => {
   const { notes, api, apply } = fixture()
