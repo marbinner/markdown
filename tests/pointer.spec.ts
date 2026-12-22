@@ -1,12 +1,12 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { copied } from './clipboard'
 
 const { raw } = String
 
 const dot =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
-test.beforeEach(async ({ page, context, hasTouch }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test.beforeEach(async ({ page, hasTouch }) => {
   await page.goto('./')
   // Touch screens wait for a tap before they show a keyboard.
   if (hasTouch) await page.locator('.cm-content').tap()
@@ -72,13 +72,6 @@ async function place(block: Locator, text: string, edge: 'left' | 'right' | 'mid
     throw new Error(text + ' is not on the page')
   }, text)
   return { x: box[edge], y: box.y }
-}
-
-async function copied(page: Page) {
-  await page.evaluate(() => navigator.clipboard.writeText(''))
-  await page.keyboard.press('Control+c')
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe('')
-  return page.evaluate(() => navigator.clipboard.readText())
 }
 
 const paragraphs = {
@@ -333,23 +326,27 @@ test('selected source can be dragged into rendered text', async ({ page }) => {
 
 test.describe('with a finger', () => {
   test.use({ hasTouch: true })
-  test('a tap edits rendered text, and scrolling leaves it alone', async ({ page }) => {
-    await create(page)
-    await page.keyboard.insertText(Array(40).fill(paragraphs.proof).join('\n\n'))
-    await page.keyboard.press('Control+Home')
-    const block = page.locator('.rendered-block').nth(2)
-    await expect(block).toBeInViewport()
-    const { x, y } = await place(block, 'contraction', 'left')
-    const session = await page.context().newCDPSession(page)
-    const position = await page.locator('#position').textContent()
-    await session.send('Input.synthesizeScrollGesture', { x, y, yDistance: -200, speed: 2000 })
-    const scrollTop = () => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)
-    await expect.poll(scrollTop).toBeGreaterThan(100)
-    await expect(page.locator('#position')).toHaveText(position!)
-    const word = await place(block, 'contraction', 'left')
-    await page.touchscreen.tap(word.x, word.y)
-    const column = paragraphs.proof.indexOf('contraction') + 1
-    await expect(page.locator('#position')).toHaveText(`Ln 7, Col ${column}`)
-    await expect(page.locator('.cm-content')).toBeFocused()
-  })
+  test(
+    'a tap edits rendered text, and scrolling leaves it alone',
+    { tag: '@chromium' },
+    async ({ page }) => {
+      await create(page)
+      await page.keyboard.insertText(Array(40).fill(paragraphs.proof).join('\n\n'))
+      await page.keyboard.press('Control+Home')
+      const block = page.locator('.rendered-block').nth(2)
+      await expect(block).toBeInViewport()
+      const { x, y } = await place(block, 'contraction', 'left')
+      const session = await page.context().newCDPSession(page)
+      const position = await page.locator('#position').textContent()
+      await session.send('Input.synthesizeScrollGesture', { x, y, yDistance: -200, speed: 2000 })
+      const scrollTop = () => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)
+      await expect.poll(scrollTop).toBeGreaterThan(100)
+      await expect(page.locator('#position')).toHaveText(position!)
+      const word = await place(block, 'contraction', 'left')
+      await page.touchscreen.tap(word.x, word.y)
+      const column = paragraphs.proof.indexOf('contraction') + 1
+      await expect(page.locator('#position')).toHaveText(`Ln 7, Col ${column}`)
+      await expect(page.locator('.cm-content')).toBeFocused()
+    },
+  )
 })

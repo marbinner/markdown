@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
+import { copied } from './clipboard'
 import { connect, open, repository } from './github'
 
-test.beforeEach(async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+test.beforeEach(async ({ page }) => {
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
 })
@@ -48,7 +48,7 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
       }
       const event =
         how === 'paste'
-          ? new ClipboardEvent('paste', { ...options, clipboardData: data })
+          ? Object.defineProperty(new Event('paste', options), 'clipboardData', { value: data })
           : new DragEvent('drop', { ...options, ...place, dataTransfer: data })
       target.dispatchEvent(event)
       return event.defaultPrevented
@@ -59,12 +59,9 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
 
 /** The Markdown of the note, which the labels hide. */
 async function markdown(page: Page) {
-  await page.evaluate(() => navigator.clipboard.writeText(''))
   await page.keyboard.press('Escape')
   await page.keyboard.type('ggVG')
-  await page.keyboard.press('Control+c')
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe('')
-  return (await page.evaluate(() => navigator.clipboard.readText())).trimEnd()
+  return (await copied(page)).trimEnd()
 }
 
 const saved = (page: Page, text: string) =>
@@ -226,8 +223,7 @@ test('the arrow keys step over the label without Vim', async ({ page }) => {
   await expect(page.locator('#position')).toHaveText('Ln 1, Col 8')
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Shift+ArrowRight')
-  await page.keyboard.press('Control+c')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(image)
+  expect(await copied(page)).toBe(image)
   await page.keyboard.press('Backspace')
   await expect(page.locator('.cm-activeLine')).toHaveText('![Plot]()')
 })
