@@ -77,6 +77,10 @@ dialog #picker .query input {
   margin: 0;
   font-size: 13px;
   line-height: 20px;
+  overflow-wrap: anywhere;
+}
+#results p:only-child {
+  text-align: center;
 }
 #results [role='option'] {
   padding: 9px 13px;
@@ -191,6 +195,8 @@ dialog:has(#config-form) {
   display: grid;
   grid-template-columns: 1fr 245px;
   gap: 20px;
+  /* Room for the focus ring below the head. */
+  padding-top: 4px;
 }
 #config-form textarea {
   height: min(60dvh, 560px);

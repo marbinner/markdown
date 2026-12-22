@@ -50,7 +50,7 @@ test('Vim document motions, rectangular delete, undo and Space p', async ({ page
   await page.keyboard.type(' p')
   await expect(page.getByRole('combobox')).toBeFocused()
   await expect(page.locator('.dialog-head')).toBeHidden()
-  await expect(page.locator('#picker input')).not.toHaveAttribute('placeholder', /.+/)
+  await expect(page.locator('#picker input')).toHaveAttribute('placeholder', 'Search commands and keys…')
 })
 
 test('incomplete and complete display math previews stay separate from the source', async ({ page }) => {
