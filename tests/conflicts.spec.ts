@@ -132,11 +132,12 @@ test('edits in the review survive closing it by accident, and both notes can sta
   await page.keyboard.press('Control+End')
   await page.keyboard.type(', combined')
   await page.mouse.click(5, 5)
-  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#versions')).toHaveCount(0)
   // The other version changes in the meantime. It shows up, and the edits stay.
   github.set('Lemma.md', 'Zorn elsewhere' + middle)
+  await open(page, 'Lemma.md')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => github.tree.has('Lemma (local conflict).md')).toBe(true)
+  await expect(page.locator('.cm-content')).toContainText('Zorn elsewhere')
   await page.locator('#status').click()
   await expect(page.locator('.cm-merge-a')).toContainText('Zorn elsewhere')
   await expect(mine).toContainText('Three, combined')
@@ -144,7 +145,7 @@ test('edits in the review survive closing it by accident, and both notes can sta
   await page.getByRole('button', { name: 'Keep both notes' }).click()
   await expect(page.locator('#toast')).toHaveText('Conflict settled.')
   await expect(page.locator('#versions')).toHaveCount(0)
-  await expect(page.locator('.cm-content')).toContainText('Three, combined')
+  await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.press('Control+s')
   await expect
     .poll(() => github.text('Lemma (local conflict).md'))

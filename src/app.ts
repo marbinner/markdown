@@ -7,7 +7,8 @@ import { returned } from './sync/auth'
 import { repositoryUrl } from './sync/github'
 import { editor } from './editor/editor'
 import { fileActions } from './ui/fileActions'
-import { showStatus, backupDetails, reviewConflicts } from './sync/status'
+import { showStatus, backupDetails } from './sync/status'
+import { review } from './sync/review'
 import { files } from './ui/files'
 import { availableName, noteName } from './notebook/notebook'
 import { preview } from './editor/preview'
@@ -225,7 +226,7 @@ export async function start() {
     },
     account: () => account(sync, store),
     sync: () => (sync.api ? save() : account(sync, store)),
-    conflicts: () => reviewConflicts(sync, store),
+    conflicts: () => review(sync, store),
     export: actions.export,
     versions: timeline,
     recover: () => recover(store, (path, text) => add(availableName(path, notes, 'restored'), text)),

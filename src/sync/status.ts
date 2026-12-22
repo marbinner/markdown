@@ -1,10 +1,11 @@
 import { account } from './account'
+import { review } from './review'
 import { conflicts } from '../notebook/conflicts'
 import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 import type { Sync } from './sync'
 import { icon, type Icon } from '../ui/icons'
-import { $, dialog, message, modal, notify } from '../ui/ui'
+import { $, dialog, modal, notify } from '../ui/ui'
 
 export function showStatus(sync: Sync, store: Store, current: Note, saving: boolean) {
   const el = $('#status')
@@ -86,14 +87,6 @@ function askMissing(sync: Sync) {
 
 export function backupDetails(sync: Sync, store: Store) {
   if (sync.missing.length) askMissing(sync)
-  else if (conflicts(store.notes).length) reviewConflicts(sync, store)
+  else if (conflicts(store.notes).length) review(sync, store)
   else account(sync, store)
-}
-
-// The side-by-side view is rarely needed, so load it on demand.
-export function reviewConflicts(sync: Sync, store: Store) {
-  import('./review').then(
-    ({ review }) => review(sync, store),
-    (error) => notify('Could not open the review. ' + message(error)),
-  )
 }
