@@ -19,6 +19,7 @@ type Host = {
 export function pluginHost({ plugins, enabled, editor: createEditor, extend, notify }: Host) {
   const running = new Map<Plugin, Running>()
   const failed = new Set<Plugin>()
+  const clashing = new Set<Plugin>()
 
   function fail(plugin: Plugin, action: string, error: unknown) {
     console.error('Plugin ' + plugin.id + ' ' + action, error)
@@ -48,21 +49,53 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
       fail(plugin, 'could not start', error)
     }
   }
-  function update() {
-    let changed = false
-    for (const plugin of plugins) {
-      const on = enabled(plugin)
-      if (!on) failed.delete(plugin)
-      if (on === running.has(plugin) || (on && failed.has(plugin))) continue
-      changed = true
-      if (on) start(plugin)
-      else {
-        running.get(plugin)!.stop()
+  // Follow the order of the list, whichever was turned on last. Extensions can
+  // clash with each other, which only shows once they are used together.
+  function combine() {
+    const active = plugins.flatMap((plugin) => {
+      const state = running.get(plugin)
+      return state ? [{ plugin, ...state }] : []
+    })
+    try {
+      return extend(active.flatMap(({ extension }) => extension))
+    } catch {
+      extend([])
+    }
+    // Add them one by one and leave out only those that don't fit.
+    let fitting: Extension[] = []
+    for (const { plugin, extension, stop } of active) {
+      try {
+        const next = fitting.concat(extension)
+        extend(next)
+        fitting = next
+      } catch (error) {
+        stop()
         running.delete(plugin)
+        clashing.add(plugin)
+        fail(plugin, 'could not start', error)
       }
     }
-    // Follow the order of the list, whichever was turned on last.
-    if (changed) extend(plugins.flatMap((plugin) => running.get(plugin)?.extension ?? []))
+  }
+  function update() {
+    let changed = false
+    for (const [plugin, { stop }] of running) {
+      if (enabled(plugin)) continue
+      stop()
+      running.delete(plugin)
+      changed = true
+    }
+    // With one plugin gone, those that clashed with it may fit again.
+    if (changed) clashing.clear()
+    for (const plugin of plugins) {
+      if (!enabled(plugin)) {
+        failed.delete(plugin)
+        clashing.delete(plugin)
+      } else if (!running.has(plugin) && !failed.has(plugin) && !clashing.has(plugin)) {
+        start(plugin)
+        changed = true
+      }
+    }
+    if (changed) combine()
   }
   async function run(plugin: Plugin, id: string, argument?: string) {
     const active = running.get(plugin)

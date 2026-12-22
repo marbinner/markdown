@@ -57,6 +57,7 @@ test('a name or shortcut that is already taken is refused', () => {
 // A host with just enough of an editor to see what plugins register.
 function fixture(t: TestContext, list: Plugin[]) {
   const events = createEventStream()
+  const refuse = new Set<string>()
   const on = new Set(list.filter(({ enabled }) => enabled !== false).map(({ id }) => id))
   const messages: string[] = []
   const items = new Map<string, { textContent: string }>()
@@ -66,7 +67,11 @@ function fixture(t: TestContext, list: Plugin[]) {
   const host = pluginHost({
     plugins: list,
     enabled: ({ id }) => on.has(id),
-    extend: (next) => (extensions = next),
+    extend(next) {
+      for (const id of refuse)
+        if (next.includes(id as unknown as Extension)) throw new Error('No room for ' + id)
+      extensions = next
+    },
     notify: (text) => messages.push(text),
     editor(scope: Scope) {
       return {
@@ -85,7 +90,7 @@ function fixture(t: TestContext, list: Plugin[]) {
       } as unknown as PluginEditor
     },
   })
-  return { events, on, messages, items, state, host, extensions: () => extensions }
+  return { events, on, messages, items, state, host, refuse, extensions: () => extensions }
 }
 
 const change = {
@@ -192,4 +197,30 @@ test('a broken plugin is reported, cleaned up and leaves the others running', as
   host.update()
   await host.run(picky, 'complain')
   assert.match(messages.at(-1)!, /Turn on “Picky” with :plugins/)
+})
+
+test('a plugin whose editor extension does not fit is left out and named', (t) => {
+  const plugin = (id: string): Plugin => ({
+    id,
+    label: id,
+    description: id,
+    extensions: () => id as unknown as Extension,
+    start: () => () => stopped.push(id),
+  })
+  const stopped: string[] = []
+  const { host, messages, on, extensions, refuse } = fixture(t, ['one', 'clash', 'two'].map(plugin))
+  refuse.add('clash')
+  t.mock.method(console, 'error', () => {})
+  host.update()
+  assert.deepEqual(extensions(), ['one', 'two'])
+  assert.deepEqual(stopped, ['clash'])
+  assert.deepEqual(messages, ['clash could not start. No room for clash'])
+  host.update()
+  assert.equal(messages.length, 1)
+  // It comes back by itself once whatever it clashed with is turned off.
+  refuse.clear()
+  on.delete('one')
+  host.update()
+  assert.deepEqual(extensions(), ['clash', 'two'])
+  assert.equal(messages.length, 1)
 })
