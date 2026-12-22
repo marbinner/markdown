@@ -264,11 +264,15 @@ article > :first-child {
   font-style: italic;
 }
 /* Last, so that paper wins over the rules for the screen. */
+/* Some screens round the width of every letter. On paper, and while paper.ts
+   measures for it, an equation has to keep its proportions at any size. */
+article .katex {
+  text-rendering: geometricPrecision;
+}
 @media print {
   :is(article, .live-block) {
     font-size: 11.5pt;
     max-width: none;
-    text-rendering: geometricPrecision;
     color: #202326;
   }
   :is(article, .live-block) p {

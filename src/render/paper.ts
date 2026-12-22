@@ -1,7 +1,6 @@
 // The width that @page leaves for the text on A4, and the size it has there.
-// Screens may round the width of each letter, which paper does not.
 const layout =
-  'display:block;position:fixed;visibility:hidden;width:170mm;max-width:none;font-size:11.5pt;text-rendering:geometricPrecision'
+  'display:block;position:fixed;visibility:hidden;width:170mm;max-width:none;font-size:11.5pt'
 
 /** Lay out a finished note as on paper, out of sight. */
 export function mountPage(html: string) {
