@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { openLogin } from './github'
 
 const repo = 'someone/notes'
 const token = 'test-personal-credential'
@@ -60,8 +61,7 @@ function mockGitHub() {
 }
 
 async function connect(page: Page) {
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill(repo)
   await page.locator('[name=token]').fill(token)
   const remember = page.getByRole('checkbox', { name: /Keep me signed in/ })
@@ -167,8 +167,7 @@ test('sign out offline keeps pending edits and the original repository ID', asyn
   await expect(page.locator('.cm-activeLine')).toContainText('local edit')
   expect(github.requests).toHaveLength(count)
   github.changeIdentity()
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await expect(page.locator('[name=repo]')).toHaveValue(repo)
   await page.locator('[name=token]').fill(token)
   await page.locator('[name=remember]').check()

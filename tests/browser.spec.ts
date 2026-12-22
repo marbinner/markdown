@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
+import { openLogin } from './github'
 const failures = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   failures.set(page, [])
@@ -214,8 +215,7 @@ test('private repo guard, GitHub download, conditional backup and session-only t
       default_branch: 'main',
     })
   })
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill('test/notes')
   await page.locator('[name=token]').fill('fake-token')
   await page.locator('form button[type=submit]').click()
@@ -237,8 +237,7 @@ test('private repo guard, GitHub download, conditional backup and session-only t
   await vim(page, 'A!')
   await vim(page, ':w')
   await expect(page.locator('#status')).toHaveText('Sign in to sync')
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await expect(page.locator('[name=repo]')).toHaveValue('test/notes')
   expired = false
   await page.locator('[name=token]').fill('fake-token')
