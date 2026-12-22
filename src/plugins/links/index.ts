@@ -4,7 +4,7 @@ import type { PluginEditor } from '../../core/pluginEditor'
 import { findLinks, headingLine, labelLine, resolveLink, type Target } from '../../notebook/links'
 import { lineFeeds } from '../../notebook/notebook'
 import { equationAddress, labelOf, referenceAt } from '../../render/equations'
-import { completeLinks } from './completion'
+import { linkSuggestions } from './completion'
 
 function follow(editor: PluginEditor, target: Target) {
   if ('url' in target) {
@@ -96,7 +96,8 @@ const backlinksLabel = 'Find notes linking here'
 export const links: Plugin = {
   id: 'links',
   label: 'Links between notes',
-  description: 'Completes note paths as you type, follows links and finds the notes that link here.',
+  description:
+    'Suggests notes and headings as you type, follows links and finds the notes that link here.',
   commands: {
     follow: {
       label: 'Follow the link at the cursor',
@@ -124,5 +125,6 @@ export const links: Plugin = {
       },
     },
   },
-  extensions: (editor) => [completeLinks(editor), ViewPlugin.define((view) => clicks(view, editor))],
+  extensions: (editor) => ViewPlugin.define((view) => clicks(view, editor)),
+  start: (editor) => void editor.complete(linkSuggestions(editor)),
 }

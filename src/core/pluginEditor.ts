@@ -1,3 +1,4 @@
+import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
 import { visible, type Note } from '../notebook/notebook'
@@ -18,7 +19,7 @@ function noteText({ path, text }: Note): NoteText {
 }
 
 type Host = {
-  cm: Pick<ReturnType<typeof editor>, 'view' | 'position'>
+  cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
   session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
   store: Pick<Store, 'notes' | 'recent'>
   onRender: ReturnType<typeof preview>['onRender']
@@ -53,6 +54,9 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
         escapes.add(handler)
         scope(() => escapes.delete(handler))
       },
+
+      /** Suggest text at the cursor while someone types. All plugins share one list. */
+      complete: (suggest: Suggest) => scope(cm.complete(suggest)),
 
       // Act
       open: openNote,
