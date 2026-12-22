@@ -17,6 +17,7 @@ function mockGitHub() {
   let status = 200
   let id = metadata.id
   let remote: string | undefined
+  let waiting = Promise.resolve()
   return {
     requests,
     writes,
@@ -29,6 +30,12 @@ function mockGitHub() {
     changeIdentity() {
       id++
     },
+    /** Hold back every answer until the returned function is called. */
+    pause() {
+      let resume!: () => void
+      waiting = new Promise((done) => (resume = done))
+      return resume
+    },
     async install(context: BrowserContext) {
       await context.route('https://api.github.com/**', async (route) => {
         const request = route.request()
@@ -37,6 +44,7 @@ function mockGitHub() {
         expect(path).toMatch(/^\/repos\/someone\/notes(\/|$)/)
         expect(request.headers().authorization).toBe('Bearer ' + token)
         const headers = { 'Access-Control-Allow-Origin': '*' }
+        await waiting
         if (status !== 200) return route.fulfill({ headers, status })
         if (request.method() === 'PUT') {
           writes.push(Buffer.from(request.postDataJSON().content, 'base64').toString())
@@ -278,12 +286,12 @@ test('Ctrl S retries a failed local save even after changing notes', async ({ pa
   await expect(page.locator('#filename')).toHaveText('Retry.md')
   await page.evaluate(() => {
     const original = IDBDatabase.prototype.transaction
+    addEventListener('repair', () => (IDBDatabase.prototype.transaction = original))
     IDBDatabase.prototype.transaction = function (stores, mode, options) {
       if (
         mode === 'readwrite' &&
         (typeof stores === 'string' ? [stores] : [...stores]).includes('notes')
       ) {
-        IDBDatabase.prototype.transaction = original
         throw new DOMException('Simulated save failure', 'QuotaExceededError')
       }
       return original.call(this, stores, mode, options)
@@ -295,6 +303,7 @@ test('Ctrl S retries a failed local save even after changing notes', async ({ pa
   await page.keyboard.type(' b')
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
   await expect(page.locator('#status')).toHaveText('Save failed')
+  await page.evaluate(() => dispatchEvent(new Event('repair')))
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Saved locally')
   await page.reload()
@@ -363,6 +372,28 @@ test('two windows share the repository binding and signing out pauses both', asy
   await page.keyboard.press('Control+s')
   await expect(second.locator('.cm-content')).toContainText('private draft')
   expect(github.writes).toHaveLength(0)
+})
+
+test('signing out during a sync waits for it instead of refusing', async ({ page, context }) => {
+  const github = mockGitHub()
+  await github.install(context)
+  await page.goto('./')
+  await connect(page)
+  await expect(page.locator('#status')).toHaveText('Local draft')
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('iMine ')
+  await page.keyboard.press('Escape')
+  const resume = github.pause()
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Syncing')
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await expect(page.locator('#signout')).toHaveText('Signing out after this sync…')
+  await expect(page.locator('#account')).toContainText('Account')
+  resume()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  expect(github.writes).toHaveLength(1)
 })
 
 test('remote edits above the cursor preserve the active line and local undo history', async ({

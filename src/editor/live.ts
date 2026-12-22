@@ -26,7 +26,7 @@ export const renderAll = Facet.define<boolean, boolean>({ combine: (on) => on.in
 /** A mouse button went down or up. The page stays as it is in between. */
 export const pressed = StateEffect.define<boolean>()
 
-export class RenderedBlock extends WidgetType {
+class RenderedBlock extends WidgetType {
   readonly html: string
   readonly length: number
   readonly equations: Equation[]

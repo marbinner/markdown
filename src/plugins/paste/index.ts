@@ -17,9 +17,6 @@ function destination(text: string) {
 }
 
 const isImage = ({ type }: File) => type.startsWith('image/')
-// The editor inserts plain text itself, and notes can be imported.
-const isText = ({ type, name }: File) =>
-  type.startsWith('text/') || /\.(md|markdown|txt|tex|zip)$/i.test(name)
 
 function handlers(view: EditorView, editor: PluginEditor) {
   // Where images go once they are ready. People can keep typing until then.
@@ -97,16 +94,19 @@ function handlers(view: EditorView, editor: PluginEditor) {
     insert('[' + label + '](' + link + ')', selection.main)
   }
   function drop(e: DragEvent) {
-    const files = [...(e.dataTransfer?.files ?? [])]
-    const images = files.filter(isImage)
-    if (!files.length || (!images.length && files.some(isText))) return
+    // Everything else is an import.
+    const images = [...(e.dataTransfer?.files ?? [])].filter(isImage)
+    if (!images.length) return
     take(e)
-    if (!images.length) return editor.notify('Drop an image or a Markdown file here.')
     view.dispatch({
       selection: { anchor: view.posAtCoords({ x: e.clientX, y: e.clientY }, false) },
       userEvent: 'select.pointer',
     })
     void embed(images)
+  }
+  // Without this, the browser leaves the editor and opens the file.
+  function dragover(e: DragEvent) {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
   }
   function take(e: Event) {
     e.preventDefault()
@@ -115,6 +115,9 @@ function handlers(view: EditorView, editor: PluginEditor) {
   // Capture both events, so they arrive here before Vim sees them.
   view.dom.addEventListener('keydown', keydown, true)
   view.dom.addEventListener('paste', paste, true)
+  // These also happen beside the text, such as on the line numbers.
+  view.dom.addEventListener('dragover', dragover)
+  view.dom.addEventListener('drop', drop)
   return {
     drop,
     choose,
@@ -125,6 +128,8 @@ function handlers(view: EditorView, editor: PluginEditor) {
       closed = true
       view.dom.removeEventListener('keydown', keydown, true)
       view.dom.removeEventListener('paste', paste, true)
+      view.dom.removeEventListener('dragover', dragover)
+      view.dom.removeEventListener('drop', drop)
     },
   }
 }
@@ -147,8 +152,7 @@ export const paste: Plugin = {
   extensions: (editor) =>
     ViewPlugin.define((view) => (page = handlers(view, editor)), {
       eventHandlers: {
-        // Without this, the browser opens the file instead.
-        dragover: (e) => e.dataTransfer?.types.includes('Files'),
+        // On the text, this has to come before CodeMirror inserts the file.
         drop(e) {
           this.drop(e)
         },

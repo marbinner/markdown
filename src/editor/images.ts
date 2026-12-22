@@ -8,7 +8,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 import { CodeMirror, getCM } from '@replit/codemirror-vim'
-import { imageSize } from '../render/images'
+import { imageSize, isShown } from '../render/images'
 import { below, liveBlocks } from './live'
 
 // The data of an embedded image is a wall of letters. Show a short label in its
@@ -170,11 +170,31 @@ const wholeEdits = EditorState.changeFilter.of((tr) => {
   return kept.length ? kept : true
 })
 
+// The same goes for its ~ and gU, which change the case of everything they cover.
+const sameCase = EditorState.transactionFilter.of((tr) => {
+  const { doc } = tr.startState
+  const value = tr.startState.field(images)
+  if (!value.size || !tr.isUserEvent('input')) return tr
+  const changes: { from: number; to: number; insert: string }[] = []
+  tr.changes.iterChanges((from, to, start, _end, inserted) => {
+    if (inserted.length !== to - from) return
+    value.between(from, to, (at, end) => {
+      if (at < from || end > to) return
+      const before = doc.sliceString(at, end)
+      const after = inserted.sliceString(at - from, end - from)
+      if (after !== before && after.toLowerCase() === before.toLowerCase())
+        changes.push({ from: start + at - from, to: start + end - from, insert: before })
+    })
+  })
+  return changes.length ? [tr, { changes, sequential: true }] : tr
+})
+
 const theme = EditorView.baseTheme({
   '.cm-image-data': {
     padding: '1px 6px',
     borderRadius: '4px',
-    background: 'var(--soft)',
+    // The selection is drawn below the text and has to show through.
+    background: 'color-mix(in srgb, var(--muted) 14%, transparent)',
     color: 'var(--muted)',
     fontSize: '0.86em',
     whiteSpace: 'nowrap',
@@ -188,7 +208,15 @@ const theme = EditorView.baseTheme({
 })
 
 /** Labels for the data of embedded images. */
-export const imageLabels = [images, wholeSelections, wholeEdits, vimSelection, highlight, theme]
+export const imageLabels = [
+  images,
+  wholeSelections,
+  wholeEdits,
+  sameCase,
+  vimSelection,
+  highlight,
+  theme,
+]
 
 class Picture extends WidgetType {
   readonly src: string
@@ -207,11 +235,18 @@ class Picture extends WidgetType {
     const img = document.createElement('img')
     img.alt = ''
     img.draggable = false
-    if (this.width) img.width = this.width
     img.onload = () => view.requestMeasure()
-    img.src = this.src
     el.append(img)
+    this.updateDOM(el)
     return el
+  }
+  // Keep the image while its width is typed. Loading it again could flicker.
+  override updateDOM(el: HTMLElement) {
+    const img = el.querySelector('img')!
+    if (img.src !== this.src) img.src = this.src
+    if (this.width) img.width = this.width
+    else img.removeAttribute('width')
+    return true
   }
 }
 
@@ -227,8 +262,9 @@ export const imagePreviews = EditorView.decorations.compute([liveBlocks, images]
       if (rendered) return
       const line = doc.lineAt(from)
       const [, text] = /!\[([^\]]*)\]\($/.exec(line.text.slice(0, from - line.from)) ?? []
-      if (text === undefined) return
-      const widget = new Picture(doc.sliceString(from, to), imageSize(text).width)
+      const src = doc.sliceString(from, to)
+      if (text === undefined || !isShown(src)) return
+      const widget = new Picture(src, imageSize(text).width)
       const { at, side } = below(doc, line.to)
       found.push(Decoration.widget({ block: true, side, widget }).range(at))
     })
