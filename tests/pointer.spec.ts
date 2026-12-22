@@ -29,7 +29,8 @@ type Target = { text: string; formula: boolean; x: number; y: number }
 
 /** Just before the second letter of every word, and the middle of every formula. */
 const targets = (page: Page): Promise<Target[]> =>
-  page.locator('.rendered-block').evaluateAll((blocks) => {
+  page.locator('.rendered-block').evaluateAll(async (blocks) => {
+    await document.fonts.ready
     const found: Target[] = []
     const add = (text: string, formula: boolean, { left, top, width, height }: DOMRect) =>
       found.push({ text, formula, x: formula ? left + width / 2 : left + 1, y: top + height / 2 })
@@ -53,7 +54,8 @@ const targets = (page: Page): Promise<Target[]> =>
 
 /** The middle of a word or formula, or just inside its edge. */
 async function place(block: Locator, text: string, edge: 'left' | 'right' | 'middle' = 'middle') {
-  const box = await block.evaluate((el, text) => {
+  const box = await block.evaluate(async (el, text) => {
+    await document.fonts.ready
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const at = node.textContent!.indexOf(text)
@@ -231,10 +233,8 @@ test('a click keeps the text under the pointer when an equation above it closes'
   const rows = '& \\text{a row} \\\\\n'.repeat(2) + '%\n'.repeat(6)
   const part = (i: number) => `Word${i} and more\n\n$$\n\\begin{aligned}\n${rows}\\end{aligned}\n$$`
   await write(page, Array.from({ length: 40 }, (_, i) => part(i)).join('\n\n') + '\n\nLast')
-  // Go to an equation in the middle.
-  await page.keyboard.type('/Word20')
-  await page.keyboard.press('Enter')
-  await page.keyboard.type('4jzz')
+  // Go to the equation after Word20.
+  await page.keyboard.type('305Gzz')
   const word = page.locator('.rendered-block', { hasText: 'Word21 ' })
   await expect(word).toBeInViewport()
   const { y } = (await word.boundingBox())!
