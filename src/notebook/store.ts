@@ -2,6 +2,7 @@ import { persistence, resume, type Snapshot, type Pending, type Recovery } from 
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
 import { visible, type Note } from './notebook'
+import { settings } from '../core/config'
 import type { Encrypted, StoredSession } from '../sync/session'
 import type { Change, Entry, Undo } from '../agent/notebook'
 import { sample } from './sample'
@@ -53,7 +54,7 @@ export async function openStore() {
   }
   // An initialized but empty notebook means the user deleted the last note.
   if (!all.length && history === undefined) {
-    const note = { path: 'Gaussian integral.md', text: sample, cursor: 0, example: true }
+    const note = { path: 'Gaussian integral.md', text: sample(settings.vim), cursor: 0, example: true }
     notes.set(note.path, note)
     await initial.objectStore('notes').put(note)
   }

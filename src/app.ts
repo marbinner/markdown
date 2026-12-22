@@ -59,8 +59,12 @@ export async function start() {
     path: activePath,
     command,
     mode(mode) {
-      $('#mode').textContent = mode.toUpperCase()
-      $('#mode').classList.toggle('insert', mode === 'insert')
+      const badge = $('#mode')
+      badge.textContent = mode.toUpperCase()
+      badge.classList.toggle('insert', mode === 'insert')
+      badge.title = settings.vim
+        ? 'Vim is on. Press i to write and Esc to stop. Click to turn Vim off.'
+        : 'Vim is off. Click to turn it on.'
     },
     cursor(head, line, column) {
       $('#position').textContent = 'Ln ' + line + ', Col ' + column
@@ -226,7 +230,10 @@ export async function start() {
     plugins: () => showPlugins(configure),
     theme: () =>
       configure({ theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark' }),
-    togglevim: () => configure({ vim: !settings.vim }),
+    togglevim: () => {
+      configure({ vim: !settings.vim })
+      notify(settings.vim ? 'Vim is on. Press i to write.' : 'Vim is off. Just type.')
+    },
     togglewrap: () => configure({ wrap: !settings.wrap }),
     numbers: () => {
       const next = { absolute: 'relative', relative: 'off', off: 'absolute' } as const

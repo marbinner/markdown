@@ -30,7 +30,7 @@ export function defaults(touch: boolean): Settings {
     theme: 'system',
     vim: !touch,
     wrap: true,
-    lineNumbers: 'relative',
+    lineNumbers: touch ? 'off' : 'relative',
     ...defaultSize,
     alignment: 'center',
     layout: 'live',
