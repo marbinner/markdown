@@ -193,7 +193,8 @@ const theme = EditorView.baseTheme({
   '.cm-image-data': {
     padding: '1px 6px',
     borderRadius: '4px',
-    background: 'var(--soft)',
+    // The selection is drawn below the text and has to show through.
+    background: 'color-mix(in srgb, var(--muted) 14%, transparent)',
     color: 'var(--muted)',
     fontSize: '0.86em',
     whiteSpace: 'nowrap',

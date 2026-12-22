@@ -236,6 +236,35 @@ test('an image that notes cannot show has no preview either', async ({ page }) =
   await expect(page.locator('.image-preview')).toHaveCount(0)
 })
 
+test('a cursor that was saved inside the data starts at the image', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  // Earlier versions let the cursor into the data.
+  await page.evaluate(async () => {
+    const request = indexedDB.open('folio:/markdown/')
+    const db = await new Promise<IDBDatabase>((done) => (request.onsuccess = () => done(request.result)))
+    const notes = db.transaction('notes', 'readwrite').objectStore('notes')
+    const note = notes.get('Images.md')
+    await new Promise((done) => (note.onsuccess = done))
+    const saved = notes.put({ ...note.result, cursor: 60 })
+    await new Promise((done) => (saved.onsuccess = done))
+    db.close()
+  })
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('#position')).toHaveText('Ln 1, Col 11')
+  await page.keyboard.type('i')
+  await page.keyboard.type('new.png or ')
+  await expect(page.locator('.cm-activeLine')).toHaveText('A ![Plot](new.png or PNG, 1 KB) here')
+})
+
+test('a selected image looks selected', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await page.keyboard.type('0v$')
+  // The selection is drawn below the text.
+  await expect(page.locator(label)).toHaveCSS('background-color', /\/ 0\.\d+\)$|rgba\(.*, 0\.\d+\)$/)
+})
+
 test('the arrow keys step over the label without Vim', async ({ page }) => {
   await write(page, `![Plot](${image})`)
   await page.locator('#mode').click()
