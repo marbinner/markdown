@@ -117,7 +117,9 @@ class Pointer {
     const top = () => view.coordsAtPos(from, 1)?.top ?? 0
     const before = top()
     view.dispatch({
-      selection: selection.eq(view.state.selection) ? undefined : selection,
+      // Set it even if it is the same, or the line that was marked as active is
+      // the first one of the block.
+      selection,
       effects: pressed.of(false),
       userEvent: 'select.pointer',
     })
