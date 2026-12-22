@@ -10,6 +10,7 @@ import { picker } from '../search/picker'
 import { $, dialog, notify } from '../ui/ui'
 import { saveSettings, settings } from './config'
 import { editorEvents } from './events'
+import { defineMacros } from './macros'
 import type { Scope } from './pluginHost'
 import type { Settings } from './settings'
 
@@ -36,6 +37,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
   const escapes = new Set<() => boolean>()
 
   function create(scope: Scope) {
+    scope(() => defineMacros(scope, []))
     return {
       // Read
       position: cm.position,
@@ -73,6 +75,11 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       },
       run: command,
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
+      /**
+       * Define TeX macros such as `\R = \mathbb{R}`. They win over those in
+       * config.json. A new list replaces the last one.
+       */
+      defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {

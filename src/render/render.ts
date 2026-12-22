@@ -2,6 +2,7 @@ import MarkdownIt, { type Env, type Token } from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import { mathRenderer, type Drawing } from './math.ts'
+import { onlyDefines } from './definitions.ts'
 import { documentNumbers, numberEquation } from './numbering.ts'
 import {
   equationAddress,
@@ -101,6 +102,8 @@ export function renderer(input: string) {
   // Add numbers and anchors outside the formula cache. They change more often.
   function equation({ content: text, map, level }: Token, env: RenderEnvironment) {
     const content = text.trim()
+    // Definitions draw nothing by themselves, so show them as they are.
+    if (onlyDefines(content)) return `<pre><code>${md.utils.escapeHtml(content)}</code></pre>`
     const [line, endLine] = map!
     const { cursor = -1, numbers } = env
     const edited = cursor >= line && cursor < endLine

@@ -2,6 +2,7 @@ import type { Plugin } from '../core/plugin'
 import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { links } from './links'
+import { macros } from './macros'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
@@ -13,6 +14,7 @@ import { wordCount } from './word-count'
 export const plugins: Plugin[] = [
   outline,
   math,
+  macros,
   links,
   paste,
   templates,

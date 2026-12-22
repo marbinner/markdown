@@ -63,6 +63,11 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       updates.push(path)
     })
     if (updates.length) changed?.(updates)
+    for (const path of updates) {
+      const note = notes.get(path)
+      const deleted = !note || !!note.deleted
+      editorEvents.publish({ type: 'note.persisted', path, dirty: !!note?.dirty, deleted })
+    }
   }
   channel?.addEventListener('message', (e) => {
     if (Array.isArray(e.data)) void refresh(e.data).catch(console.error)
