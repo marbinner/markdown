@@ -151,7 +151,43 @@ test('removing most of a long note waits, also while chat is closed, and Stop me
   expect(errors).toEqual([])
 })
 
-test('undo restores the notes it can and names the ones that changed since', async ({ page }) => {
+test('the change to agree to can be read on a small phone', async ({ page }) => {
+  const lines = Array.from({ length: 12 }, (_, i) => 'Rule ' + i)
+  await router(page, [[['write', { path: 'AGENTS.md', content: lines.join('\n') }]], 'Saved.'])
+  await start(page)
+  const chat = page.locator('#chat')
+  await page.setViewportSize({ width: 320, height: 568 })
+  const before = (await chat.boundingBox())!.height
+  await ask(page, 'Remember these rules.')
+  await expect(question(page).getByText('Rule 5')).toBeInViewport({ ratio: 1 })
+  await question(page).getByRole('button', { name: 'Allow', exact: true }).click()
+  await expect(page.locator('#chat-log')).toContainText('Saved.')
+  expect((await chat.boundingBox())!.height).toBe(before)
+})
+
+test('macros in the answers of the settings tools read as they were typed', async ({ page }) => {
+  await router(page, [
+    [
+      ['read_settings', { section: 'macros' }],
+      ['update_settings', { macros: ['\\Var = \\operatorname{Var}'] }],
+    ],
+    'Added.',
+  ])
+  await start(page)
+  await ask(page, 'Define the variance.')
+  const log = page.locator('#chat-log')
+  await expect(log).toContainText('Added.')
+  await log.getByText('read_settings').click()
+  await expect(log).toContainText('\\R = \\mathbb{R}')
+  await log.getByText('update_settings').click()
+  await expect(log).toContainText('Saved in this browser.\nmacros:\n\\Var = \\operatorname{Var}')
+  await expect(log).not.toContainText('\\\\')
+})
+
+test('undo restores the notes it can and names the ones that changed since', async ({
+  page,
+  context,
+}) => {
   await router(page, [
     [edit('One.md', 'first', 'agent'), edit('Two.md', 'second', 'agent')],
     'Both changed.',
@@ -174,4 +210,10 @@ test('undo restores the notes it can and names the ones that changed since', asy
   await page.keyboard.type(':e One')
   await page.keyboard.press('Enter')
   await expect(page.locator('.cm-content')).toHaveText('The first note')
+
+  const opened = context.waitForEvent('page')
+  await page.keyboard.press('Control+Shift+Enter')
+  const trace = await opened
+  await trace.getByText('Left as is because of later changes').click()
+  await expect(trace.locator('section', { hasText: 'Left as is' })).toContainText('Two.md')
 })

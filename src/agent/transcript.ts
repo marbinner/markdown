@@ -50,6 +50,18 @@ function readable(value: unknown): string {
     .join('\n')
 }
 
+// The settings tools answer in JSON, some of them after a short sentence.
+function resultText(m: Extract<Message, { role: 'toolResult' }>) {
+  const text = plain(m)
+  const start = m.toolName.endsWith('_settings') ? text.search(/[[{]/) : -1
+  if (start < 0) return text
+  try {
+    return (text.slice(0, start).trimEnd() + '\n' + readable(JSON.parse(text.slice(start)))).trim()
+  } catch {
+    return text
+  }
+}
+
 export function promptText(m: Message) {
   const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
   return last?.type === 'text' ? last.text : plain(m)
@@ -76,6 +88,7 @@ function searchText(entry: ChatEntry) {
   }
   const m = entry.message
   if (m.role === 'user') return promptText(m)
+  if (m.role === 'toolResult') return resultText(m)
   if (m.role !== 'assistant') return plain(m)
   const calls = m.content.filter((b) => b.type === 'toolCall')
   return [plain(m), reasoning(m), ...calls.map((b) => b.name + ' ' + readable(b.arguments))].join(' ')
@@ -167,11 +180,11 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     if (m.role === 'toolResult') {
       const call = calls.get(m.toolCallId)
       if (call) {
-        call.result(plain(m), m.isError)
+        call.result(resultText(m), m.isError)
         calls.delete(m.toolCallId)
         return
       }
-      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', plain(m))
+      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', resultText(m))
       if (m.isError) row.className = 'error'
       return row
     }

@@ -499,7 +499,10 @@
   max-height: 65%;
 }
 @media (max-width: 720px) {
-  /* There is no room for both. The text to agree to matters more. */
+  /* The change to agree to needs the room of the messages and some of the note. */
+  #chat:has(#chat-question:not([hidden])) {
+    flex-basis: min(75%, 480px);
+  }
   #chat:has(#chat-question:not([hidden])) #chat-history {
     flex-basis: 0;
     min-height: 0;
