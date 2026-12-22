@@ -1,12 +1,17 @@
-name: Debug print fit
+name: Try other browsers
 on:
   push:
     branches: [debug/print-fit]
 permissions:
   contents: read
 jobs:
-  measure:
+  browser:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, webkit]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -16,7 +21,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: node debug2.cjs
-      - run: npm run test:browser -- tests/math.spec.ts --repeat-each=2
+      - run: npx playwright test --project=${{ matrix.browser }} --shard=${{ matrix.part }}/3 --reporter=line

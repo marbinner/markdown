@@ -1,0 +1,65 @@
+name: Publish Markdown editor
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: npm run build
+        env:
+          VITE_BASE: ${{ steps.pages.outputs.base_path }}/
+          VITE_CLIENT_ID: ${{ vars.VITE_CLIENT_ID }}
+          VITE_AUTH_URL: ${{ vars.VITE_AUTH_URL }}
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+  # Two halves of the browser tests, at the same time as the build.
+  browser:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        half: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:browser -- --retries=1 --shard=${{ matrix.half }}/2
+  deploy:
+    needs: [build, browser]
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

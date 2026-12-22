@@ -4,7 +4,7 @@ export type Kept = { key: number; path: string; deleted: boolean; size: number }
 
 const maxOlder = 100
 const maxOlderSize = 10e6
-const maxLatestSize = 20e6
+export const maxLatestSize = 20e6
 
 // Choose recovery copies to drop, given all of them oldest first. The latest
 // copy of a note only ever goes for lack of space, largest first. So no other

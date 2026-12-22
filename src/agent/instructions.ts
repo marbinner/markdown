@@ -18,7 +18,7 @@ function mathNotes() {
     (list
       ? 'The user has these macros. Do not assume others:\n' +
         (list.length > maxMacros
-          ? list.slice(0, maxMacros) + '…\nUse read_settings for the rest.'
+          ? list.slice(0, maxMacros) + '…\nFind the rest with read_settings or in the note Macros.md.'
           : list)
       : 'The user has no macros of their own.')
   )

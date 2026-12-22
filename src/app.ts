@@ -85,6 +85,7 @@ export async function start() {
     store,
     onRender: live.onRender,
     openNote: (...args) => openNote(...args),
+    addNote: (...args) => add(...args),
     command,
   })
   const host = pluginHost({
@@ -101,7 +102,7 @@ export async function start() {
   )
   const tree = files(list, activePath, (path) => openNote(path), layout.focus)
   const book = session.attach({ cm, tree, sync, local, status, failSave })
-  const { openNote, save, add, moveOrDelete, agentCommit, title } = book
+  const { openNote, save, add, addAll, moveOrDelete, agentCommit, title } = book
   exposeEditor(cm.position)
   agent = connectAgent({
     store,
@@ -137,9 +138,11 @@ export async function start() {
   const actions = fileActions({
     current,
     list,
+    notes,
     command,
     html: live.html,
-    add: (path, text) => add(availableName(path, notes), text),
+    open: openNote,
+    addAll,
     moveOrDelete,
     linked: () => !!sync.repo,
   })
@@ -215,7 +218,7 @@ export async function start() {
     rename: actions.rename,
     remove: () => actions.remove(),
     copy: actions.copyMarkdown,
-    import: actions.upload,
+    import: actions.import,
     previous: book.previous,
     back: book.back,
     forward: book.forward,
@@ -249,6 +252,7 @@ export async function start() {
     },
   }
   bindKeyboard(view, command, tree, editors.escape, () => agent?.close())
+  editorEvents.on('macros.changed', () => agent?.configure())
   host.update()
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('plugins')) host.update()

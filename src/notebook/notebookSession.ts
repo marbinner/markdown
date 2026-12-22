@@ -9,6 +9,7 @@ import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
 import type { Store } from './store'
 import type { Sync } from '../sync/sync'
+import { protectStorage } from './unload'
 import { $, dialog, notify } from '../ui/ui'
 
 type SessionUI = {
@@ -19,6 +20,9 @@ type SessionUI = {
   status: () => void
   failSave: (error: unknown) => void
 }
+
+/** Where the cursor starts, and whether the note can still give way to another. */
+export type NewNote = { cursor?: number; draft?: boolean }
 
 // Each window has one writing position, editor and navigation history.
 // All sources of notebook mutations use the same selection and save rules.
@@ -170,11 +174,46 @@ export function notebookSession(store: Store) {
       }
     }
 
-    function add(path: string, text: string) {
-      const n = { path, text: lineFeeds(text), cursor: 0, dirty: true }
-      void store.apply(n).catch(failSave)
-      sync.edit()
+    // GitHub may not know yet that an earlier note with this name was deleted.
+    // Build on that one, so that the new text replaces it there.
+    function written(path: string, text: string, cursor = 0): Note {
+      const old = notes.get(path)
+      const conflict = visible(old)?.conflict
+      return { ...old, path, text, cursor, dirty: true, deleted: false, example: false, conflict }
+    }
+    // A draft stays on this device until someone writes in it. If GitHub brings
+    // a note with the same name first, that one takes its place.
+    function add(path: string, text: string, { cursor, draft = false }: NewNote = {}) {
+      const note = written(path, lineFeeds(text), cursor)
+      if (draft && !notes.has(path)) Object.assign(note, { example: true, dirty: false })
+      void store.apply(note).catch(failSave)
+      if (note.dirty) sync.edit()
       openNote(path)
+    }
+    // Save an import in one step and open one of its notes. The untouched starter
+    // note makes way for a whole notebook. Tells whether everything is saved.
+    async function addAll(texts: Pick<Note, 'path' | 'text'>[], open: string, restoring: boolean) {
+      // Keep what was typed a moment ago for the recovery list, too. Do not wait,
+      // since sync could bring a note with one of these names in the meantime.
+      void local.flush()
+      const changes = texts.map(({ path, text }) => written(path, text))
+      const paths = new Set(texts.map(({ path }) => path))
+      if (restoring && list().every((note) => note.example))
+        changes.push(...list().flatMap((note) => (paths.has(note.path) ? [] : retired(note))))
+      const saved = store.import(changes)
+      protectStorage()
+      sync.edit()
+      if (visible(current())) cm.replaceText(current().text, 'external')
+      openNote(open)
+      tree.draw()
+      status()
+      try {
+        await saved
+        return true
+      } catch (error) {
+        failSave(error)
+        return false
+      }
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
@@ -250,6 +289,7 @@ export function notebookSession(store: Store) {
       changed,
       agentCommit,
       add,
+      addAll,
       moveOrDelete,
       save,
       previous,

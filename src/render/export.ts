@@ -1,3 +1,4 @@
+import { pluginStyles } from '../core/syntax'
 import type { Note } from '../notebook/notebook'
 import { headingNames } from '../notebook/links'
 import { fitToPage, mountPage } from './paper'
@@ -28,7 +29,7 @@ async function inlineStyles() {
     import('katex/dist/katex.min.css?inline'),
     import('./document.css?inline'),
   ])
-  let css = mathCss + '\n' + documentCss
+  let css = [mathCss, documentCss, pluginStyles()].join('\n')
   // Keep the WOFF2 source only. The app precaches it for offline export.
   css = css.replace(/,\s*url\([^)]*\)\s*format\(["']?(?:woff|truetype)["']?\)/g, '')
   const urls = [...css.matchAll(/url\(["']?([^"')]+)["']?\)/g)]
@@ -70,7 +71,8 @@ export async function exportNote(
   fitToPage(page)
   page.remove()
   if (format === 'pdf') return window.print()
-  const doc = document.implementation.createHTMLDocument(filename.replace(/\.md$/i, ''))
+  const title = page.dataset.title ?? filename.replace(/\.md$/i, '')
+  const doc = document.implementation.createHTMLDocument(title)
   doc.head.insertAdjacentHTML(
     'afterbegin',
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',

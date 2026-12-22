@@ -11,6 +11,7 @@ import {
   seedConversation,
   url,
 } from './agentMock'
+import { openLogin } from './github'
 
 test('Esc keeps chat visible, Ctrl K focuses or hides it without losing drafts or editor selections', async ({
   page,
@@ -403,8 +404,7 @@ test('only note contents reach GitHub and clearing the linked device also clears
     ],
     'Saved the heading.',
   ])
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill(token)
   await page.getByText('Connect private repository').click()
@@ -707,8 +707,7 @@ test('repo .env stays out of notes, rotates with the checked tree and is never s
     used.push(route.request().headers().authorization)
     await route.fallback({ headers: { ...route.request().headers(), authorization: 'Bearer ' + key } })
   })
-  await page.locator('#account').click()
-  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill(token)
   await page.getByText('Connect private repository').click()

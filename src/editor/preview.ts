@@ -1,6 +1,7 @@
 import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
 import { allMacros } from '../core/macros'
+import { activePlugins, pluginStyles } from '../core/syntax'
 import { equationsOf } from '../render/equations'
 import { renderFences } from '../render/fences'
 import { fitToPage, mountPage } from '../render/paper'
@@ -55,8 +56,12 @@ export function preview(view: EditorView, text: () => string) {
   let revision = 0
   // The equation being edited, if it is broken but still counts as numbered.
   let held: { line: number; endLine: number } | undefined
+  const sheet = document.head.appendChild(document.createElement('style'))
 
   function display(next: Block[]) {
+    // Together with the blocks, so that these never appear without their styles.
+    const styles = pluginStyles()
+    if (sheet.textContent !== styles) sheet.textContent = styles
     for (const listener of [...listeners]) listener(next)
     held = undefined
     for (const block of next)
@@ -102,6 +107,7 @@ export function preview(view: EditorView, text: () => string) {
     pending = {
       text: text(),
       macros: allMacros(),
+      plugins: activePlugins(),
       numbered: settings.numbered,
       draft: view.state.field(liveBlocks).draft,
       cursor: editing ? cursor() : undefined,
@@ -146,8 +152,10 @@ export function preview(view: EditorView, text: () => string) {
     if (last) release()
   })
   editorEvents.on('settings.changed', ({ fields }) => {
-    if (fields.includes('macros') || fields.includes('numbered')) update()
+    if (fields.some((field) => field === 'macros' || field === 'numbered' || field === 'plugins'))
+      update()
   })
+  editorEvents.on('macros.changed', () => update())
   // Listeners get the current blocks right away and again after each render.
   function onRender(listener: (blocks: readonly Block[]) => void) {
     listeners.add(listener)

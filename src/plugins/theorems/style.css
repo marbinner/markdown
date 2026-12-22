@@ -1,0 +1,49 @@
+/* Set like a textbook: a bold name in the first line, and room around it. */
+.callout {
+  display: flow-root;
+  margin: 1.25em 0;
+  padding-left: 1.1em;
+  border-left: 1px solid var(--border, #d7dadd);
+}
+.callout > :first-child {
+  margin-top: 0;
+}
+.callout > :last-child {
+  margin-bottom: 0;
+}
+.callout,
+.callout-name {
+  --emphasis: italic;
+  font-style: normal;
+}
+/* What a theorem states is in italics. Its name and definitions are not. */
+.callout:is(
+  [data-kind='theorem'],
+  [data-kind='lemma'],
+  [data-kind='proposition'],
+  [data-kind='corollary'],
+  [data-kind='conjecture'],
+  [data-kind='axiom']
+) {
+  --emphasis: normal;
+  font-style: italic;
+}
+.callout em {
+  font-style: var(--emphasis);
+}
+.callout-name strong {
+  color: var(--heading, #182329);
+}
+.proof-end {
+  float: right;
+  box-sizing: border-box;
+  width: 0.58em;
+  height: 0.58em;
+  margin: 0.62em 0 0 1em;
+  border: 1px solid currentcolor;
+}
+@media print {
+  .callout:not([data-kind='proof']) {
+    break-inside: avoid;
+  }
+}

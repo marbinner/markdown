@@ -16,6 +16,7 @@ dialog {
 }
 #menu button,
 .item {
+  display: flex;
   width: 100%;
   justify-content: start;
   padding: 9px 11px;
@@ -238,4 +239,61 @@ dialog details form {
   margin: 0;
   accent-color: var(--accent);
   cursor: pointer;
+}
+#import table {
+  border-spacing: 0;
+}
+#import td {
+  padding-block: 8px;
+  vertical-align: baseline;
+}
+#import td:first-child {
+  width: 1%;
+  padding-right: 12px;
+  text-align: right;
+}
+#import small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#import fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#import fieldset label {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 9px;
+}
+#import label {
+  cursor: pointer;
+}
+#import label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+#import label input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#drop {
+  position: fixed;
+  z-index: 30;
+  inset: 10px;
+  display: grid;
+  place-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint) 75%, transparent);
+  color: var(--accent);
+  font-size: 19px;
+  font-weight: 600;
+  pointer-events: none;
 }

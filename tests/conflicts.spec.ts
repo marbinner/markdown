@@ -248,6 +248,7 @@ test('two windows call their versions earlier and later', async ({ page, context
   await stale.locator('#status').click()
   await expect(stale.locator('#sides')).toHaveText('Later versionEarlier version')
   await stale.getByRole('button', { name: 'Use earlier version' }).click()
+  await expect(stale.locator('#versions')).toHaveCount(0)
   await expect(stale.locator('#status')).toHaveText('Saved locally')
   await expect(stale.locator('#filename')).toHaveText('Shared.md')
   await expect(stale.locator('.cm-content')).toHaveText('Original, first!')

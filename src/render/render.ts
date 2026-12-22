@@ -1,15 +1,11 @@
-import MarkdownIt, { type Env, type Token } from 'markdown-it'
+import MarkdownIt, { type Token } from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import { mathRenderer, type Drawing } from './math.ts'
+import { onlyDefines } from './definitions.ts'
 import { documentNumbers, numberEquation } from './numbering.ts'
-import {
-  equationAddress,
-  fillReferences,
-  findLabels,
-  referencePattern,
-  type Labels,
-} from './equations.ts'
+import { equationAddress, fillReferences, findLabels, referencePattern } from './equations.ts'
+import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
 export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number; number?: string }
@@ -46,6 +42,8 @@ export type MathDraft = { line: number; endLine: number }
 export type RenderInput = {
   text: string
   macros: string
+  /** The plugins that are on, by id. */
+  plugins?: string[]
   numbered?: boolean
   draft?: MathDraft
   /** The line being edited, counted from 0. */
@@ -54,32 +52,49 @@ export type RenderInput = {
 
 const label = /(\((?:c|r|tm)\))/i
 
-type RenderEnvironment = Env & {
+type RenderEnvironment = NoteEnv & {
   draft?: MathDraft
   cursor?: number
   numbers?: ReturnType<typeof documentNumbers>
   section?: string
-  labels: Labels
-  // For the current block:
-  line: number
+  /** The equations of the current block. */
   equations: Equation[]
 }
 
-// Reuse the parser and its formula cache until the macro definitions change.
+// Reuse the formula cache until the macros change, and the parser as long as
+// the same plugins are on.
 export function documentRenderer() {
-  let macros: string
+  let macros: string | undefined
+  let ids: string | undefined
+  let math: ReturnType<typeof mathRenderer>
   let render: ReturnType<typeof renderer>
-  return (input: RenderInput) => {
-    if (!render || macros !== input.macros) {
-      render = renderer(input.macros)
-      macros = input.macros
-    }
-    return render(input.text, input.draft, input.numbered, input.cursor)
+  return ({ text, plugins = [], ...input }: RenderInput) => {
+    const changed = macros !== input.macros
+    if (changed) math = mathRenderer(input.macros)
+    if (changed || ids !== plugins.join()) render = renderer(input.macros, plugins, math)
+    macros = input.macros
+    ids = plugins.join()
+    return render(text, input.draft, input.numbered, input.cursor)
   }
 }
 
-export function renderer(input: string) {
-  const { formula, draft, settle } = mathRenderer(input)
+/** Draws notes with the given macros and the rules of the given plugins. */
+export function renderer(macros: string, plugins: string[] = [], math = mathRenderer(macros)) {
+  // One parser for each set of plugins. A second one is only needed after a rule threw.
+  const drawings = new Map<string, ReturnType<typeof drawing>>()
+  return (...note: Parameters<ReturnType<typeof drawing>>) =>
+    withPlugins(plugins, (ids) => {
+      const draw = drawings.get(ids.join()) ?? drawing(macros, ids, math)
+      drawings.set(ids.join(), draw)
+      return draw(...note)
+    })
+}
+
+function drawing(
+  macros: string,
+  plugins: readonly string[],
+  { formula, draft, settle }: ReturnType<typeof mathRenderer>,
+) {
   const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote)
   md.use(tex, {
     delimiters: 'all',
@@ -101,6 +116,8 @@ export function renderer(input: string) {
   // Add numbers and anchors outside the formula cache. They change more often.
   function equation({ content: text, map, level }: Token, env: RenderEnvironment) {
     const content = text.trim()
+    // Definitions draw nothing by themselves, so show them as they are.
+    if (onlyDefines(content)) return `<pre><code>${md.utils.escapeHtml(content)}</code></pre>`
     const [line, endLine] = map!
     const { cursor = -1, numbers } = env
     const edited = cursor >= line && cursor < endLine
@@ -131,14 +148,18 @@ export function renderer(input: string) {
     const plain = numberEquation(result.html, content).html
     return anchors + finished({ ...result, html: plain }, content)
   }
-  // An equation without its closing marks is an ordinary paragraph so far.
+  // An equation without its closing marks is an ordinary paragraph so far. It
+  // can start below other text, as it often does in a quote or a theorem.
   function unclosed({ content, map }: Token, env: RenderEnvironment) {
-    const body = /^\s*\$\$(?![^]*\$\$)([^]*)$/.exec(content)?.[1]
-    if (body === undefined || !map) return
+    const at = content.lastIndexOf('$$')
+    if (at < 0 || !map) return
+    const above = content.slice(0, at)
+    if (/\S[ \t]*$/.test(above) || above.split('$$').length % 2 === 0) return
+    const body = content.slice(at + 2)
     const { html, error } = draft(body, true)
     const preview = numberEquation(html, body).html
     env.equations.push({
-      line: map[0] - env.line,
+      line: map[0] + above.split('\n').length - 1 - env.line,
       endLine: map[1] - env.line,
       open: true,
       preview,
@@ -216,10 +237,12 @@ export function renderer(input: string) {
     }
     return self.renderToken(tokens, i, opts)
   }
+  addSyntax(md, plugins)
   return (source: string, activeDraft?: MathDraft, numbered = false, cursor?: number): Block[] => {
     const env: RenderEnvironment = {
       draft: activeDraft,
       cursor,
+      numbered,
       numbers: numbered ? documentNumbers() : undefined,
       labels: new Map(),
       line: 0,
@@ -271,7 +294,7 @@ export function renderer(input: string) {
     }
     settle()
     // Macros can contain references, too.
-    if (/ref/.test(source + input)) for (const block of blocks) fillReferences(block, env.labels)
+    if (/ref/.test(source + macros)) for (const block of blocks) fillReferences(block, env.labels)
     return blocks
   }
 }
