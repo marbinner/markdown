@@ -161,6 +161,112 @@ test('suggestions offer the labels of other notes after those of this one', asyn
   )
 })
 
+test('resting on a link shows what it leads to, until the mouse leaves', async ({ page }) => {
+  await open(page)
+  await add(page, {
+    'Measure theory': measure + '\n\nText'.repeat(100),
+    Index:
+      'By Theorem \\ref{thm:fatou}, [products](Measure%20theory.md#products), [all](Measure%20theory.md) and [web](https://example.org)\n\n' +
+      'Text\n\n'.repeat(3) +
+      'In [source](Measure%20theory.md#thm:mct)' +
+      '\n\nText'.repeat(60),
+  })
+  await page.keyboard.type('9G')
+  const link = page.locator('.live-block a').first()
+  await link.hover()
+  await expect(card(page)).toHaveText(/^Measure theory\s*Theorem 2 \(Fatou\)\. Let/)
+  await expect(card(page).locator('.equation-number')).toHaveText('(2)')
+  await expect(card(page).locator('.callout')).toHaveCount(1)
+  // The mouse can move into the card, and it goes away with Escape.
+  await card(page).locator('.live-block').hover()
+  await page.waitForFunction(() => new Promise((done) => setTimeout(() => done(true), 400)))
+  await expect(card(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+
+  // A finger that slides over a link is scrolling.
+  const products = page.locator('.live-block a', { hasText: 'products' })
+  const { x, y } = (await products.boundingBox())!
+  const finger = { pointerType: 'touch', bubbles: true, clientX: x + 5, clientY: y + 5 }
+  await products.dispatchEvent('pointermove', finger)
+  await page.waitForFunction(() => new Promise((done) => setTimeout(() => done(true), 500)))
+  await expect(card(page)).toHaveCount(0)
+
+  await products.hover()
+  await expect(card(page).locator('h2')).toHaveText('1.2 Products')
+  await expect(card(page).locator('.equation-number')).toHaveText('(3)')
+  await page.mouse.move(2, 2)
+  await expect(card(page)).toBeHidden()
+
+  // A long note scrolls inside the card, which stays on the page.
+  await page.locator('.live-block a', { hasText: 'all' }).hover()
+  await expect(card(page).locator('h1')).toHaveText('1 Measure theory')
+  const [box, scrolls] = await card(page).evaluate((el) => {
+    const { bottom, right } = el.getBoundingClientRect()
+    const body = el.lastElementChild!
+    return [{ bottom, right }, body.scrollHeight > body.clientHeight]
+  })
+  expect(scrolls).toBe(true)
+  expect(box.bottom).toBeLessThan(900)
+  expect(box.right).toBeLessThan(1400)
+  // Scrolling the note moves the link away.
+  await page.locator('.cm-scroller').evaluate((el) => el.scrollBy(0, 40))
+  await expect(card(page)).toBeHidden()
+  await page.mouse.move(2, 2)
+  await expect(card(page)).toBeHidden()
+
+  // The source shows the same, and the name of the note opens it.
+  await active(page).getByText('source', { exact: true }).hover()
+  await expect(card(page)).toContainText('Theorem 1 (Monotone convergence)')
+  await card(page).getByRole('button', { name: 'Measure theory' }).click()
+  await expect(filename(page)).toHaveText('Measure theory.md')
+  await expect(active(page)).toContainText('\\label{thm:mct}')
+  await expect(card(page)).toBeHidden()
+})
+
+test('K shows the link at the cursor, and its plugin can be turned off', async ({ page }) => {
+  await open(page)
+  await add(page, {
+    'Measure theory': measure + '\n\nText'.repeat(100),
+    Index:
+      'See [this](Measure%20theory.md) and \\ref{gone} on [the web](https://example.org) \\ref{thm:mct}',
+  })
+  await page.keyboard.type('0K')
+  await expect(page.locator('#toast')).toHaveText('Place the cursor on a link')
+  await page.keyboard.type('f[K')
+  await expect(card(page).locator('h1')).toHaveText('1 Measure theory')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  // Once more goes into the card, where the keys scroll.
+  const body = card(page).locator('.live-block')
+  await page.keyboard.type('K')
+  await expect(body).toBeFocused()
+  await page.keyboard.type('jj')
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(40)
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
+
+  await page.keyboard.type('K')
+  await expect(card(page)).toBeVisible()
+  await page.keyboard.type('l')
+  await expect(card(page)).toBeHidden()
+  await page.keyboard.type('f\\K')
+  await expect(page.locator('#toast')).toHaveText('No note has the label “gone”')
+  await page.keyboard.type('f[K')
+  await expect(page.locator('#toast')).toHaveText('Only links to notes have a preview')
+  await page.keyboard.type('$K')
+  await expect(card(page)).toContainText('Monotone convergence')
+  await page.keyboard.type(':plugins')
+  await page.keyboard.press('Enter')
+  await expect(card(page)).toBeHidden()
+  await page.getByRole('checkbox', { name: 'Link previews' }).uncheck()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toBeHidden()
+  await page.keyboard.type('K')
+  await expect(page.locator('#toast')).toContainText('Turn on “Link previews”')
+})
+
 test('exports and print name the other note, and links that cannot work are text', async ({ page }) => {
   await open(page)
   await add(page, {

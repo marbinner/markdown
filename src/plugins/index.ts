@@ -2,6 +2,7 @@ import type { Plugin } from '../core/plugin'
 import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { frontMatter } from './front-matter'
+import { linkPreviews } from './link-previews'
 import { links } from './links'
 import { macros } from './macros'
 import { math } from './math'
@@ -24,6 +25,7 @@ export const plugins: Plugin[] = [
   tasks,
   frontMatter,
   links,
+  linkPreviews,
   paste,
   templates,
   daily,

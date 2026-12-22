@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { describeLabel, namesIn, notesWithLabels } from '../src/notebook/labels.ts'
 import { labelLine, linkAt, targetLine } from '../src/notebook/links.ts'
+import { linesAt } from '../src/plugins/link-previews/target.ts'
 import { fillOutside, Labels } from '../src/render/equations.ts'
 import { documentRenderer, renderer } from '../src/render/render.ts'
 
@@ -44,6 +45,18 @@ test('the part after # finds a heading first and then a label', () => {
   assert.deepEqual(target(6), { path: 'B.md', heading: 'thm:fatou' })
   assert.deepEqual(target(35), { path: 'A.md', heading: 'equation:main' })
   assert.equal(target(1), undefined)
+})
+
+test('a preview shows a section up to the next one, a labelled block or the start of the note', () => {
+  const long = '\n\nText'.repeat(100)
+  const text = '# A\n\n## B\n\ntext\n\n### C\n\n$$c \\label{c1}$$\n\n## D' + long
+  assert.deepEqual(linesAt(text, 'b'), { line: 2, endLine: 10 })
+  assert.deepEqual(linesAt(text, 'c'), { line: 6, endLine: 10 })
+  assert.deepEqual(linesAt(text, 'd'), { line: 10, endLine: 70 })
+  assert.deepEqual(linesAt(text, 'c1'), { line: 8, endLine: 9 })
+  assert.deepEqual(linesAt(text, 'equation:c1'), { line: 8, endLine: 9 })
+  assert.deepEqual(linesAt(text, ''), { line: 0, endLine: 60 })
+  assert.equal(linesAt(text, 'e'), undefined)
 })
 
 test('a label is described by its theorem, its equation or the next line', () => {
