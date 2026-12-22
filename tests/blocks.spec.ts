@@ -246,6 +246,23 @@ test('a box in a note that was open before works at once, and the rest stays dra
   expect(after).toBe(before - 1)
 })
 
+test('a tick leaves the equation that is being written alone', async ({ page }) => {
+  await start(page, 'Top\n\n- [ ] Before\n\nHere\n\n- [ ] After\n\n$$z$$')
+  await page.keyboard.type('4jo')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('$$')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('x^2')
+  const preview = page.locator('.math-preview .katex-html')
+  await expect(preview).toHaveText('x2')
+  await boxes(page).first().click()
+  await boxes(page).last().click()
+  // The rest of the note must not become part of the equation.
+  await page.keyboard.type('+y')
+  await expect(preview).toHaveText('x2+y')
+  expect(await ticks(page)).toEqual([true, true])
+})
+
 test('the keyboard ticks the item at the cursor and makes new tasks', async ({ page }) => {
   await start(page, list)
   const line = page.locator('.cm-activeLine')

@@ -157,14 +157,19 @@ type LiveState = {
 // Only extend a newly typed opener through lines inserted into it. Existing
 // paragraphs and the next equation's opener belong to the rest of the note.
 function editDraft(tr: Transaction, draft: MathDraft | undefined, first: number, last: number) {
-  if (!tr.isUserEvent('input') && !tr.isUserEvent('delete')) return
   const doc = tr.newDoc
+  const { head } = tr.newSelection.main
+  const typed = tr.isUserEvent('input') || tr.isUserEvent('delete')
   if (draft) {
     const before = tr.startState.doc
     const from = before.line(draft.line + 1).from
     const to = before.line(draft.endLine).to
-    if (first >= from && last <= to) {
-      const end = tr.changes.mapPos(to, 1)
+    const start = tr.changes.mapPos(from, 1)
+    const end = tr.changes.mapPos(to, 1)
+    // A change elsewhere, such as a ticked task, only moves the one being written.
+    if ((last < from || first > to) && head >= start && head <= end)
+      return { line: doc.lineAt(start).number - 1, endLine: doc.lineAt(end).number }
+    if (typed && first >= from && last <= to) {
       if (end - from > 4096) return
       const text = doc.sliceString(from, end).trimStart()
       if (text.startsWith('$$') && !/\$\$[ \t]*$/m.test(text.slice(2)))
@@ -173,7 +178,6 @@ function editDraft(tr: Transaction, draft: MathDraft | undefined, first: number,
     }
   }
   // Enter before an existing opener also lands on a line containing just $$.
-  const { head } = tr.newSelection.main
   const line = doc.lineAt(head)
   if (tr.isUserEvent('input') && head === line.to && /^ {0,3}\$\$$/.test(line.text))
     return { line: line.number - 1, endLine: line.number }
