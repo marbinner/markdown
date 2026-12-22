@@ -38,12 +38,15 @@ const starts: [RegExp, string, string[]][] = [
   [/matrix|cases/, '', [' &  \\\\', ' & ']],
 ]
 
+/** What stands between the cursor and the end of an environment in which all other cells are empty. */
+export const emptyCells = /^[\s>&=\\]*$/
+
 /** The text around the cursor in a new environment, on lines of its own or on one. */
 export function newEnvironment(name: string, indent?: string) {
   const [, argument, rows] = starts.find(([names]) => names.test(name)) ?? ['', '', ['']]
   const begin = '\\begin{' + name + '}' + argument
   const end = '\\end{' + name + '}'
-  if (indent === undefined) return [begin + ' ', rows.join('').trimEnd() + ' ' + end]
+  if (indent === undefined) return [begin + ' ', rows.join(' ') + ' ' + end]
   const next = '\n' + indent
   return [begin + next + '  ', rows.join(next + '  ') + next + end]
 }

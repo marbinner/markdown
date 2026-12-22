@@ -128,7 +128,7 @@ function mend(text: string, { message, position, length = 0 }: Problem) {
   if (says('No such environment')) {
     const names = [...after.matchAll(/\\end\{([a-zA-Z]+\*?)\}/g)].map((match) => match[1])
     const name = names.find((name) => '{' + name + '}' !== found)
-    return before.replace(/\\begin\s*$/, '') + (name ? '\\begin{' + name + '}' : '') + after
+    return before.replace(/\\begin\s*$/, '') + (name ? '\\begin{' + name + '}' : square) + after
   }
   return
 }

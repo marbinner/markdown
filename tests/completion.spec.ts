@@ -38,6 +38,15 @@ for (const vim of [true, false]) {
   })
 }
 
+test('Enter takes a suggestion from an open list, however fast it comes', async ({ page }) => {
+  await open(page)
+  await put(page, '$$\n‸\n$$')
+  await type(page, '\\begin{')
+  await expect(list(page)).toBeVisible()
+  await type(page, 'gat<Enter>x')
+  expect(await written(page)).toBe('$$\n\\begin{gather}\n  x‸\n\\end{gather}\n$$')
+})
+
 test('links and formulas share one list, which stays away from plain text', async ({ page }) => {
   await open(page)
   await newNote(page, 'Target')

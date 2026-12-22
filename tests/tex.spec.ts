@@ -43,6 +43,9 @@ const pairs: Row[] = [
   ['$$\nx‸\n$$', '<Enter>', '$$\nx\n‸\n$$'],
   ['$$\nx\n$$‸', '<Enter>', '$$\nx\n$$\n‸'],
   ['$$‸\nx\n$$', '<Enter>', '$$\n‸\nx\n$$'],
+  ['', '$$<Enter>x$$', '$$\nx$$‸'],
+  // Marks that belong to the next equation stay.
+  ['$$\na\n$$\n‸\n$$\nb\n$$', '$$x$$', '$$\na\n$$\n$$x$$‸\n$$\nb\n$$'],
 ]
 
 const commands: Row[] = [
@@ -54,8 +57,10 @@ const commands: Row[] = [
   // Nothing happens outside math.
   ['', 'costs $5 or \\al<Tab>', '  costs $5 or \\al‸'],
   ['', 'C:\\al<Tab>', '  C:\\al‸'],
-  // A line break stays one after a complete command.
+  // Once a command is complete, Enter is a line break and Tab only closes the list.
   ['$$\n‸\n$$', '\\alpha<Enter>x', '$$\n\\alpha\nx‸\n$$'],
+  ['$$\n‸\n$$', 'a \\lt<Enter>x', '$$\na \\lt\nx‸\n$$'],
+  ['', '$\\sum<Tab>_{i<Tab>', '$\\sum_{i}‸$'],
   // Environments bring their end and first cells along.
   ['$$\n‸\n$$', '\\begin{ali<Tab>a<Tab>b', '$$\n\\begin{align}\n  a &= b‸\n\\end{align}\n$$'],
   [
@@ -68,7 +73,11 @@ const commands: Row[] = [
     '\\begin{cases<Tab>1',
     '$$\nf = \\begin{cases}\n  1‸ &  \\\\\n   & \n\\end{cases}\n$$',
   ],
-  ['', '$\\begin{pm<Tab>1', '$\\begin{pmatrix} 1‸ &  \\\\ & \\end{pmatrix}$'],
+  [
+    '',
+    '$\\begin{pm<Tab>1<Tab>2<Tab>3<Tab>4<Tab>',
+    '$\\begin{pmatrix} 1 & 2 \\\\ 3 & 4 \\end{pmatrix}‸$',
+  ],
   ['$$\n\\begin{ali‸}\nx\n\\end{align}\n$$', 'gned<Tab>', '$$\n\\begin{aligned}‸\nx\n\\end{align}\n$$'],
   [
     '$$\n\\begin{align}\nx\n‸\n\\end{align}\n$$',
@@ -76,6 +85,23 @@ const commands: Row[] = [
     '$$\n\\begin{align}\nx\n\\end{align}\n$$‸',
   ],
   ['$$\n\\begin{align}\nx\n‸\n$$', '\\end{<Tab>', '$$\n\\begin{align}\nx\n\\end{align}‸\n$$'],
+  // Whoever types the marks between the cells and the end, too, gets no second ones.
+  [
+    '',
+    '$$<Enter>\\begin{align<Tab>x &\\leq y \\\\<Enter>&= z<Enter>\\end{align}<Enter>$$.',
+    '$$\n\\begin{align}\n  x &\\leq y \\\\\n  &= z\n\\end{align}\n$$.‸',
+  ],
+  [
+    '$$\n‸\n$$',
+    '\\begin{pm<Tab>1 & 2 \\\\<Enter>3 & 4<Enter>\\end{pmatrix}',
+    '$$\n\\begin{pmatrix}\n  1 & 2 \\\\\n  3 & 4\n\\end{pmatrix}‸\n$$',
+  ],
+  ['', '$\\begin{pm<Tab>1 \\\\ 2 \\end{pmatrix}$', '$\\begin{pmatrix} 1 \\\\ 2 \\end{pmatrix}$‸'],
+  [
+    '$$\n\\begin{align}\n‸\n\\end{align}\n$$',
+    'f &= \\begin{cases<Tab>1 & \\& \\end{cases}',
+    '$$\n\\begin{align}\nf &= \\begin{cases}\n  1 & \\& \\end{cases}‸\n\\end{align}\n$$',
+  ],
 ]
 
 for (const vim of [true, false]) {

@@ -39,6 +39,7 @@ test('a preview drops nothing but the unknown command', () => {
   const { draft } = mathRenderer('')
   assert.equal(plain(draft('\\foo x + y', true).html).replace(/\s/g, '').match(/x\+y/g)?.length, 2)
   assert.match(draft('\\', true).html, /katex-display/)
+  assert.match(plain(draft('\\begin{pm}', false).html), /□/)
 })
 test('an equation whose closing marks are missing ends at the next dollar sign', () => {
   const { draft } = mathRenderer('')

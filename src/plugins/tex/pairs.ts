@@ -9,7 +9,7 @@ import {
 import { EditorView, keymap } from '@codemirror/view'
 import { container, displayFormulas, formulaAt, inCode } from '../../editor/math'
 import { edit, inserting, repeating } from '../../editor/vim'
-import { unclosed } from './environments'
+import { emptyCells, environments, unclosed } from './environments'
 
 const brackets: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
 const wrappers: Record<string, string> = { ...brackets, $: '$', '*': '*', _: '_', '`': '`' }
@@ -70,27 +70,54 @@ function interval(state: EditorState, before: string, mark: string, typed: strin
   return !!formulaAt(state, state.selection.main.head) || /^\s*[^\s,;]+\s*[,;]\s*[^\s,;]+$/.test(inside)
 }
 
-// Opening an equation or an environment also adds the line that closes it.
-// Whoever types that line, too, moves on to the one that is there.
-function closeOnNextLine(state: EditorState, typed: string): TransactionSpec | undefined {
+// Opening an equation or an environment also adds what closes it. Whoever
+// types that, too, moves on to the one that is there.
+function closeOnce(state: EditorState, typed: string): TransactionSpec | undefined {
   if (!/[$\]}]/.test(typed)) return
-  const { head, line, after } = aroundCursor(state)
-  if (after && after + typed !== '}}') return
-  const text = state.sliceDoc(line.from, head) + typed
-  const mark = text.slice(container.exec(text)![0].length)
-  if (!/^(?:\$\$|\\\]|\\end\{[^{}]+\})$/.test(mark) || line.number === state.doc.lines) return
-  const below = state.doc.line(line.number + 1)
-  if (below.text.trim() !== text.trim()) return
+  const { head, line, before } = aroundCursor(state)
+  const text = before + typed
+  const [mark, name] = /(?:\$\$|\\\]|\\end\{([^{}]+)\})$/.exec(text) ?? []
+  if (!mark) return
+  const rest = state.sliceDoc(head, head + 200)
+  // The brace after \end has its closing one already.
+  const start = Number(typed === '}' && rest[0] === '}')
+  const at = rest.indexOf(mark, start)
+  // Drop the cells of a new environment that are still empty.
+  const nothing = name ? emptyCells : /^[\s>]*$/
+  if (at < 0 || !nothing.test(rest.slice(start, at))) return
   const formula = formulaAt(state, head)
   if (!formula) return
   // Keep both if each of them closes something.
-  const spare = mark.startsWith('\\end')
-    ? unclosed(state.sliceDoc(formula.start, formula.end)) < 0
-    : displayFormulas(state, head).every(({ closed }) => closed)
-  if (!spare) return
+  if (name) {
+    const { open } = environments(state.sliceDoc(formula.start, head + 1 - mark.length))
+    const nested = open.at(-2)?.name === name
+    if (nested && unclosed(state.sliceDoc(formula.start, formula.end)) >= 0) return
+  } else if (formula.end !== head + at || displayFormulas(state, head).some(({ closed }) => !closed))
+    return
+
+  const end = head + at + mark.length
+  const last = state.doc.lineAt(end)
+  // One on a line of its own is indented as it should be.
+  const alone = last.from > head && /^[\s>]*$/.test(text.slice(0, -mark.length))
+  return alone
+    ? { changes: { from: line.from, to: last.from }, selection: { anchor: line.from + end - last.from } }
+    : { changes: { from: head, to: end, insert: typed }, selection: { anchor: head + 1 } }
+}
+
+// A new environment brings empty cells along. Whoever types the marks between
+// them, too, uses the ones that are there.
+function fillCells(state: EditorState, typed: string): TransactionSpec | undefined {
+  if (!/[&\\]/.test(typed)) return
+  const { head, before } = aroundCursor(state)
+  // One backslash starts a command, and two end a row.
+  if (escaped.test(before) !== (typed === '\\')) return
+  const rest = state.sliceDoc(head, head + 200)
+  const next = (typed === '&' ? /^[\s>]*&=?[ \t]*/ : /^[ \t&=]*\\\\/).exec(rest)
+  const end = rest.indexOf('\\end{')
+  if (!next || end < 0 || !emptyCells.test(rest.slice(0, end)) || !formulaAt(state, head)) return
   return {
-    changes: { from: line.from, to: below.from },
-    selection: { anchor: line.from + below.text.trimEnd().length },
+    changes: { from: head, to: head + next[0].length, insert: typed },
+    selection: { anchor: head + 1 },
   }
 }
 
@@ -205,7 +232,7 @@ function type(view: EditorView, from: number, to: number, typed: string) {
   const spec = !main.empty
     ? wrap(state, typed)
     : ranges.length === 1
-      ? (closeOnNextLine(state, typed) ?? close(state, typed) ?? open(state, typed))
+      ? (closeOnce(state, typed) ?? fillCells(state, typed) ?? close(state, typed) ?? open(state, typed))
       : undefined
   if (!spec) return false
   edit(view, { ...spec, scrollIntoView: true, userEvent: 'input.type' })

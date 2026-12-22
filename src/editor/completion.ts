@@ -5,6 +5,7 @@ import {
   CompletionContext,
   completionKeymap,
   completionStatus,
+  currentCompletions,
   moveCompletionSelection,
   pickedCompletion,
   selectedCompletion,
@@ -78,17 +79,8 @@ export function guard(suggest: Suggest): CompletionSource {
   }
 }
 
-// Take the suggestion, unless all of it is in the text already. Then Enter
-// adds the line that the writer wants, and Tab does what it always does.
-function take(view: EditorView) {
-  const { state } = view
-  const row = selectedCompletion(state) as Row | null
-  const { head } = state.selection.main
-  if (!row?.text || state.sliceDoc(head - row.text.length, head) !== row.text)
-    return acceptCompletion(view)
-  closeCompletion(view)
-  return false
-}
+// The state doesn't tell this while the list is catching up with the text.
+const opened = (view: EditorView) => !!view.dom.querySelector('.cm-tooltip-autocomplete')
 
 /**
  * The list of suggestions, which all plugins share. CodeMirror reads `sources`
@@ -101,11 +93,20 @@ export function completion() {
     sources.push(source)
     return () => sources.splice(sources.indexOf(source), 1)
   }
-  // Fast typists press Tab before the list is there.
-  function takeFirst(view: EditorView) {
+  // Take a suggestion. Tells whether that added text or all of it was there already.
+  function take(view: EditorView): 'added' | 'there' | undefined {
     const { state } = view
-    if (completionStatus(state) !== 'pending') return false
     const { head } = state.selection.main
+    const there = ({ text, close }: Row, from: number) => !close && text === state.sliceDoc(from, head)
+    function done() {
+      closeCompletion(view)
+      return 'there' as const
+    }
+    const selected = selectedCompletion(state) as Row | null
+    if (selected?.text && there(selected, head - selected.text.length)) return done()
+    if (acceptCompletion(view)) return 'added'
+    // Fast typists don't wait until the list has caught up with them.
+    if (completionStatus(state) !== 'pending') return undefined
     for (const source of sources) {
       const result = source(new CompletionContext(state, head, false, view))
       if (!result || 'then' in result) continue
@@ -114,19 +115,21 @@ export function completion() {
       const row: Row | undefined =
         options.find(({ label }) => label.startsWith(typed)) ??
         options.find(({ label }) => label.toLowerCase().includes(typed.toLowerCase()))
-      if (!row || (row.text === typed && !row.close) || typeof row.apply !== 'function') continue
+      if (typeof row?.apply !== 'function') continue
+      if (there(row, result.from)) return done()
       row.apply(view, row, result.from, head)
-      return true
+      return 'added'
     }
-    return false
+    return undefined
   }
+
   const extension = [
     EditorView.editorAttributes.of(({ state }): Record<string, string> =>
-      completionStatus(state) === 'active' ? { class: 'suggesting' } : {},
+      currentCompletions(state).length ? { class: 'suggesting' } : {},
     ),
     autocompletion({
       override: sources,
-      activateOnTypingDelay: 60,
+      activateOnTypingDelay: 0,
       activateOnCompletion: (option: Suggestion) => !!option.more,
       interactionDelay: 0,
       maxRenderedOptions: 50,
@@ -136,8 +139,9 @@ export function completion() {
     }),
     Prec.highest(
       keymap.of([
-        { key: 'Enter', run: take },
-        { key: 'Tab', run: (view) => take(view) || takeFirst(view) },
+        // Behind a complete command, Enter is a line break.
+        { key: 'Enter', run: (view) => opened(view) && take(view) === 'added' },
+        { key: 'Tab', run: (view) => !!take(view) },
         { key: 'Ctrl-n', run: moveCompletionSelection(true) },
         { key: 'Ctrl-p', run: moveCompletionSelection(false) },
         ...completionKeymap.filter(({ key }) => key !== 'Enter'),
