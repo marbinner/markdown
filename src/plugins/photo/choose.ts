@@ -73,6 +73,7 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   dialog.addEventListener(
     'close',
     () => {
+      if (form.isConnected) return // An earlier dialog closed.
       closed.abort()
       if (!chosen) place.release()
     },

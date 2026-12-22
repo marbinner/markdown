@@ -140,6 +140,22 @@ test('the text finds its place while someone types and opens other notes', async
   await expect.poll(() => text(page)).toBe(whole.replace('$$\nx\n$$\n\n', ''))
 })
 
+test('photos can be dropped, however late the palette says that it closed', async ({ page }) => {
+  await router(page, [page1])
+  await listModels(page, seeing)
+  await useKey(page)
+  await put(page, 'One‸.')
+  await page.keyboard.press('Control+p')
+  await page.keyboard.type('scan handwriting')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toBeVisible()
+  // Browsers tell a moment later, perhaps only once this dialog is open.
+  await page.locator('dialog').dispatchEvent('close')
+  await give(dialog(page), 'drop', await photo(page))
+  await expect(toast(page)).toContainText(added)
+  expect(await text(page)).toBe('One.\n\n' + page1)
+})
+
 test('a phrase never cuts the character under the cursor in half', async ({ page }) => {
   await router(page, ['$x$', '$y$'])
   await listModels(page, seeing)
