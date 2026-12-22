@@ -186,6 +186,7 @@ function acceptDrops(start: (files: Chosen[]) => void) {
   target.textContent = 'Drop to import'
   target.hidden = true
   document.body.append(target)
+  let timer = 0
 
   // Safari keeps the types to itself until the drop.
   function ours({ items }: DataTransfer) {
@@ -196,6 +197,10 @@ function acceptDrops(start: (files: Chosen[]) => void) {
     if (!event.dataTransfer?.types.includes('Files')) return
     const accept = ours(event.dataTransfer) && !dialog.open
     target.hidden = !accept
+    // Browsers repeat this event while files are over the page. Not all of them
+    // tell when the files leave again.
+    clearTimeout(timer)
+    timer = window.setTimeout(() => (target.hidden = true), 600)
     if (!accept && $('#editor').contains(event.target as Node)) return
     // Without this the browser would leave the editor to show the file.
     event.preventDefault()
@@ -210,9 +215,6 @@ function acceptDrops(start: (files: Chosen[]) => void) {
   }
   window.addEventListener('dragover', over, true)
   window.addEventListener('drop', drop, true)
-  window.addEventListener('dragleave', (event) => {
-    if (!event.relatedTarget) target.hidden = true
-  })
 }
 
 // Take everything out before the first wait. The browser forgets it after that.

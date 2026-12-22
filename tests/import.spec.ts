@@ -313,6 +313,15 @@ test('files and folders can be dropped anywhere, except for pictures', async ({ 
   await expect(filename(page)).toHaveText('Dropped.md')
   await expect(content(page)).toHaveText('Text of Dropped.md')
   await expect(page.locator('#drop')).toBeHidden()
+  // The hint goes away when the files leave the window without a drop.
+  const hinted = await content(page).evaluate((target) => {
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(new File([''], 'Dropped.md'))
+    target.dispatchEvent(new DragEvent('dragover', { dataTransfer, bubbles: true }))
+    return !document.querySelector<HTMLElement>('#drop')!.hidden
+  })
+  expect(hinted).toBe(true)
+  await expect(page.locator('#drop')).toBeHidden()
   // The text decides what to do with a picture.
   expect(await drop([['photo.png', 'image/png']])).toEqual({ visible: false, reached: true })
   await expect(filename(page)).toHaveText('Dropped.md')
