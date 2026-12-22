@@ -4,7 +4,7 @@ import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
 import { moveLinks } from './links'
-import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
+import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
 import type { Store } from './store'
@@ -169,14 +169,15 @@ export function notebookSession(store: Store) {
       // A picker deletion can target a different note. Leave the active
       // buffer and its pending autosave alone in that case.
       if (active) local.cancel()
-      const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
+      const changes: Note[] = [retired(note)]
       const relinked: string[] = []
       if (destination) {
         const texts = updateLinks ? moveLinks(list(), note.path, destination) : new Map<string, string>()
         const text = texts.get(note.path) ?? note.text
         // Change the open buffer in place, so that undo still works afterwards.
         cm.replaceText(text, 'external')
-        const copy = { ...note, text, path: destination, dirty: true, base: undefined, example: false }
+        const copy: Note = { ...note, text, path: destination, dirty: true, example: false }
+        copy.base = copy.sent = undefined
         changes.unshift(copy)
         for (const [path, text] of texts)
           if (path !== note.path) {

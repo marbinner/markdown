@@ -21,6 +21,7 @@ function same(a?: Note, b?: Note) {
   return (
     a?.text === b?.text &&
     a?.base === b?.base &&
+    a?.sent?.join() === b?.sent?.join() &&
     !!a?.dirty === !!b?.dirty &&
     !!a?.deleted === !!b?.deleted &&
     !!a?.conflict === !!b?.conflict &&
@@ -97,6 +98,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
         const local = notes.get(note.path)
         if (local && changes.includes(local)) {
           local.base = note.base
+          local.sent = note.sent
           if (note.conflict) local.conflict = true
           if (local.text === note.text) local.dirty = note.dirty
         }
@@ -197,6 +199,7 @@ async function applyBatch(
         }
         if (note.base === prior?.base) {
           note.base = disk?.base
+          note.sent ??= disk?.sent
           note.dirty = !!note.base || !note.deleted
         }
       }

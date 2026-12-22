@@ -1,17 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  availableName,
-  reconcile,
-  uploadOne,
-  uploads,
-  pending,
-  NoteError,
-  isNote,
-  noteName,
-  type Note,
-  type Remote,
-} from '../src/notebook/notebook.ts'
+import { availableName, isNote, noteName, type Note } from '../src/notebook/notebook.ts'
+import { reconcile, uploadOne, uploads, pending, NoteError, type Remote } from '../src/sync/reconcile.ts'
 import { GitHub, repositories } from '../src/sync/github.ts'
 import worker from '../worker/index.ts'
 import { callbackUrl, clientId } from '../worker/public.ts'

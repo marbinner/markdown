@@ -7,6 +7,8 @@ export interface Note {
   deleted?: boolean
   example?: boolean
   conflict?: boolean
+  /** Git blob ids of uploads that GitHub has not confirmed yet. */
+  sent?: string[]
 }
 
 export function visible(note?: Note) {
@@ -55,86 +57,8 @@ export function availableName(
   }
 }
 
-export function pending(notes: Map<string, Note>) {
-  // Save destinations before processing the source deletion of a rename.
-  return Array.from(notes.values())
-    .filter((n) => n.dirty)
-    .sort((a, b) => Number(!!a.deleted) - Number(!!b.deleted))
-}
-
-// What can go to GitHub now. Keep a deleted original there until every new copy
-// has arrived, even if GitHub refuses the renamed note.
-export function uploads(notes: Map<string, Note>, skip: Pick<Set<string>, 'has'> = new Set()) {
-  const queue = pending(notes)
-  const unsaved = queue.some((n) => !n.deleted && !n.base)
-  return queue.filter((n) => !skip.has(n.path) && !(n.deleted && n.base && unsaved))
-}
-
-// A problem with a single note. The rest of the notebook can still sync.
-export class NoteError extends Error {}
-export type Issues = Map<string, string>
-
-export interface Remote {
-  tree(): Promise<Map<string, string>>
-  read(sha: string): Promise<string>
-  write(note: Note): Promise<string | undefined>
-}
-
-type Apply = (...changes: Note[]) => Promise<void>
-// A deleted note with no base and no dirty flag can be forgotten.
-function removed(path: string): Note {
-  return { path, text: '', cursor: 0, deleted: true }
-}
-
-// Inspect live entries again after network waits. The user may be typing while
-// a read is in flight, or immediately after a PUT but before its response.
-// Return the notes that could not be read. Their local versions stay untouched.
-export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Apply) {
-  const issues: Issues = new Map()
-  const tree = await api.tree()
-  const used = new Set([...notes.keys(), ...tree.keys()])
-  for (const path of used) {
-    const sha = tree.get(path)
-    const before = notes.get(path)
-    if (before?.base === sha) continue
-    let text = ''
-    try {
-      if (sha) text = await api.read(sha)
-    } catch (error) {
-      if (!(error instanceof NoteError)) throw error
-      issues.set(path, error.message)
-      continue
-    }
-    const local = notes.get(path)
-    const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
-    if (local?.dirty && !local.deleted && (!sha || local.text !== text)) {
-      const copy = availableName(path, new Set([...used, ...notes.keys()]), 'local conflict')
-      // Keep both versions even when the other device deleted the original.
-      await apply({ ...local, path: copy, base: undefined, conflict: true }, remote)
-    } else if (local?.deleted && sha) {
-      await apply({ ...remote, conflict: true })
-    } else {
-      await apply(remote)
-    }
-  }
-  return issues
-}
-
-export async function uploadOne(
-  notes: Map<string, Note>,
-  api: Remote,
-  apply: Apply,
-  preferred?: string,
-  skip?: Pick<Set<string>, 'has'>,
-) {
-  const queue = uploads(notes, skip)
-  const next = queue.find((n) => n.path === preferred && !n.deleted) ?? queue[0]
-  if (!next) return
-  const sent = { ...next }
-  if (sent.deleted && !sent.base) return apply(removed(sent.path))
-  const sha = await api.write(sent)
-  const current = notes.get(sent.path)
-  if (!current || (current.deleted && sent.deleted)) return apply(removed(sent.path))
-  const changed = sent.text !== current.text || !!sent.deleted !== !!current.deleted
-  await apply({ ...current, base: sha, dirty: changed })
+// Delete a note on this device. GitHub only needs to hear of it if the note
+// may have arrived there.
+export function retired(note: Note): Note {
+  return { ...note, deleted: true, dirty: !!(note.base || note.sent) }
 }

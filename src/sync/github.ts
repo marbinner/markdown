@@ -1,4 +1,5 @@
-import { isNote, NoteError, type Note } from '../notebook/notebook.ts'
+import { isNote, type Note } from '../notebook/notebook.ts'
+import { NoteError } from './reconcile.ts'
 
 export type Access = {
   token: string
@@ -151,6 +152,8 @@ export class GitHub {
   session: Session
   private branch = ''
   private envSha?: string
+  // Versions that our own latest writes replaced, by path.
+  private writes = new Map<string, { old: (string | undefined)[]; now?: string; time: number }>()
   // Blobs are immutable. Don't download an unreadable one again on every check.
   private unreadable = new Set<string>()
   repositoryKey?: () => Promise<string | undefined>
@@ -202,7 +205,18 @@ export class GitHub {
         files.set(item.path, item.sha)
     }
     this.environment(envSha)
+    this.catchUp(files)
     return files
+  }
+  // A file list can lag behind for a moment. Don't mistake a version we just
+  // replaced for somebody else's edit.
+  private catchUp(files: Map<string, string>) {
+    for (const [path, { old, now, time }] of this.writes) {
+      if (Date.now() - time > 60000) this.writes.delete(path)
+      else if (!old.includes(files.get(path))) continue
+      else if (now) files.set(path, now)
+      else files.delete(path)
+    }
   }
   async read(sha: string) {
     if (!this.unreadable.has(sha)) {
@@ -233,7 +247,10 @@ export class GitHub {
       if (error?.name !== 'TimeoutError') throw error
       throw new NoteError('The upload timed out. Remove large embedded images or try a faster network.')
     })
-    return note.deleted ? undefined : result.content.sha
+    const now: string | undefined = note.deleted ? undefined : result.content.sha
+    const old = [...(this.writes.get(note.path)?.old ?? []), note.base]
+    this.writes.set(note.path, { old, now, time: Date.now() })
+    return now
   }
   async history(path: string) {
     await this.check()

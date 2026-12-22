@@ -1,7 +1,8 @@
 import { renew } from './auth'
 import { GitHub, SignInRequired, type Session } from './github'
 import { binding, restore, seal, type Binding } from './session'
-import { NoteError, reconcile, uploadOne, uploads, type Issues, type Note } from '../notebook/notebook'
+import { NoteError, reconcile, uploadOne, uploads, type Issues } from './reconcile'
+import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 
 type Hooks = {
