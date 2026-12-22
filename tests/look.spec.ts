@@ -11,7 +11,7 @@ async function note(page: Page, path: string, text: string) {
   await expect(page.locator('#filename')).toHaveText(path + '.md')
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.type('i')
-  await page.keyboard.insertText(text)
+  if (text) await page.keyboard.insertText(text)
   await page.keyboard.press('Escape')
 }
 
@@ -95,17 +95,18 @@ test('tables keep words whole and nested lists stay close to their item', async 
 })
 
 test('higher contrast makes quiet text and lines stronger', async ({ page }) => {
-  const colors = () =>
-    page.evaluate(() => {
+  async function colors(colorScheme: 'light' | 'dark', contrast: 'no-preference' | 'more') {
+    await page.emulateMedia({ colorScheme, contrast })
+    // A test in Firefox changes the contrast only for the next page.
+    await start(page)
+    return page.evaluate(() => {
       const style = getComputedStyle(document.documentElement)
       return ['--muted', '--weak', '--border'].map((name) => style.getPropertyValue(name))
     })
-  await start(page)
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme, contrast: 'no-preference' })
-    const normal = await colors()
-    await page.emulateMedia({ colorScheme, contrast: 'more' })
-    const strong = await colors()
+  }
+  for (const scheme of ['light', 'dark'] as const) {
+    const normal = await colors(scheme, 'no-preference')
+    const strong = await colors(scheme, 'more')
     normal.forEach((color, i) => expect(strong[i]).not.toBe(color))
   }
 })

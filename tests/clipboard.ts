@@ -14,8 +14,8 @@ export function paste(page: Page, item: string | { name: string; type: string; t
 }
 
 /**
- * Press Ctrl C and return what the page copies. Only Chromium lets a test read
- * the clipboard, so this looks at the event.
+ * Copy and return what the page puts on the clipboard. Only Chromium lets a test
+ * read the clipboard, so this looks at the event.
  */
 export async function copied(page: Page) {
   await page.evaluate(() => {
@@ -24,7 +24,10 @@ export async function copied(page: Page) {
     }
     addEventListener('copy', done, { once: true })
   })
-  await page.keyboard.press('Control+c')
+  // In WebKit, the key of a test copies only while the text can be edited.
+  if (page.context().browser()?.browserType().name() === 'webkit')
+    await page.evaluate(() => document.execCommand('copy'))
+  else await page.keyboard.press('Control+c')
   const body = page.locator('body')
   await expect(body).toHaveAttribute('data-copied')
   return body.evaluate((el) => {
