@@ -120,6 +120,7 @@ test('notes with another text are saved beside yours, or replace them on request
   expect(Object.keys(await saved(page))).not.toContain('New.md')
 
   await page.locator('#upload').setInputFiles(zip(files))
+  await expect(page.getByRole('button', { name: 'Import 2 notes' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
   expect(await saved(page)).toMatchObject({
@@ -224,11 +225,29 @@ test('a folder keeps its paths, inside its own name or without it', async ({ pag
   await expect(summary(page).first()).toHaveText('2new')
   await expect(summary(page).last()).toContainText('Vault/Algebra/ring.png is not Markdown or text.')
   await expect(page.getByLabel('Put them in the folder “Vault”')).toBeChecked()
+  await expect(page.getByRole('button', { name: 'Import 2 notes' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(filename(page)).toHaveText('Vault/Index.md')
+  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
   await expect(content(page)).toBeFocused()
   await pick()
   await expect(page.locator('#toast')).toHaveText(/^All 2 notes are already here/)
+
+  // Dropping the folder does the same.
+  await write(page, 'Mine', 'Edited. ')
+  await writeFile(join(root, 'Algebra/Fields.md'), '# Fields')
+  const devtools = await page.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
+    await devtools.send('Input.dispatchDragEvent', {
+      type,
+      x: 600,
+      y: 400,
+      data: { items: [], files: [root], dragOperationsMask: 1 },
+    })
+  await expect(summary(page).first()).toHaveText('1new')
+  await expect(summary(page).last()).toContainText('Vault/.obsidian/ is hidden.')
+  await page.keyboard.press('Enter')
+  await expect(filename(page)).toHaveText('Vault/Algebra/Fields.md')
 })
 
 test('files and folders can be dropped anywhere, except for pictures', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, enterKey, open as openChat, router } from './agentMock'
-import { connect, repository } from './github'
+import { connect, open, repository } from './github'
 
 const content = (page: Page) => page.locator('.cm-content')
 const filename = (page: Page) => page.locator('#filename')
@@ -105,8 +105,7 @@ test('changes from GitHub and from another window reach the open note', async ({
   })
   await github.install(context)
   await connect(page)
-  await vim(page, 'e Sum')
-  await expect(filename(page)).toHaveText('Sum.md')
+  await open(page, 'Sum.md')
   await page.keyboard.type('G')
   await expect(page.locator('.math-error')).toHaveText(raw`\N \to \M`)
   github.set('Macros.md', raw`\N = \mathbb{N}` + '\n' + raw`\M = \mathcal{M}`)
