@@ -27,6 +27,7 @@ function mistakeIn({ body, args }: Definition, draft: ReturnType<typeof mathRend
 export function macroList(editor: PluginEditor, file: string) {
   let found: Found = { definitions: [], mistakes: [] }
   let shown: { list: HTMLElement; view: EditorView } | undefined
+  let timer = 0
 
   function row(line: number, className: string) {
     const button = document.createElement('button')
@@ -84,7 +85,10 @@ export function macroList(editor: PluginEditor, file: string) {
     show(next: Found) {
       const changed = JSON.stringify(next) !== JSON.stringify(found)
       found = next
-      if (changed && shown) void draw()
+      if (!changed || !shown) return
+      // Wait for a pause. A definition is always broken while it is typed.
+      clearTimeout(timer)
+      timer = window.setTimeout(draw, 500)
     },
     extension: EditorView.decorations.compute(['doc'], (state) =>
       editor.position().path === file
