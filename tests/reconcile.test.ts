@@ -131,6 +131,33 @@ test('full storage does not stop an upload', async () => {
   assert.equal(remote.text('n.md'), 'two')
 })
 
+test('a note with photos gets more time to download, since six share the connection', async (t) => {
+  const waits: number[] = []
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    waits.push(ms)
+    return new AbortController().signal
+  })
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url.includes('/git/blobs/')) return Response.json({ encoding: 'base64', content: '' })
+    const file = { type: 'blob', mode: '100644' }
+    return Response.json({
+      ...{ id: 1, private: true, visibility: 'private', permissions: { push: true } },
+      tree: [
+        { ...file, path: 'Short.md', sha: 'short', size: 2000 },
+        { ...file, path: 'Photo.md', sha: 'photo', size: 5e6 },
+      ],
+    })
+  })
+  const github = new GitHub({ repo: 'me/notes', token: 'test' })
+  await github.tree()
+  waits.length = 0
+  for (const sha of ['short', 'photo', 'older version']) await github.read(sha)
+  const [short, photo, older] = waits
+  assert.ok(short < 25000)
+  assert.ok(photo > 300000)
+  assert.ok(older > 60000)
+})
+
 test('a file list that lags behind does not bring old text back', async (t) => {
   const files = new Map([['n.md', 'old']])
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -189,6 +216,26 @@ test('edits to the same line keep both versions', async () => {
   assert.deepEqual((await sync()).merged, [])
   assert.equal(notes.get('n.md')?.text, 'one, theirs\n\ntwo')
   assert.equal(notes.get('n (local conflict).md')?.text, 'one, mine\n\ntwo')
+})
+
+test('a conflict mark stays when another device edits the copy', async () => {
+  const { notes, remote, type, sync, upload } = await setup({ 'n.md': 'one' })
+  type('n.md', 'mine')
+  await remote.set('n.md', 'theirs')
+  await sync()
+  await upload()
+  await remote.set('n (local conflict).md', 'mine, longer')
+  await sync()
+  const copy = notes.get('n (local conflict).md')
+  assert.deepEqual([copy?.text, copy?.conflict], ['mine, longer', true])
+})
+
+test('only edits that differ are reported as combined', async () => {
+  const { notes, remote, type, sync } = await setup({ 'n.md': 'one\n\ntwo' })
+  type('n.md', 'ONE\n\ntwo')
+  await remote.set('n.md', 'ONE\n\ntwo\n\nthree')
+  assert.deepEqual((await sync()).merged, [])
+  assert.deepEqual([notes.get('n.md')?.text, notes.get('n.md')?.dirty], ['ONE\n\ntwo\n\nthree', false])
 })
 
 test('without the last synced version, both versions are kept', async () => {

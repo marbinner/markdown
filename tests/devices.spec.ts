@@ -151,6 +151,30 @@ test('sync pauses and asks before it empties the notebook', async ({ page }) => 
   for (const name of names) await expect(page.locator('#files')).toContainText(name)
 })
 
+test('kept notes recognize their own version when it comes back', async ({ page }) => {
+  const github = repository({ 'A.md': 'one', 'B.md': 'two' })
+  await github.install(page)
+  await connect(page)
+  await open(page, 'B.md')
+  const files = new Map(github.tree)
+  github.tree.clear()
+  // Nothing arrives before the branch is put right.
+  github.refuse = () => 409
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Sync paused')
+  await page.locator('#status').click()
+  await page.locator('#keep-notes').click()
+  await expect(page.locator('#status')).toHaveText('Sync failed')
+  for (const [path, sha] of files) github.tree.set(path, sha)
+  github.refuse = undefined
+  await open(page, 'A.md')
+  await page.keyboard.type('A and more')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => github.text('A.md')).toBe('one and more')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  await expect(page.locator('#filename')).toHaveText('A.md')
+})
+
 test('notes that are gone from GitHub leave this device only after agreeing', async ({ page }) => {
   const github = repository({ 'A.md': 'one', 'B.md': 'two', 'C.md': 'three' })
   await github.install(page)
@@ -218,4 +242,30 @@ test('a file list that lags behind does not bring back the older text', async ({
   await expect.poll(() => lists).toBeGreaterThan(0)
   await expect(page.locator('#status')).toHaveText('Synced')
   await expect(page.locator('.cm-content')).toHaveText('Zorn implies choice')
+})
+
+test('the file list is drawn a few times while many notes arrive, not once for each', async ({
+  page,
+}) => {
+  const names = Array.from({ length: 80 }, (_, i) => `Note ${i}.md`)
+  const github = repository(Object.fromEntries(names.map((name) => [name, 'About ' + name])))
+  await github.install(page)
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.press('Control+b')
+  await expect(page.locator('#files')).toBeVisible()
+  await page.evaluate(() => {
+    const files = document.querySelector<HTMLElement>('#files')!
+    let draws = 0
+    new MutationObserver(() => (files.dataset.draws = String(++draws))).observe(files, {
+      childList: true,
+    })
+  })
+  await page.locator('#account').click()
+  if (await page.locator('#login').isVisible()) await page.locator('dialog summary').click()
+  await page.locator('[name=repo]').fill('someone/notes')
+  await page.locator('[name=token]').fill('test-credential')
+  await page.getByText('Connect private repository').click()
+  await expect(page.locator('#files button')).toHaveCount(81)
+  expect(Number(await page.locator('#files').getAttribute('data-draws'))).toBeLessThan(40)
 })

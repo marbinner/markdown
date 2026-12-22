@@ -318,22 +318,23 @@ export class Sync {
       }
     }
   }
-  // Save what was chosen for a conflict, then tell GitHub. A failed save is
-  // reported by the hook, and Ctrl S tries it again.
+  // Save what was chosen for a conflict, then tell GitHub. The hook reports a
+  // failed save, and Ctrl S tries it again.
   async settle(...changes: Note[]) {
     await this.hooks.changed(...changes).catch(() => {})
     this.edit()
     await this.run()
   }
-  // GitHub gets these notes again, as if they were new.
+  // GitHub gets these notes again, as if they were new. If the files come back
+  // by themselves, `sent` tells that they hold our own version.
   async keepMissing() {
     const kept: Note[] = []
     for (const path of this.missing) {
       const note = this.store.notes.get(path)
-      if (note) kept.push({ ...note, base: undefined, sent: undefined, dirty: true })
+      if (note?.base) kept.push({ ...note, base: undefined, sent: [note.base], dirty: true })
     }
     this.missing = []
-    await this.hooks.changed(...kept)
+    await this.hooks.changed(...kept).catch(() => {})
     await this.run(true)
   }
   async removeMissing() {

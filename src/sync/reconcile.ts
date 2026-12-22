@@ -130,7 +130,9 @@ export async function reconcile(
     // Inspect the live entry again after every wait, since the user may be
     // typing. From here on, nothing may wait before it calls apply.
     local = notes.get(path)
-    const remote: Note = sha ? { path, text, cursor: local?.cursor ?? 0, base: sha } : removed(path)
+    // Only a choice clears a conflict mark, not a new version from elsewhere.
+    const { cursor = 0, conflict } = local ?? {}
+    const remote: Note = sha ? { path, text, cursor, base: sha, conflict } : removed(path)
     if (local && ours) {
       // Our own upload arrived, but its reply did not. Later edits build on it.
       const dirty = !!local.deleted || local.text !== text
@@ -138,8 +140,8 @@ export async function reconcile(
     } else if (local && edited(local) && (!sha || local.text !== text)) {
       const combined = original === undefined ? undefined : merge(original, local.text, text)
       if (combined !== undefined) {
-        merged.push(path)
         const dirty = combined !== text
+        if (dirty && combined !== local.text) merged.push(path)
         await apply({ ...local, text: combined, base: sha, sent: undefined, dirty })
         continue
       }
