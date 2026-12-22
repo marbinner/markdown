@@ -7,11 +7,14 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-latest
+    container: mcr.microsoft.com/playwright:v1.61.1-noble
+    env:
+      HOME: /root
     strategy:
       fail-fast: false
       matrix:
-        browser: [firefox, webkit]
-        part: [1, 2, 3]
+        browser: [chromium, firefox, webkit]
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -21,6 +24,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npx playwright test --project=${{ matrix.browser }} --reporter=line --shard=${{ matrix.part }}/3
+      - run: npx playwright test --project=${{ matrix.browser }} --reporter=line --shard=${{ matrix.half }}/2

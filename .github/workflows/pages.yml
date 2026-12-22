@@ -40,6 +40,8 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     strategy:
+      # Show every failure, not only the first one.
+      fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
         half: [1, 2]
