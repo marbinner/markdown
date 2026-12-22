@@ -4,6 +4,7 @@ import {
   fold,
   inside,
   guessLine,
+  highlights,
   marks,
   nearly,
   ordered,
@@ -61,36 +62,31 @@ export function noteIndex() {
 type Read = ReturnType<typeof noteIndex>
 type Indexed = ReturnType<Read>
 
-// Show the text around each word and leave out what is between them.
-function excerpt(text: string, spots: number[], matches: number[]) {
+// Show the text around each match and leave out what is between them.
+function excerpt(text: string, matches: { at: number; length: number }[]) {
   const parts: { from: number; to: number }[] = []
-  for (const at of spots.sort((a, b) => a - b)) {
+  for (const { at, length } of matches.sort((a, b) => a.at - b.at)) {
     const last = parts.at(-1)
-    if (last && at < last.to + 30) last.to = at + 24
+    const to = at + length + 24
+    if (last && at < last.to + 30) last.to = Math.max(last.to, to)
     else {
-      const space = at > 24 ? text.indexOf(' ', at - 24) + 1 : 0
-      parts.push({ from: space > at ? at : space, to: at + 24 })
+      // Begin with a whole word, unless the text has no spaces here.
+      const from = Math.max(0, at - 24)
+      parts.push({ from: from && from + text.slice(from, at).indexOf(' ') + 1, to })
     }
   }
-  parts.at(-1)!.to += 72
-  let label = ''
-  const positions: number[] = []
-  for (const { from, to } of parts) {
-    if (label) label += ' … '
-    for (const pos of matches) if (pos >= from && pos < to) positions.push(pos - from + label.length)
-    label += text.slice(from, to)
-  }
-  return { column: spots[0], label, positions }
+  parts.at(-1)!.to += 48
+  return parts.map(({ from, to }) => text.slice(from, to)).join(' … ')
 }
 
 function lineHit({ lines, lowerLines }: Indexed, row: number, search: Terms) {
   const line = lowerLines[row]
-  const phrase = find(line, search.phrase).at
-  const words = search.words.map((word) => find(line, word).at).filter((at) => at >= 0)
-  return {
-    line: row + 1,
-    ...excerpt(lines[row], phrase >= 0 ? [phrase] : words, marks(line, search)),
-  }
+  const places = (words: string[]) =>
+    words.map((word) => ({ at: find(line, word).at, length: word.length })).filter(({ at }) => at >= 0)
+  const phrase = places([search.phrase])
+  const matches = phrase.length ? phrase : places(search.words)
+  const label = excerpt(lines[row], matches)
+  return { line: row + 1, column: matches[0].at, label, positions: marks(fold(label), search) }
 }
 
 // Pick the lines with most of the words. Words from the path are known already,
@@ -192,7 +188,7 @@ function rank(note: Note, { phrase, words }: Terms, read?: () => Indexed) {
   if (nameLength === phrase.length && sum === words.length * (inName + 10 * whole)) score += 20
   if (words.length > 1) {
     if (find(path, phrase).fit > inside) score += 200
-    else if (read && find(read().lower, phrase).fit === whole) score += 100
+    else if (read && find(read().lower, phrase).fit > inside) score += 100
   }
   return { note, names: ordered(names), row, loose, score: loose ? score - 1000 : score }
 }
@@ -226,18 +222,18 @@ export function findFiles(
 function guessLines(notes: Note[], phrase: string, limit: number, read: Read): Hit[] {
   const guesses = notes.flatMap((note) => {
     const { lines, lowerLines } = read(note)
-    let best: { row: number; width: number; positions: number[] } | undefined
-    lowerLines.forEach((line, row) => {
-      const positions = guessLine(line, phrase)
-      const width = positions ? positions.at(-1)! - positions[0] : Infinity
-      if (positions && width < (best?.width ?? Infinity)) best = { row, width, positions }
+    const found = lowerLines.flatMap((line, row) => {
+      const letters = guessLine(line, phrase)
+      return letters ? { row, at: letters[0], length: letters.at(-1)! - letters[0] + 1 } : []
     })
-    if (!best) return []
-    const { row, width, positions } = best
-    const text = excerpt(lines[row], [positions[0]], positions)
-    return { path: note.path, names: [], loose: true, width, line: row + 1, ...text }
+    if (!found.length) return []
+    const { row, at, length } = found.reduce((best, next) => (next.length < best.length ? next : best))
+    const label = excerpt(lines[row], [{ at, length }])
+    const positions = highlights(label, phrase, true)
+    const place = { line: row + 1, column: at }
+    return { path: note.path, names: [], label, positions, ...place, loose: true, length }
   })
-  return guesses.sort((a, b) => a.width - b.width).slice(0, limit)
+  return guesses.sort((a, b) => a.length - b.length).slice(0, limit)
 }
 
 /** Find lines. A word may also come from the path or another line of the note. */

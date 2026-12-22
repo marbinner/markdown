@@ -40,6 +40,12 @@ test('phrases come first, then names, folders and text', () => {
     note('Week 2.md', 'An operator.\n\nIt is compact.'),
   ]
   assert.deepEqual(paths(findFiles([...ranked].reverse(), 'compact operator')), paths(ranked))
+  // The plural of a phrase is still the phrase.
+  const plural = note('Diary.md', 'We study compact operators.')
+  assert.deepEqual(paths(findFiles([ranked[2], plural], 'compact operator')), [
+    plural.path,
+    ranked[2].path,
+  ])
 })
 
 test('earlier notes win ties, so recent ones can go first', () => {
@@ -131,6 +137,12 @@ test('results highlight every word and leave out the text between them', () => {
   assert.match(hit.label, /^A compact map\..* … .*On a Hilbert space/)
   assert.ok(hit.label.length < 140)
   assert.equal(hit.column, 2)
+  // A line can be one long address, or a language without spaces.
+  const address = note('B.md', 'x'.repeat(3000) + '/target/' + 'y'.repeat(3000))
+  const [far] = grep([address], 'target')
+  assert.equal(far.label.slice(0, 40), 'x'.repeat(23) + '/target/' + 'y'.repeat(9))
+  assert.equal(marked(far.label, far.positions), 'target')
+  assert.ok(far.label.length < 140)
   assert.equal(marked(theorem.path, grep(notes, 'spectral converse')[0].names), 'Spectral')
 
   // Overlapping words mark each letter once.
