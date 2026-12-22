@@ -148,6 +148,49 @@ test('notes with another text are saved beside yours, or replace them on request
   await expect(page.locator('.draft-preview')).toHaveText('My limits, revised')
 })
 
+test('a failed save is not reported as an import', async ({ page }) => {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name !== 'notes') return put.call(this, value, key)
+      IDBObjectStore.prototype.put = put
+      throw new DOMException('Storage full', 'QuotaExceededError')
+    }
+  })
+  await page.locator('#upload').setInputFiles(zip({ 'One.md': 'one', 'Two.md': 'two' }))
+  await expect(summary(page)).toHaveText('2new')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#toast')).toContainText('Local save failed.')
+  await expect(page.locator('#status')).toHaveText('Save failed')
+  // Nothing is lost. The usual way out saves all of it.
+  await expect(content(page)).toHaveText('two')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#toast')).toHaveText('Saved on this device')
+  expect(await saved(page)).toMatchObject({ 'One.md': 'one', 'Two.md': 'two' })
+})
+
+test('more text than the recovery list can keep is never replaced', async ({ page }) => {
+  // Stored without compression, so that the archive does not look like a trap.
+  const large = (letter: string) => ({
+    name: 'notes.zip',
+    mimeType: 'application/zip',
+    buffer: Buffer.from(
+      zipSync(
+        { 'A.md': strToU8(letter.repeat(6e6)), 'B.md': strToU8(letter.repeat(6e6)) },
+        { level: 0 },
+      ),
+    ),
+  })
+  await page.locator('#upload').setInputFiles(large('x'))
+  await expect(summary(page)).toHaveText('2new')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
+  await page.locator('#upload').setInputFiles(large('y'))
+  await expect(summary(page)).toHaveText('2different from yoursA.md, B.md')
+  await expect(page.getByRole('radio', { name: /^Replace mine/ })).toBeDisabled()
+  await expect(page.getByRole('radio', { name: /^Keep both/ })).toBeChecked()
+})
+
 test('imported versions of synced notes arrive on GitHub without a conflict', async ({
   page,
   context,

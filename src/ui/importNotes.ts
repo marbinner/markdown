@@ -9,13 +9,14 @@ import {
   type Plan,
 } from '../notebook/import'
 import type { Note } from '../notebook/notebook'
+import { maxLatestSize } from '../notebook/retention'
 import { $, body, dialog, message, modal, notify, submit } from './ui'
 
 type Options = {
   notes: ReadonlyMap<string, Note>
   open: (path: string) => void
-  /** Save everything in one step and open one of the notes. */
-  save: (notes: NoteText[], open: string, restoring: boolean) => Promise<void>
+  /** Save everything in one step and open one of the notes. Tells whether that worked. */
+  save: (notes: NoteText[], open: string, restoring: boolean) => Promise<boolean>
 }
 
 const count = (n: number, thing: string) => n.toLocaleString() + ' ' + thing + (n === 1 ? '' : 's')
@@ -49,16 +50,18 @@ export function noteImport({ notes, open, save }: Options) {
       const first = plan(top?.keep ?? true)
       if (!saves(first)) {
         if (found.notes.length === 1) open(found.notes[0].path)
-        const same =
-          first.same === 1 ? 'You already have this note.' : `All ${first.same} notes are already here.`
-        notify([first.same ? same : 'No notes to import.', ...leftOut(found)].join(' '))
+        const result = !first.same
+          ? 'No notes to import.'
+          : first.same === 1
+            ? 'You already have this note.'
+            : `All ${count(first.same, 'note')} are already here.`
+        notify([result, ...leftOut(found)].join(' '))
       } else if (chosen.length === 1 && loose) {
         const [copy] = first.differing
-        await finish(first, false, false)
-        if (copy) notify(`Saved as ${copy.copy}, since your ${copy.path} is different.`)
+        if ((await finish(first, false, false)) && copy)
+          notify(`Saved as ${copy.copy}, since your ${copy.path} is different.`)
       } else if (loose && !first.differing.length && !found.left.size) {
-        await finish(first, false, false)
-        notify('Imported ' + count(saves(first), 'note'))
+        if (await finish(first, false, false)) notify('Imported ' + count(saves(first), 'note'))
       } else ask(found, top, plan, !loose)
     } catch (e) {
       notify(message(e))
@@ -88,13 +91,14 @@ export function noteImport({ notes, open, save }: Options) {
         <table><tbody></tbody></table>
         <fieldset hidden>
           <label><input type="radio" name="differing" value="keep" checked><span>Keep both. The imported ones get “(imported)” in their name.</span></label>
-          <label><input type="radio" name="differing" value="replace"><span>Replace mine. The recovery list keeps my text.</span></label>
+          <label><input type="radio" name="differing" value="replace"><span></span></label>
         </fieldset>
         <label class="row" hidden><span></span><input type="checkbox" name="folder"></label>
         <div class="actions"><button type="button" class="outline">Cancel</button><button type="submit" class="accent"></button></div>
       </form>`,
     )
     const folder = $<HTMLInputElement>('#import [name=folder]')
+    const [keep, replace] = body.querySelectorAll<HTMLInputElement>('#import [name=differing]')
     const button = $<HTMLButtonElement>('#import [type=submit]')
     if (top) {
       folder.checked = top.keep
@@ -127,6 +131,13 @@ export function noteImport({ notes, open, save }: Options) {
           ...row(left, 'left out', leftOut(found)),
         )
       body.querySelector('fieldset')!.hidden = !differing.length
+      const size = differing.reduce((sum, { path }) => sum + notes.get(path)!.text.length, 0)
+      const fits = size < maxLatestSize / 2
+      replace.disabled = !fits
+      if (!fits) keep.checked = true
+      replace.nextElementSibling!.textContent = fits
+        ? 'Replace mine. The recovery list keeps my text.'
+        : 'Replace mine. Not possible here, since the recovery list cannot keep this much text.'
       const total = added.length + differing.length
       button.textContent = 'Import ' + count(total, 'note')
       button.disabled = !total
@@ -139,8 +150,8 @@ export function noteImport({ notes, open, save }: Options) {
       const latest = plan(!top || folder.checked)
       dialog.close()
       if (!saves(latest)) return
-      await finish(latest, form.get('differing') === 'replace', restoring)
-      notify('Imported ' + count(saves(latest), 'note'))
+      if (await finish(latest, form.get('differing') === 'replace', restoring))
+        notify('Imported ' + count(saves(latest), 'note'))
     })
     button.focus()
   }

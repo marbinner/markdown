@@ -21,7 +21,7 @@ type Options = {
   command: (name: CoreCommand) => void
   html: () => Promise<string>
   open: (path: string) => void
-  addAll: (notes: NoteText[], open: string, restoring: boolean) => Promise<void>
+  addAll: (notes: NoteText[], open: string, restoring: boolean) => Promise<boolean>
   moveOrDelete: (note: Note, destination?: string, updateLinks?: boolean) => Promise<void>
   linked: () => boolean
 }

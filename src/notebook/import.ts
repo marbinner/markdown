@@ -65,16 +65,15 @@ export async function readNotes(chosen: Chosen[]): Promise<Found> {
     else left.set(reason, [path])
   }
   // Decide by name and size, before anything is unpacked or read.
+  function problem(path: string, size: number) {
+    if (system.test(path)) return 'hidden'
+    if (!/\.(?:md|markdown|txt)$/i.test(path)) return 'not Markdown or text'
+    if (!isNote(asNote(path))) return 'named in a way the editor cannot use'
+    if (size > maxNote || size > room) return 'too large'
+    return undefined
+  }
   function wanted(path: string, size: number) {
-    const reason = system.test(path)
-      ? 'hidden'
-      : !/\.(?:md|markdown|txt)$/i.test(path)
-        ? 'not Markdown or text'
-        : !isNote(asNote(path))
-          ? 'named in a way the editor cannot use'
-          : size > maxNote || size > room
-            ? 'too large'
-            : undefined
+    const reason = problem(path, size)
     if (reason) leave(path, reason)
     else room -= size
     return !reason

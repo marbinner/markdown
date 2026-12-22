@@ -274,6 +274,10 @@ dialog details form {
 #import label {
   cursor: pointer;
 }
+#import label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
 #import label input {
   flex: none;
   margin: 0;

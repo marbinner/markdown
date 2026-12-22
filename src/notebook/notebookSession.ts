@@ -191,10 +191,11 @@ export function notebookSession(store: Store) {
       openNote(path)
     }
     // Save an import in one step and open one of its notes. The untouched starter
-    // note makes way for a whole notebook.
+    // note makes way for a whole notebook. Tells whether everything is saved.
     async function addAll(texts: Pick<Note, 'path' | 'text'>[], open: string, restoring: boolean) {
-      // Keep what was typed a moment ago for the recovery list, too.
-      await local.flush()
+      // Keep what was typed a moment ago for the recovery list, too. Do not wait,
+      // since sync could bring a note with one of these names in the meantime.
+      void local.flush()
       const changes = texts.map(({ path, text }) => written(path, text))
       const paths = new Set(texts.map(({ path }) => path))
       if (restoring && list().every((note) => note.example))
@@ -206,7 +207,13 @@ export function notebookSession(store: Store) {
       openNote(open)
       tree.draw()
       status()
-      await saved.catch(failSave)
+      try {
+        await saved
+        return true
+      } catch (error) {
+        failSave(error)
+        return false
+      }
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
