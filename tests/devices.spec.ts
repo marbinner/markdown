@@ -194,3 +194,28 @@ test('recovery copies hold only text that GitHub does not have', async ({ page }
   await page.getByRole('button', { name: /^Lemma\.md/ }).click()
   await expect(page.locator('.draft-preview')).toHaveText('Zorn implies choice and more')
 })
+
+test('a file list that lags behind does not bring back the older text', async ({ page }) => {
+  const github = repository({ 'Lemma.md': 'Zorn' })
+  await github.install(page)
+  await connect(page)
+  await open(page, 'Lemma.md')
+  const sha = github.tree.get('Lemma.md')!
+  await page.keyboard.type('A implies choice')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.text('Lemma.md')).toBe('Zorn implies choice')
+  // GitHub took the upload but still lists the version before it.
+  let lists = 0
+  await page.route('https://api.github.com/**/git/trees/**', (route) => {
+    lists++
+    const tree = [{ path: 'Lemma.md', sha, mode: '100644', type: 'blob' }]
+    const headers = { 'Access-Control-Allow-Origin': '*' }
+    return route.fulfill({ headers, json: { truncated: false, tree } })
+  })
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => lists).toBeGreaterThan(0)
+  await expect(page.locator('#status')).toHaveText('Synced')
+  await expect(page.locator('.cm-content')).toHaveText('Zorn implies choice')
+})
