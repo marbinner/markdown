@@ -77,6 +77,7 @@ test('a broken definition is reported with its line and leaves the others alone'
 \newcommand{\M}{\mathbb{M}
 
 \N = \mathbb{N}
+\let\eps\varepsilon
 \newcommand{\O}{`)
   assert.deepEqual(
     definitions.map(({ name, line }) => [name, line]),
@@ -99,7 +100,8 @@ test('a broken definition is reported with its line and leaves the others alone'
       '10: Put the definition in braces',
       '11: Write an argument as #1, #2 and so on',
       '12: Missing }',
-      '15: Missing }',
+      raw`15: Use \newcommand instead of \let`,
+      '16: Missing }',
     ],
   )
 })
@@ -120,6 +122,26 @@ test('whatever a note defines, KaTeX can take it', () => {
   const [{ html }] = renderer(macros.join('\n'))(raw`$\second{hidden}{\text{kept}}\nothing$`)
   assert.match(html, /<mtext>kept<\/mtext>/)
   assert.doesNotMatch(html, /<mi>h<\/mi>|math-error/)
+})
+
+test('a number sign is a sign, and # with a digit is an argument', () => {
+  const note = raw`\card = \#\{#1\}
+\newcommand{\size}[1]{\##1}
+\gdef\first{\#1}
+\newcommand{\column}[2]{\begin{matrix}#1\\#2\end{matrix}}`
+  const { definitions, mistakes } = readDefinitions(note)
+  assert.deepEqual(mistakes, [])
+  const macros = definitions.map(({ name, body }) => name + ' = ' + body).join('\n')
+  const show = (formula: string) =>
+    renderer(macros)(`$${formula}$`)[0]
+      .html.replace(/<annotation[^]*?<\/annotation>|^[^]*<math[^>]*>|<\/math>[^]*$/g, '')
+      .replace(/<[^>]*>/g, '')
+  assert.equal(show(raw`\card{A}`), '#{A}')
+  assert.equal(show(raw`\size{A}`), '#A')
+  assert.equal(show(raw`\first{A}`), '#1A')
+  assert.equal(show(raw`\column{a}{b}`), 'ab')
+  assert.ok(!onlyDefines(raw`\chi = \#\{x\}`))
+  assert.ok(onlyDefines(raw`\card = \#\{#1\}`))
 })
 
 test('a long note with nothing but broken definitions is read quickly', () => {

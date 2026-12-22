@@ -4,6 +4,8 @@
   gap: 6px;
   padding: 1.4em 18px 0;
   white-space: normal;
+  /* A long formula wraps here instead of widening the whole note. */
+  contain: inline-size;
 }
 #editor .macro-list:empty {
   display: none;
@@ -13,6 +15,7 @@
   max-width: 100%;
   padding: 5px 10px;
   user-select: none;
+  white-space: normal;
   background: var(--faint);
   color: var(--text);
   font:
@@ -20,13 +23,19 @@
     system-ui,
     sans-serif;
 }
-#editor .macro-list span:empty {
+#editor .macro-list button > span {
+  min-width: 0;
+  overflow: hidden;
+}
+/* Only the outer one. KaTeX needs its own empty elements. */
+#editor .macro-list button > span:empty {
   display: none;
 }
 #editor .macro-list button:hover {
   background: var(--hover);
 }
 #editor .macro-list code {
+  flex: none;
   color: var(--math);
   font: 12px/1.5 var(--mono);
 }

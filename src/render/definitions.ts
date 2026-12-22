@@ -4,10 +4,11 @@
 export type Definition = { name: string; body: string; args: number; line: number }
 export type Mistake = { line: number; reason: string }
 
-const command = /\\(newcommand|renewcommand|providecommand|DeclareMathOperator|def)(\*?)(?![a-zA-Z])\s*/y
+const command =
+  /\\(newcommand|renewcommand|providecommand|DeclareMathOperator|[gex]?def)(\*?)(?![a-zA-Z])\s*/y
 // What a body can hold. It ends at an empty line, at the end of a code or math
 // block and at the next definition, so that a forgotten brace stays harmless.
-const next = String.raw`[ \t]*(?:\n|\`{3}|~{3}|\$\$|\\(?:(?:re)?new|provide)command|\\DeclareMath|\\def(?![a-zA-Z])|$)`
+const next = String.raw`[ \t]*(?:\n|\`{3}|~{3}|\$\$|\\(?:(?:re)?new|provide)command|\\DeclareMath|\\[gex]?def(?![a-zA-Z])|$)`
 const piece = new RegExp(String.raw`[^\\%{}\n]+|\\[^\n]|%[^\n]*|[{}]|\\?\n(?!${next})`, 'y')
 
 function reader(text: string) {
@@ -43,6 +44,8 @@ function reader(text: string) {
       if (open) throw new Error(open > 0 ? 'Missing }' : 'Missing {')
       return finish(line[1], body)
     }
+    const other = take(/\\(let|DeclarePairedDelimiter)(?![a-zA-Z])/y)
+    if (other) throw new Error(`Use \\newcommand instead of \\${other[1]}`)
     const start = take(command)
     if (!start) return undefined
     const [, kind, star] = start
@@ -51,7 +54,7 @@ function reader(text: string) {
     const name = names[1] ?? names[2]
     if (kind === 'DeclareMathOperator') return finish(name, `\\operatorname${star}{${group()}}`)
     let args = 0
-    if (kind === 'def') while (take(new RegExp('#' + (args + 1), 'y'))) args++
+    if (kind.endsWith('def')) while (take(new RegExp('#' + (args + 1), 'y'))) args++
     else {
       args = Number(take(/\s*\[([0-9])\]/y)?.[1] ?? 0)
       if (take(/\s*\[/y)) throw new Error('Optional arguments do not work here')
@@ -75,7 +78,9 @@ function finish(name: string, source: string, declared?: number) {
   const body = source
     .replace(/\\(?:ensuremath|xspace)(?![a-zA-Z])\s*/g, '')
     .replace(/[\r\u2028\u2029]/g, ' ')
-  const uses = [...body.replaceAll('##', '').matchAll(/#(.?)/g)].map(([, n]) => Number(n))
+    // KaTeX would take the number sign in \#1 for an argument.
+    .replace(/(\\#)(?=[#\d])|\\./g, (part, sign) => (sign ? part + '{}' : part))
+  const uses = [...body.replace(/\\.|##/g, '').matchAll(/#(.?)/g)].map(([, n]) => Number(n))
   if (uses.some((n) => !n)) throw new Error('Write an argument as #1, #2 and so on')
   const most = Math.max(0, ...uses)
   const args = declared ?? most
@@ -124,7 +129,7 @@ export function readDefinitions(text: string) {
 
 /** Whether a formula only defines commands and draws nothing. */
 export function onlyDefines(source: string) {
-  if (!/\\(?:(?:re)?new|provide)command|\\DeclareMath|\\def|#/.test(source)) return false
+  if (!/\\(?:(?:re)?new|provide)command|\\DeclareMath|\\[gex]?def|(?<!\\)#/.test(source)) return false
   const read = reader(source)
   const blank = /(?:\s|%[^\n]*)*/y
   try {

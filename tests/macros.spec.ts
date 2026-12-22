@@ -98,6 +98,28 @@ test('the note shows an example of each macro and what is wrong', async ({ page 
   await expect(list(page)).toBeHidden()
 })
 
+test('an example stays within its box and the list within the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await start(page)
+  await write(
+    page,
+    'Macros',
+    raw`\gauss = \int_{-\infty}^{\infty} e^{-x^2} \, dx + \sum_{n=1}^{\infty} \frac{1}{n^2} + \prod_p \frac{1}{1-p^{-s}}`,
+  )
+  const box = list(page).getByRole('button')
+  await expect(box.locator('.katex-html')).toBeVisible()
+  const outside = await box.evaluate((button) => {
+    const { left, right, top, bottom } = button.getBoundingClientRect()
+    return [...button.querySelectorAll('.katex-html .mord')].filter((part) => {
+      const inner = part.getBoundingClientRect()
+      return inner.left < left || inner.right > right || inner.top < top || inner.bottom > bottom
+    }).length
+  })
+  expect(outside).toBe(0)
+  const scroller = page.locator('.cm-scroller')
+  expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
 test('changes from GitHub and from another window reach the open note', async ({ page, context }) => {
   const github = repository({
     'Macros.md': raw`\N = \mathbb{N}`,
