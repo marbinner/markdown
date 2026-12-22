@@ -50,6 +50,8 @@ function equationsOnLine(state: EditorState) {
           from: open.from,
           to: at + mark.length - 1,
           source: text.slice(open.from + mark.length, at),
+          // At its end it still grows, even if the mark is there already.
+          open: cursor === at,
         })
         open = undefined
         continue

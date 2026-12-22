@@ -64,6 +64,16 @@ test('open groups close in order and a complete equation stays as it is', () => 
   assert.equal(complete(whole), whole)
 })
 
+test('empty arguments get a square, except where only words fit', () => {
+  const texts = {
+    '\\frac{}{}': '\\frac{{\\square}}{{\\square}}',
+    'x^{} + \\sqrt[3]{a}': 'x^{{\\square}} + \\sqrt[3]{a}',
+    '\\text{}': '\\text{}',
+    '\\tag{} {}': '\\tag{} {}',
+  }
+  for (const [text, whole] of Object.entries(texts)) assert.equal(complete(text), whole)
+})
+
 test('errors say what is wrong in plain words', () => {
   const { formula, draft } = mathRenderer('')
   const errors = {
