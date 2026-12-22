@@ -98,6 +98,15 @@ export function notebookSession(store: Store) {
       }
       view.focus()
     }
+    // Notes arrive one by one from a new device's first sync. Draw the list a
+    // few times a second at most.
+    let drawing: number | undefined
+    function drawSoon() {
+      drawing ??= window.setTimeout(() => {
+        drawing = undefined
+        tree.draw()
+      }, 200)
+    }
     async function changed(...changes: Note[]) {
       const old = current()
       const conflict = changes.find((n) => n.conflict && !n.deleted && !notes.get(n.path)?.conflict)
@@ -125,7 +134,7 @@ export function notebookSession(store: Store) {
           // another tab. Reloading the buffer loses selection and undo history.
           cm.replaceText(current().text, 'external')
         }
-        tree.draw()
+        drawSoon()
       }
       if (conflict) notify('Sync conflict. Review ' + conflict.path)
       try {
