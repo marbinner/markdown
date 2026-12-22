@@ -49,8 +49,6 @@ dialog #picker .query input {
 }
 #picker input::placeholder {
   font-weight: 400;
-  color: var(--muted);
-  opacity: 1;
 }
 .matches {
   display: flex;

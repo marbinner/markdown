@@ -86,7 +86,7 @@
     padding-inline: 6px;
   }
   dialog:has(#config-form) {
-    padding: 0 14px 14px;
+    --pad: 14px;
   }
 }
 @media (pointer: coarse) {

@@ -79,6 +79,37 @@ test('a long message stays long enough to read', async ({ page }) => {
   await expect(toast).toBeEmpty()
 })
 
+test('Escape closes the outline that a menu opened in a small window', async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 700 })
+  await start(page)
+  await page.locator('#layout').click()
+  await menu(page)
+    .getByRole('button', { name: /^Document outline/ })
+    .click()
+  const outline = page.locator('#outline')
+  await expect(outline).toBeVisible()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(outline).toBeHidden()
+})
+
+test('a long dialog scrolls below its heading', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 500 })
+  await start(page)
+  await page.keyboard.type(':plugins')
+  await page.keyboard.press('Enter')
+  const dialog = page.locator('dialog')
+  await expect(dialog).toBeVisible()
+  const inset = await dialog.evaluate((el) => {
+    el.scrollTop = 100
+    const head = el.querySelector('.dialog-head')!.getBoundingClientRect()
+    const { left, top, width } = el.getBoundingClientRect()
+    return { left: head.left - left, top: head.top - top, right: el.clientWidth - head.width, width }
+  })
+  // Nothing shows beside it or above it.
+  for (const side of [inset.left, inset.top, inset.right]) expect(Math.abs(side)).toBeLessThan(2)
+})
+
 test.describe('on a phone', { tag: '@chromium' }, () => {
   const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
   test.use(phone)

@@ -30,6 +30,23 @@ test('a new notebook tells people without Vim how to write', async ({ page }) =>
   await expect(page.locator('.cm-activeLine')).toHaveText('Written # The Gaussian integral')
 })
 
+test('hints in empty fields can be read in the dark theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await start(page)
+  const color = () =>
+    page.evaluate(() => {
+      const { color, opacity } = getComputedStyle(document.activeElement!, '::placeholder')
+      return [color, opacity]
+    })
+  await page.keyboard.press('Control+o')
+  await expect(page.getByRole('combobox')).toBeFocused()
+  const picker = await color()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByPlaceholder('OpenRouter API key')).toBeFocused()
+  expect(await color()).toEqual(picker)
+})
+
 test('an empty note says how to start in either mode', async ({ page }) => {
   await start(page)
   await note(page, 'Empty', '')

@@ -4,7 +4,8 @@ dialog:has(#guide) {
   overflow: hidden;
 }
 dialog:has(#guide) .dialog-head {
-  padding: 14px var(--pad);
+  margin: 0;
+  padding-block: 14px;
   border-bottom: 1px solid var(--border);
 }
 #guide {

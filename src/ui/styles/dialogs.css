@@ -95,7 +95,8 @@ dialog::backdrop {
   position: sticky;
   z-index: 5;
   top: 0;
-  padding: 20px 0 14px;
+  margin-inline: calc(-1 * var(--pad));
+  padding: 20px var(--pad) 14px;
   background: var(--bg);
 }
 /* The icon ends where the text does. */
@@ -137,10 +138,6 @@ dialog textarea {
   border-radius: var(--r);
   padding: 9px 11px;
   font-size: 14px;
-}
-dialog ::placeholder {
-  color: var(--muted);
-  opacity: 1;
 }
 dialog textarea {
   font: 13px/1.6 var(--mono);

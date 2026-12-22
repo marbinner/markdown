@@ -57,10 +57,13 @@ dialog.onmousedown = (e) => {
   pressedOutside = outside(e)
 }
 dialog.onclick = (e) => {
-  const closes = e.target instanceof Element && e.target.closest('[data-close]')
-  if (closes || (pressedOutside && outside(e))) dialog.close()
+  if (pressedOutside && outside(e)) dialog.close()
   pressedOutside = false
 }
+// Apart from the one above, which a notebook that cannot open turns off.
+dialog.addEventListener('click', ({ target }) => {
+  if (target instanceof Element && target.closest('[data-close]')) dialog.close()
+})
 export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
   const fault = document.createElement('p')
