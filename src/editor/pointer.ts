@@ -6,7 +6,7 @@ import { liveBlocks, pressed } from './live'
 
 export type Point = { x: number; y: number }
 export type Place = { pos: number; assoc: -1 | 1; inside?: number }
-type RenderedBlock = { el: Element; from: number; to: number; text: BlockText }
+type RenderedBlock = { from: number; to: number; text: BlockText }
 
 const highlight = 'rendered-selection'
 const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
@@ -17,7 +17,6 @@ const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
 // that nothing moves on the way.
 class Pointer {
   private readonly view: EditorView
-  private blocks: RenderedBlock[] = []
   private press?: AbortController
   /** Where the button went down. */
   private start?: Place
@@ -53,16 +52,20 @@ class Pointer {
 
   private blockAt(x: number, y: number) {
     const el = document.elementFromPoint(x, y)?.closest('.rendered-block')
-    if (!el || !this.view.contentDOM.contains(el)) return
-    let block = this.blocks.find((block) => block.el === el)
-    if (block) return block
-    const { state } = this.view
-    const start = this.view.posAtDOM(el)
-    const { value, from, to } = state.field(liveBlocks).visible.iter(start)
-    if (!value || from !== start) return
-    block = { el, from, to, text: blockText(el, state.sliceDoc(from, to)) }
-    this.blocks.push(block)
-    return block
+    return el && this.view.contentDOM.contains(el) ? this.blockAround(this.view.posAtDOM(el)) : undefined
+  }
+
+  /** The rendered block that contains a part of the note. */
+  private blockAround(from: number, to = from) {
+    const { view } = this
+    let found: RenderedBlock | undefined
+    view.state.field(liveBlocks).visible.between(from, to, (start, end) => {
+      const { node, offset } = view.domAtPos(start)
+      const el = node.childNodes[offset]
+      if (start <= from && end >= to && el instanceof Element)
+        found = { from: start, to: end, text: blockText(el, view.state.sliceDoc(start, end)) }
+    })
+    return found
   }
 
   /** Returns true to keep CodeMirror out of it. */
@@ -77,10 +80,10 @@ class Pointer {
     this.press = new AbortController()
     const { signal } = this.press
     // CodeMirror listens on the document and has to finish first.
-    const up = () => this.up(event)
+    const up = (event: MouseEvent) => this.up(event)
     window.addEventListener('mouseup', up, { signal })
     window.addEventListener('dragend', up, { signal })
-    window.addEventListener('mousemove', ({ buttons }) => buttons || up(), { signal })
+    window.addEventListener('mousemove', (event) => event.buttons || up(event), { signal })
     view.dispatch({ effects: pressed.of(true) })
     return false
   }
@@ -92,38 +95,35 @@ class Pointer {
     const { pos, inside: head = pos } = place
     const anchor = event.shiftKey ? view.state.selection.main.anchor : head
     view.dispatch({ selection: { anchor, head }, effects: pressed.of(true) })
-    this.settle(view.state.selection)
+    this.settle(view.state.selection, pos)
     view.focus()
     return true
   }
 
   private up({ x, y, detail }: MouseEvent) {
+    const { view } = this
     this.press?.abort()
+    const pos = view.posAtCoords({ x, y }, false)
     this.repeated = false
-    this.settle(this.selected())
-    if (detail === 1) this.click = { x, y, pos: this.view.state.selection.main.head }
+    this.settle(this.selected(), pos)
+    if (detail === 1) this.click = { x, y, pos: view.state.selection.main.head }
   }
 
-  /** Select, and let the page follow. */
-  private settle(selection: EditorSelection) {
+  /** Select, and let the page follow. The place under the pointer stays there. */
+  private settle(selection: EditorSelection, pos: number) {
     const { view } = this
-    const { visible } = view.state.field(liveBlocks)
-    const rendered = onRendered(view.state)
-    // What was edited before turns back into text, which can be a lot shorter.
-    // Keep the line or block with the cursor where it is, but leave small steps alone.
-    const { from: line } = view.state.doc.lineAt(selection.main.head)
-    let from = line
-    visible.between(line, line, (start) => void (from = Math.min(from, start)))
-    const top = () => view.coordsAtPos(from, 1)?.top ?? 0
+    const top = () => view.coordsAtPos(pos)?.top ?? 0
     const before = top()
     view.dispatch({
-      selection: selection.eq(view.state.selection) ? undefined : selection,
+      // Also when it is the same. The active line was that of the whole block until now.
+      selection,
       effects: pressed.of(false),
       userEvent: 'select.pointer',
     })
+    // Leave small steps alone. They are less disturbing than a page that moves.
     const shift = top() - before
     if (Math.abs(shift) > view.defaultLineHeight) view.scrollDOM.scrollTop += shift
-    if (rendered) view.dispatch({ scrollIntoView: true })
+    view.dispatch({ effects: EditorView.scrollIntoView(pos) })
   }
 
   /** What the mouse has selected, with the marks that belong to it. */
@@ -158,14 +158,13 @@ class Pointer {
   /** Whether any text is on the page between two places. */
   private shows(from: number, to: number) {
     if (from >= to) return false
-    const block = this.blocks.find((block) => block.from <= from && block.to >= to)
+    const block = this.blockAround(from, to)
     return !block || showsText(block.text, from - block.from, to - block.from)
   }
 
   update({ state, startState, view }: ViewUpdate) {
     const now = state.field(liveBlocks)
     const before = startState.field(liveBlocks)
-    if (now.visible !== before.visible) this.blocks = []
     if (now.pressed || before.pressed)
       view.requestMeasure({ key: this, read: () => this.range(), write: mark })
   }
@@ -176,7 +175,7 @@ class Pointer {
     if (!onRendered(state)) return
     const { from, to } = state.selection.main
     const [start, end] = [from, to].map((pos) => {
-      const block = this.blocks.find((block) => block.from < pos && block.to > pos)
+      const block = this.blockAround(pos)
       return block ? placeOf(block.text, pos - block.from) : this.view.domAtPos(pos)
     })
     const range = document.createRange()

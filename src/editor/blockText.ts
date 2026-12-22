@@ -13,7 +13,8 @@ export type BlockText = {
   only?: Piece
 }
 
-const whole = '.katex, img, .equation-link'
+const image = 'img, .image-placeholder'
+const whole = `.katex, .equation-link, ${image}`
 const generated = '.section-number, .equation-number'
 
 /** Only separates two words or two blocks. */
@@ -22,6 +23,7 @@ const isBlank = ({ node }: Piece) => node instanceof Text && !node.data.trim()
 /** What a formula, an image or a reference looks like in the source. */
 function written(el: Element) {
   if (el instanceof HTMLImageElement) return el.matches('.diagram') ? '' : '![' + el.alt
+  if (el.matches(image)) return el.textContent.replace(/^\[Image: (.*)\]$/, '![$1')
   if (el.matches('.katex')) return el.querySelector('annotation')?.textContent ?? ''
   const [, open, label] = /^(\(?)(.*?)\??\)?$/.exec(el.textContent)!
   const name = labelOf((el as HTMLElement).dataset.href?.slice(1) ?? '') ?? label
@@ -73,7 +75,7 @@ function extent({ spans, source, only }: BlockText, piece: Piece): Span {
   const { node, at, length } = piece
   const from = spans[at]?.from ?? 0
   const to = spans[at + length - 1]?.to ?? from
-  const isImage = node instanceof HTMLImageElement
+  const isImage = (node as Element).matches(image)
   // An equation in a quote has its marks on other lines.
   const before = isImage
     ? null

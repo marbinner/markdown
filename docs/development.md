@@ -6,7 +6,7 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 | --- | --- |
 | `src/main.ts`, `src/app.ts` | `main.ts` registers the plugins, reads the settings and makes sure the page may open the notebook. `app.ts` connects the parts below to the page. |
 | `src/core/` | Settings, commands, keyboard shortcuts, editor events and the plugin system. |
-| `src/editor/` | The CodeMirror editor, live view and jump history. |
+| `src/editor/` | The CodeMirror editor, live view and jump history. `pointer.ts` handles the mouse on rendered text, with `align.ts` and `blockText.ts` to find the matching Markdown. `images.ts` shows the data of embedded images as labels. |
 | `src/render/` | The Markdown parser, its worker, diagrams and exports. |
 | `src/notebook/` | Notes, links and storage. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots, and `retention.ts` decides which to keep. `merge.ts` combines two edits of a note and `conflicts.ts` settles those it cannot. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
 | `src/sync/` | GitHub sign-in and requests. `reconcile.ts` compares the notebook with GitHub and picks the next upload. `sync.ts` handles timing and retries. `review.ts` shows conflicting versions side by side. |
@@ -44,7 +44,7 @@ A plugin can have any of these parts:
 
 - **`commands`** are named actions. Add `leader`, `shortcut` or `vim` for keys and `menu` for a place in the layout menu. Two commands can never share a name or a key. The unit tests catch that.
 - **`start(editor)`** runs when the plugin turns on. Use it to follow events, as in `word-count`, or to add a side panel, as in `outline`. Everything registered through `editor` is removed when the plugin turns off. Return a function to clean up anything else, such as a timer.
-- **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note. Only one plugin can offer completions for now, and `links` already does.
+- **`extensions(editor)`** returns CodeMirror extensions, as in `math` and `links`. They apply to every note. For suggestions while typing, call `editor.complete(source)` in `start` instead of adding your own `autocompletion()`. All plugins share one list. See `src/plugins/links/completion.ts` for an example.
 - **`style`** is CSS for the Markdown it adds, usually from `./style.css?inline`. It is in the page while the plugin is on, and in exported pages.
 - **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`.
 
