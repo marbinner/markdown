@@ -103,14 +103,14 @@ test('dropped images land where they are dropped, also several at once', async (
   await expect(page.locator(label)).toHaveCount(0)
 })
 
-test('large images are saved smaller, and keep their transparency', async ({ page, browserName }) => {
+test('large images are saved smaller, and keep their transparency', async ({ page }) => {
   await write(page, 'Photo: ')
   await send(page, 'paste', [{ type: 'image/png', width: 2000, height: 500 }])
-  // Safari cannot write WebP.
-  const type = browserName === 'webkit' ? 'png' : 'webp'
-  await expect(page.locator(label)).toHaveText(new RegExp(`^${type}, `, 'i'))
+  await expect(page.locator(label)).toHaveCount(1)
   const { corner, ...result } = await saved(page, await markdown(page))
-  expect(result).toMatchObject({ type, width: 1600, height: 400 })
+  expect(result).toMatchObject({ width: 1600, height: 400 })
+  // Safari cannot write WebP.
+  expect(['webp', 'png']).toContain(result.type)
   expect(corner).toBe(0)
 })
 

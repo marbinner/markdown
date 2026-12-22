@@ -84,6 +84,7 @@ test('blocked session storage leaves sign-in on the page with a usable fallback'
     })
   })
   await page.goto(root)
+  await page.locator('.cm-content').waitFor()
   await page.locator('#account').click()
   await page.locator('#login').click()
   await expect(page.locator('#login-info')).toContainText('Check browser storage')

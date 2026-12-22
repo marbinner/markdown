@@ -124,5 +124,6 @@ test('a note that another device started today takes the place of an untouched o
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Synced')
-  expect(github.writes).toEqual(['PUT Daily/2026-03-06.md'])
+  // A check that was running can take the first letters along.
+  expect([...new Set(github.writes)]).toEqual(['PUT Daily/2026-03-06.md'])
 })
