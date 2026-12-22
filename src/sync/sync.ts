@@ -1,7 +1,8 @@
 import { renew } from './auth'
 import { GitHub, SignInRequired, type Session } from './github'
 import { binding, restore, seal, type Binding } from './session'
-import { NoteError, reconcile, uploadOne, uploads, type Issues, type Note } from '../notebook/notebook'
+import { NoteError, NotesMissing, reconcile, uploadOne, uploads, type Issues } from './reconcile'
+import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 
 type Hooks = {
@@ -26,6 +27,9 @@ export class Sync {
   private lastCheck = 0
   private written = new Map<string, number>()
   private unreadable: Issues = new Map()
+  // Many notes that vanished from GitHub. Sync waits until the user decides.
+  missing: string[] = []
+  private agreed = new Set<string>()
   // Notes GitHub refused. Wait for an edit, a manual sync or ten minutes.
   private held = new Map<string, { text: string; reason: string; until: number }>()
   private retry = 0
@@ -165,6 +169,8 @@ export class Sync {
     this.requested = false
     this.unreadable.clear()
     this.held.clear()
+    this.missing = []
+    this.agreed.clear()
   }
   private async expire(reason: string) {
     this.resetSession()
@@ -199,8 +205,16 @@ export class Sync {
     }
     const { notes } = this.store
     const before = this.issues
-    this.unreadable = await reconcile(notes, api, this.hooks.changed)
+    const { issues, merged } = await reconcile(notes, api, this.hooks.changed, this.agreed)
+    this.unreadable = issues
+    this.missing = []
+    this.agreed.clear()
     this.lastCheck = Date.now()
+    if (merged.length)
+      this.hooks.message(
+        'Combined your edits with changes from another device in ' +
+          (merged.length === 1 ? merged[0] : merged.length + ' notes'),
+      )
     const preferred = this.preferred
     if (force) {
       if (preferred) this.held.delete(preferred)
@@ -289,6 +303,7 @@ export class Sync {
       this.delay = 30000
       this.retry = 0
     } catch (e) {
+      if (e instanceof NotesMissing) this.missing = e.paths
       const message = e instanceof Error ? e.message : 'Backup failed'
       if (this.problem !== message || force) this.hooks.message(message)
       this.problem = message
@@ -302,5 +317,28 @@ export class Sync {
         void this.run(true)
       }
     }
+  }
+  // Save what was chosen for a conflict, then tell GitHub. The hook reports a
+  // failed save, and Ctrl S tries it again.
+  async settle(...changes: Note[]) {
+    await this.hooks.changed(...changes).catch(() => {})
+    this.edit()
+    await this.run()
+  }
+  // GitHub gets these notes again, as if they were new. If the files come back
+  // by themselves, `sent` tells that they hold our own version.
+  async keepMissing() {
+    const kept: Note[] = []
+    for (const path of this.missing) {
+      const note = this.store.notes.get(path)
+      if (note?.base) kept.push({ ...note, base: undefined, sent: [note.base], dirty: true })
+    }
+    this.missing = []
+    await this.hooks.changed(...kept).catch(() => {})
+    await this.run(true)
+  }
+  async removeMissing() {
+    this.agreed = new Set(this.missing)
+    await this.run(true)
   }
 }

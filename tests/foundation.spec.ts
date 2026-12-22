@@ -441,5 +441,5 @@ test('a deleted note stays recoverable through an hour of writing elsewhere', as
   await page.keyboard.type(':recover')
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: /Precious.md.*Deleted/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Work.md/ })).toHaveCount(50)
+  await expect(page.getByRole('button', { name: /^Work.md/ })).toHaveCount(59)
 })

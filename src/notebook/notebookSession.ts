@@ -4,7 +4,7 @@ import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
 import { moveLinks } from './links'
-import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
+import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
 import type { Store } from './store'
@@ -98,6 +98,15 @@ export function notebookSession(store: Store) {
       }
       view.focus()
     }
+    // Notes arrive one by one from a new device's first sync. Draw the list a
+    // few times a second at most.
+    let drawing: number | undefined
+    function drawSoon() {
+      drawing ??= window.setTimeout(() => {
+        drawing = undefined
+        tree.draw()
+      }, 200)
+    }
     async function changed(...changes: Note[]) {
       const old = current()
       const conflict = changes.find((n) => n.conflict && !n.deleted && !notes.get(n.path)?.conflict)
@@ -109,14 +118,23 @@ export function notebookSession(store: Store) {
         local.cancel()
         selected = conflict.path
         title()
-      } else if (!current() || current().deleted) load(firstNote())
-      else {
+      } else if (!visible(current())) {
+        // A settled conflict puts the text back under its old name. Follow it.
+        const next = changes.find((n) => n.replaces === selected && !n.deleted)
+        if (next) {
+          local.cancel()
+          history.move(selected, next.path)
+          selected = next.path
+          cm.replaceText(next.text, 'external')
+          title()
+        } else load(firstNote())
+      } else {
         if (current().text !== old.text) {
           // Map the writing position through incoming edits just as we do for
           // another tab. Reloading the buffer loses selection and undo history.
           cm.replaceText(current().text, 'external')
         }
-        tree.draw()
+        drawSoon()
       }
       if (conflict) notify('Sync conflict. Review ' + conflict.path)
       try {
@@ -159,24 +177,30 @@ export function notebookSession(store: Store) {
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
-    async function moveOrDelete(note: Note, destination?: string, updateLinks = false) {
-      if (destination === note.path) return
+    async function moveOrDelete(shown: Note, destination?: string, updateLinks = false) {
+      if (destination === shown.path) return
+      // Sync may have updated the entry while the dialog was open.
+      const note = visible(notes.get(shown.path))
       const active = current() === note
-      if (sync.busy || visible(notes.get(note.path)) !== note || (destination && !active))
-        throw new Error('Sync in progress or note changed. Try again.')
+      if (!note || note.text !== shown.text || (destination && !active))
+        throw new Error('This note just changed. Try again.')
       if (destination && notes.has(destination))
         throw new Error('That file already exists or has a pending deletion.')
       // A picker deletion can target a different note. Leave the active
       // buffer and its pending autosave alone in that case.
       if (active) local.cancel()
-      const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
+      const changes: Note[] = [retired(note)]
       const relinked: string[] = []
       if (destination) {
         const texts = updateLinks ? moveLinks(list(), note.path, destination) : new Map<string, string>()
         const text = texts.get(note.path) ?? note.text
         // Change the open buffer in place, so that undo still works afterwards.
         cm.replaceText(text, 'external')
-        const copy = { ...note, text, path: destination, dirty: true, base: undefined, example: false }
+        const copy: Note = { ...note, text, path: destination, dirty: true, example: false }
+        copy.base = copy.sent = undefined
+        // A new name of its own settles a conflict.
+        copy.conflict = undefined
+        if (note.base || note.sent) copy.replaces = note.path
         changes.unshift(copy)
         for (const [path, text] of texts)
           if (path !== note.path) {

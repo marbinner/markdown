@@ -1,17 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  availableName,
-  reconcile,
-  uploadOne,
-  uploads,
-  pending,
-  NoteError,
-  isNote,
-  noteName,
-  type Note,
-  type Remote,
-} from '../src/notebook/notebook.ts'
+import { availableName, isNote, noteName, type Note } from '../src/notebook/notebook.ts'
+import { reconcile, uploadOne, uploads, pending, NoteError, type Remote } from '../src/sync/reconcile.ts'
 import { GitHub, repositories } from '../src/sync/github.ts'
 import worker from '../worker/index.ts'
 import { callbackUrl, clientId } from '../worker/public.ts'
@@ -26,7 +16,7 @@ function fixture() {
   }
   const api: Remote = {
     tree: async () => new Map([['n.md', 'new']]),
-    read: async () => 'remote',
+    read: async (sha) => (sha === 'old' ? 'original' : 'remote'),
     write: async () => 'saved',
   }
   return { notes, note, api, apply }
@@ -102,9 +92,10 @@ test('a stale device cannot delete an updated server file', async () => {
 test('a remote delete preserves an edited draft and removes clean notes', async () => {
   const { notes, api, apply } = fixture()
   notes.set('clean.md', { path: 'clean.md', text: 'clean', base: 'old', cursor: 0 })
-  api.tree = async () => new Map()
+  notes.set('other.md', { path: 'other.md', text: 'other', base: 'other', cursor: 0 })
+  api.tree = async () => new Map([['other.md', 'other']])
   await reconcile(notes, api, apply)
-  assert.deepEqual([...notes.keys()], ['n (local conflict).md'])
+  assert.deepEqual([...notes.keys()], ['other.md', 'n (local conflict).md'])
 })
 test('retries after an ambiguous save do not create a duplicate', async () => {
   const { notes, api, apply } = fixture()
@@ -291,7 +282,7 @@ test('one unreadable file or refused note never stops the others', async (t) => 
     notes.set(path, { path, text: path, cursor: 0, dirty: true })
   const github = new GitHub({ repo: 'me/notes', token: 'test' })
   for (let check = 0; check < 2; check++) {
-    const issues = await reconcile(notes, github, apply)
+    const { issues } = await reconcile(notes, github, apply)
     assert.deepEqual([...issues.keys()], ['latin1.md'])
     assert.match(issues.get('latin1.md')!, /UTF-8/)
   }
@@ -310,7 +301,7 @@ test('one unreadable file or refused note never stops the others', async (t) => 
 test('a deleted original stays on GitHub until its renamed copy has arrived', async () => {
   const { notes, note, api, apply } = fixture()
   note.deleted = true
-  notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true })
+  notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true, replaces: 'n.md' })
   const refused = new Set(['new.md'])
   assert.deepEqual(uploads(notes, refused), [])
   await uploadOne(notes, api, apply, undefined, refused)

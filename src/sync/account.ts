@@ -28,10 +28,11 @@ export function account(sync: Sync, store: Store) {
       <p id="remember-info">Leave unchecked to forget the token on reload. Only save it if you trust everyone using this browser profile.</p>
       <button type="submit" class="accent">Connect private repository</button>
     </form>${configured ? '</details>' : ''}`
+  const signIn = !sync.api || (sync.problem && !sync.missing.length)
   modal(
     sync.api ? 'Private backup' : 'Sign in to GitHub',
     info +
-      (!sync.api || sync.problem ? connect : '') +
+      (signIn ? connect : '') +
       (sync.repo
         ? `<hr><button id="disconnect" class="danger wide">${sync.api ? 'Sign out and clear local notes…' : 'Clear local notes…'}</button>`
         : ''),
@@ -58,7 +59,7 @@ export function account(sync: Sync, store: Store) {
       void sync.run(true)
     }
   }
-  if (!sync.api || sync.problem) {
+  if (signIn) {
     if (sync.repo) {
       const repo = $<HTMLInputElement>('[name=repo]')
       repo.value = sync.repo

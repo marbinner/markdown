@@ -1,4 +1,5 @@
-import { isNote, NoteError, type Note } from '../notebook/notebook.ts'
+import { isNote, type Note } from '../notebook/notebook.ts'
+import { NoteError } from './reconcile.ts'
 
 export type Access = {
   token: string
@@ -42,7 +43,7 @@ function encoded(path: string) {
 // Sending the same note again cannot fix these. Others may still go through.
 const rejected = new Set([413, 422])
 
-async function request(token: string, path: string, method = 'GET', body?: object) {
+async function request(token: string, path: string, method = 'GET', body?: object, expected = 0) {
   const payload = body && JSON.stringify(body)
   const res = await fetch('https://api.github.com' + path, {
     method,
@@ -52,7 +53,7 @@ async function request(token: string, path: string, method = 'GET', body?: objec
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
     body: payload,
     // Leave a note with embedded images enough time on a slow connection.
-    signal: AbortSignal.timeout(20000 + Math.ceil((payload?.length ?? 0) / 50)),
+    signal: AbortSignal.timeout(20000 + Math.ceil((payload?.length ?? expected) / 50)),
   })
   if (!res.ok) {
     if (res.status === 401) throw new SignInRequired()
@@ -64,7 +65,8 @@ async function request(token: string, path: string, method = 'GET', body?: objec
       409: 'The repository changed. Refreshing on the next sync.',
     }
     const text = messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.'
-    throw rejected.has(res.status) ? new NoteError(text) : new Error(text)
+    const error = rejected.has(res.status) ? new NoteError(text) : new Error(text)
+    throw Object.assign(error, { status: res.status })
   }
   return res.json()
 }
@@ -151,6 +153,9 @@ export class GitHub {
   session: Session
   private branch = ''
   private envSha?: string
+  // Versions that our own latest writes replaced, by path.
+  private writes = new Map<string, { old: (string | undefined)[]; now?: string; time: number }>()
+  private sizes = new Map<string, number>()
   // Blobs are immutable. Don't download an unreadable one again on every check.
   private unreadable = new Set<string>()
   repositoryKey?: () => Promise<string | undefined>
@@ -170,8 +175,8 @@ export class GitHub {
     if (!validName(session.repo)) throw new Error('Enter the repository as owner/name.')
     this.session = session
   }
-  private request(path: string, method = 'GET', body?: object) {
-    return request(this.session.token, '/repos/' + this.session.repo + path, method, body)
+  private request(path: string, method = 'GET', body?: object, expected?: number) {
+    return request(this.session.token, '/repos/' + this.session.repo + path, method, body, expected)
   }
   async check() {
     const res = await this.request('')
@@ -198,15 +203,34 @@ export class GitHub {
         (item.size ?? 0) <= 65536
       )
         envSha = item.sha
-      if (item.type === 'blob' && /^100/.test(item.mode) && isNote(item.path))
+      if (item.type === 'blob' && /^100/.test(item.mode) && isNote(item.path)) {
         files.set(item.path, item.sha)
+        this.sizes.set(item.sha, item.size)
+      }
     }
     this.environment(envSha)
+    this.catchUp(files)
     return files
+  }
+  // A file list can lag behind for a moment. Don't mistake a version we just
+  // replaced for somebody else's edit.
+  private catchUp(files: Map<string, string>) {
+    for (const [path, { old, now, time }] of this.writes) {
+      if (Date.now() - time > 60000) this.writes.delete(path)
+      else if (!old.includes(files.get(path))) continue
+      else if (now) files.set(path, now)
+      else files.delete(path)
+    }
   }
   async read(sha: string) {
     if (!this.unreadable.has(sha)) {
-      const result = await this.request('/git/blobs/' + encodeURIComponent(sha))
+      // Up to six downloads share the connection, and base64 adds a third. The
+      // size of an older version is not known, so allow for some images.
+      const expected = 8 * (this.sizes.get(sha) ?? 1e6)
+      const blob = '/git/blobs/' + encodeURIComponent(sha)
+      const result = await this.request(blob, 'GET', undefined, expected).catch((error) => {
+        throw error.status === 404 ? new NoteError('GitHub no longer has this version.') : error
+      })
       try {
         if (result.encoding === 'base64') return decode(result.content)
       } catch {
@@ -233,7 +257,10 @@ export class GitHub {
       if (error?.name !== 'TimeoutError') throw error
       throw new NoteError('The upload timed out. Remove large embedded images or try a faster network.')
     })
-    return note.deleted ? undefined : result.content.sha
+    const now: string | undefined = note.deleted ? undefined : result.content.sha
+    const old = [...(this.writes.get(note.path)?.old ?? []), note.base]
+    this.writes.set(note.path, { old, now, time: Date.now() })
+    return now
   }
   async history(path: string) {
     await this.check()
