@@ -5,6 +5,7 @@ const table = (page: Page) => page.locator('#chapter table')
 
 test('the guide lists its keys next to what they do', async ({ page }) => {
   await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
   await page.locator('#guide-button').click()
   await expect(topics(page).first()).toHaveText('Overview')
   await expect(table(page).first()).toContainText('Ctrl P')
