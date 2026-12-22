@@ -7,7 +7,7 @@ import { returned } from './sync/auth'
 import { repositoryUrl } from './sync/github'
 import { editor } from './editor/editor'
 import { fileActions } from './ui/fileActions'
-import { showStatus, backupDetails } from './sync/status'
+import { showStatus, backupDetails, reviewConflicts } from './sync/status'
 import { files } from './ui/files'
 import { availableName, noteName } from './notebook/notebook'
 import { preview } from './editor/preview'
@@ -139,7 +139,7 @@ export async function start() {
     linked: () => !!sync.repo,
   })
   $('#account').onclick = () => account(sync, store)
-  $('#status').onclick = () => backupDetails(sync, store, openNote, status, failSave)
+  $('#status').onclick = () => backupDetails(sync, store)
   $('#mode').onclick = () => command('togglevim')
   $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
@@ -225,6 +225,7 @@ export async function start() {
     },
     account: () => account(sync, store),
     sync: () => (sync.api ? save() : account(sync, store)),
+    conflicts: () => reviewConflicts(sync, store),
     export: actions.export,
     versions: timeline,
     recover: () => recover(store, (path, text) => add(availableName(path, notes, 'restored'), text)),

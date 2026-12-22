@@ -6,7 +6,8 @@ export interface Note {
   dirty?: boolean
   deleted?: boolean
   example?: boolean
-  conflict?: boolean
+  // Waits for a review. Two windows made it, or else two devices.
+  conflict?: boolean | 'window'
   /** Git blob ids of uploads that GitHub has not confirmed yet. */
   sent?: string[]
   /** Older file on GitHub that this note takes over from, until it has arrived itself. */

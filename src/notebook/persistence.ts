@@ -192,7 +192,7 @@ async function applyBatch(
               text: disk.text,
               cursor: disk.cursor,
               dirty: true,
-              conflict: true,
+              conflict: 'window',
             })
             published.push(copy)
             refreshAfter.push(copy)

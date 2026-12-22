@@ -109,8 +109,17 @@ export function notebookSession(store: Store) {
         local.cancel()
         selected = conflict.path
         title()
-      } else if (!current() || current().deleted) load(firstNote())
-      else {
+      } else if (!visible(current())) {
+        // A settled conflict puts the text back under its old name. Follow it.
+        const next = changes.find((n) => n.replaces === selected && !n.deleted)
+        if (next) {
+          local.cancel()
+          history.move(selected, next.path)
+          selected = next.path
+          cm.replaceText(next.text, 'external')
+          title()
+        } else load(firstNote())
+      } else {
         if (current().text !== old.text) {
           // Map the writing position through incoming edits just as we do for
           // another tab. Reloading the buffer loses selection and undo history.
@@ -180,6 +189,8 @@ export function notebookSession(store: Store) {
         cm.replaceText(text, 'external')
         const copy: Note = { ...note, text, path: destination, dirty: true, example: false }
         copy.base = copy.sent = undefined
+        // A new name of its own settles a conflict.
+        copy.conflict = undefined
         if (note.base || note.sent) copy.replaces = note.path
         changes.unshift(copy)
         for (const [path, text] of texts)

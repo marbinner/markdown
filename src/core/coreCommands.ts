@@ -179,6 +179,11 @@ export const coreCommands = {
     leader: '',
     phrases: 'sync notes, sync with github, save to github, back up notes, push changes, sync files',
   },
+  conflicts: {
+    label: 'Review conflicting notes',
+    phrases:
+      'sync conflict, resolve conflicts, merge versions, compare versions, side by side, local conflict',
+  },
   repo: {
     label: 'Open private GitHub repository',
     phrases:

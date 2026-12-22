@@ -1,0 +1,108 @@
+/* Blue marks the other device and green this one, in both layouts. */
+#versions {
+  --other: var(--blue);
+  --this: var(--accent);
+  margin-bottom: 14px;
+}
+dialog:has(#sides) {
+  width: min(1100px, 96vw);
+}
+#sides {
+  display: flex;
+  gap: 30px;
+  border: 1px solid var(--border);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+  font-weight: 560;
+}
+#sides span {
+  flex: 1;
+  padding: 8px 12px;
+  color: var(--other);
+}
+#sides span + span {
+  color: var(--this);
+}
+#diff {
+  max-height: 52dvh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 0 0 8px 8px;
+  background: var(--editor);
+}
+#versions .cm-focused {
+  outline: 0;
+}
+#versions .cm-scroller {
+  font: 13px/1.65 var(--mono);
+}
+#versions :is(.cm-line, .cm-deletedChunk) {
+  padding-inline: 12px;
+}
+#versions :is(.cm-merge-a .cm-changedLine, .cm-deletedChunk) {
+  background: color-mix(in srgb, var(--other) 9%, transparent);
+}
+#versions .cm-merge-b .cm-changedLine {
+  background: color-mix(in srgb, var(--this) 9%, transparent);
+}
+#versions :is(.cm-merge-a .cm-changedText, .cm-deletedText) {
+  background: color-mix(in srgb, var(--other) 24%, transparent);
+}
+#versions .cm-merge-b .cm-changedText {
+  background: color-mix(in srgb, var(--this) 24%, transparent);
+}
+#versions .cm-collapsedLines {
+  padding: 3px 12px;
+  background: var(--soft);
+  color: var(--muted);
+  font:
+    12px/1.65 Inter,
+    system-ui,
+    sans-serif;
+}
+#versions .cm-collapsedLines::before,
+#versions .cm-collapsedLines::after {
+  content: none;
+}
+#versions .cm-merge-revert {
+  width: 30px;
+}
+#versions .cm-merge-revert button {
+  padding: 0;
+  line-height: 21px;
+  color: var(--other);
+}
+#versions .cm-chunkButtons {
+  position: static;
+  display: flex;
+  gap: 6px;
+  padding: 6px 0;
+}
+#versions .cm-chunkButtons button {
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    500 12px Inter,
+    system-ui,
+    sans-serif;
+}
+@media (max-width: 740px) {
+  #sides {
+    gap: 0;
+    font-size: 12px;
+  }
+  dialog:has(#sides) {
+    padding: 16px;
+  }
+  #diff {
+    max-height: 44dvh;
+  }
+  #versions ~ .actions {
+    flex-direction: column-reverse;
+  }
+}

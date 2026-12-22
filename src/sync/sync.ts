@@ -317,7 +317,15 @@ export class Sync {
         void this.run(true)
       }
     }
-  } // GitHub gets these notes again, as if they were new.
+  }
+  // Save what was chosen for a conflict, then tell GitHub. A failed save is
+  // reported by the hook, and Ctrl S tries it again.
+  async settle(...changes: Note[]) {
+    await this.hooks.changed(...changes).catch(() => {})
+    this.edit()
+    await this.run()
+  }
+  // GitHub gets these notes again, as if they were new.
   async keepMissing() {
     const kept: Note[] = []
     for (const path of this.missing) {

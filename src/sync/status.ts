@@ -1,9 +1,10 @@
 import { account } from './account'
+import { conflicts } from '../notebook/conflicts'
 import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 import type { Sync } from './sync'
 import { icon, type Icon } from '../ui/icons'
-import { $, body, modal, dialog, notify } from '../ui/ui'
+import { $, dialog, message, modal, notify } from '../ui/ui'
 
 export function showStatus(sync: Sync, store: Store, current: Note, saving: boolean) {
   const el = $('#status')
@@ -15,7 +16,7 @@ export function showStatus(sync: Sync, store: Store, current: Note, saving: bool
   } else if (sync.missing.length) {
     name = 'TriangleAlert'
     label = 'Sync paused'
-  } else if ([...store.notes.values()].some((n) => n.conflict && !n.deleted)) {
+  } else if (conflicts(store.notes).length) {
     name = 'TriangleAlert'
     label = 'Conflict'
   } else if (!navigator.onLine) {
@@ -83,36 +84,16 @@ function askMissing(sync: Sync) {
   $('#keep-notes').focus()
 }
 
-export function backupDetails(
-  sync: Sync,
-  store: Store,
-  openNote: (path: string) => void,
-  status: () => void,
-  failSave: (e: unknown) => void,
-) {
-  if (sync.missing.length) return askMissing(sync)
-  const conflicts = [...store.notes.values()].filter((n) => n.conflict && !n.deleted)
-  if (!conflicts.length) {
-    account(sync, store)
-    return
-  }
-  modal(
-    'Review conflicting notes',
-    '<p>Another device changed or deleted these notes. Open each one to review it. Both versions are kept when available.</p>',
+export function backupDetails(sync: Sync, store: Store) {
+  if (sync.missing.length) askMissing(sync)
+  else if (conflicts(store.notes).length) reviewConflicts(sync, store)
+  else account(sync, store)
+}
+
+// The side-by-side view is rarely needed, so load it on demand.
+export function reviewConflicts(sync: Sync, store: Store) {
+  import('./review').then(
+    ({ review }) => review(sync, store),
+    (error) => notify('Could not open the review. ' + message(error)),
   )
-  for (const n of conflicts) {
-    const button = document.createElement('button')
-    button.className = 'item'
-    button.textContent = n.path
-    button.onclick = () => {
-      dialog.close()
-      // Sync or the agent may have changed the file while the dialog was open.
-      const latest = store.notes.get(n.path)
-      if (latest?.conflict && !latest.deleted)
-        void store.apply({ ...latest, conflict: false }).catch(failSave)
-      openNote(n.path)
-      status()
-    }
-    body.append(button)
-  }
 }
