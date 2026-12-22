@@ -32,16 +32,21 @@ export function find({ text, at }: Pick<Place, 'text' | 'at'>, now: string) {
 
 // Whatever needs lines of its own.
 const block = /\n|^(?:#{1,6}\s|>|\$\$|\||!\[|[-*+]\s|\d+[.)]\s)/
+// A rule or a mark around code or an equation, which breaks with more on its line.
+const alone = /^[\s>]*(?:---|```|~~~)|(?:\$\$|\\\])\s*$/
 const empty = /^[\s>]*$/
+const heading = /^[\s>]*#{1,6}\s/
 // The next item of a list ends a paragraph, too.
-const ends = /^[\s>]*(?:$|[-*+]\s|\d+[.)]\s)/
+const ends = /^[\s>]*(?:$|#{1,6}\s|[-*+]\s|\d+[.)]\s)/
 
 /**
  * Put Markdown into a note. A phrase goes right there, anything longer below the
  * paragraph, inside the same quote or list item. Tells where it starts.
  */
 export function insertAt(text: string, at: number, markdown: string) {
-  if (!block.test(markdown)) {
+  const start = text.slice(0, at).lastIndexOf('\n') + 1
+  const [line, ...below] = text.slice(start).split('\n')
+  if (!block.test(markdown) && !alone.test(line)) {
     const before = /[^\s([{]$/.test(text.slice(0, at)) ? ' ' : ''
     const after = /^[^\s)\]},.;:!?]/.test(text.slice(at)) ? ' ' : ''
     const from = at + before.length
@@ -50,13 +55,11 @@ export function insertAt(text: string, at: number, markdown: string) {
       from,
     }
   }
-  const start = text.slice(0, at).lastIndexOf('\n') + 1
-  const [line, ...below] = text.slice(start).split('\n')
   const mark = container.exec(line)![0]
   const inside = mark.replace(/[^\s>]/g, ' ')
   // An empty line or list item is waiting for the text.
   const waiting = line === mark
-  const rest = below.findIndex((next) => ends.test(next))
+  const rest = heading.test(line) ? 0 : below.findIndex((next) => ends.test(next))
   const lines = waiting ? [] : [line, ...below.slice(0, rest < 0 ? undefined : rest)]
   const tail = waiting ? below : below.slice(lines.length - 1)
   const above = text.slice(0, start).split('\n').slice(0, -1).concat(lines)

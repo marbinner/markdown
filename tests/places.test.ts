@@ -70,3 +70,16 @@ test('text stays inside the quote or the list item around the place', () => {
   assert.equal(insert('- One|\n- Two', two), '- One\n\n  New.\n\n  $$\n  x\n  $$\n\n- Two')
   assert.equal(insert('- One\n- |', two), '- One\n- New.\n\n  $$\n  x\n  $$')
 })
+
+test('a heading is no part of the paragraph next to it', () => {
+  const two = 'New.\n\nText.'
+  assert.equal(insert('# Tit|le\nOne.', two), '# Title\n\nNew.\n\nText.\n\nOne.')
+  assert.equal(insert('One|.\n# Title', two), 'One.\n\nNew.\n\nText.\n\n# Title')
+})
+
+test('nothing joins a line that only works alone', () => {
+  assert.equal(insert('$$\nx\n$$|\n\nTwo.', '$y$'), '$$\nx\n$$\n\n$y$\n\nTwo.')
+  assert.equal(insert('\\[\nx\n\\]|', '$y$'), '\\[\nx\n\\]\n\n$y$')
+  assert.equal(insert('-|--\ntitle: One\n---\n\nTwo.', '$y$'), '---\ntitle: One\n---\n\n$y$\n\nTwo.')
+  assert.equal(insert('```js|\nx\n```', '$y$'), '```js\nx\n```\n\n$y$')
+})

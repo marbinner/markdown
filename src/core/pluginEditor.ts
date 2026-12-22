@@ -1,5 +1,5 @@
 import { isolateHistory } from '@codemirror/commands'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, findClusterBreak } from '@codemirror/state'
 import type { connectAgent } from '../agent/bridge'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
@@ -172,10 +172,10 @@ export function pluginEditors({
       place() {
         if (locked()) return
         const { doc, selection } = view.state
-        const line = doc.lineAt(selection.main.to)
+        const { to } = selection.main
+        const { from, text } = doc.lineAt(to)
         // Vim's cursor is on a character, not between two.
-        const beside = cm.position().mode === 'normal' ? 1 : 0
-        const at = Math.min(selection.main.to + beside, line.to)
+        const at = cm.position().mode === 'normal' ? from + findClusterBreak(text, to - from) : to
         const formula = formulaAt(view.state, at)
         const place = session.addPlace(session.current().path, doc.toString(), formula?.to ?? at)
         scope(place.release)
