@@ -150,8 +150,9 @@ article > :first-child {
 .live-block {
   contain: inline-size;
 }
-/* KaTeX draws tags on top of a wide equation. Put them behind it, and center a
-   short one with an equal space in front. Not across several lines, though. */
+/* KaTeX draws tags on top of a wide equation. Put them after it instead, with
+   an equal space in front to center a short one. An equation with line breaks
+   outside of an environment has to keep the layout of KaTeX. */
 @media screen {
   :is(article, .live-block) .katex-html:has(> .katex-tag):not(:has(> .katex-newline)) {
     display: flex;

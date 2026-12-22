@@ -33,8 +33,11 @@ export type Equation = {
   open: boolean
   /** What to show while editing, unless the finished markup will do. */
   preview?: string
+  /** What is wrong, in plain words. */
   error?: string
+  /** Only closing marks or arguments are missing. */
   unfinished?: boolean
+  /** The first number in it. */
   number?: number
   /** Broken for now, but the other equations keep their numbers. */
   held?: boolean
@@ -267,6 +270,7 @@ export function renderer(input: string) {
       start = i + 1
     }
     settle()
+    // Macros can contain references, too.
     if (/ref/.test(source + input)) for (const block of blocks) fillReferences(block, env.labels)
     return blocks
   }
