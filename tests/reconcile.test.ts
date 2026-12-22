@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import type { Note } from '../src/notebook/notebook.ts'
-import { blobId, NoteError, reconcile, uploadOne, type Remote } from '../src/sync/reconcile.ts'
+import { retired, type Note } from '../src/notebook/notebook.ts'
+import { blobId, NoteError, reconcile, uploadOne, uploads, type Remote } from '../src/sync/reconcile.ts'
 import { GitHub } from '../src/sync/github.ts'
 
 // A device and a repository that names versions after their content, like Git.
@@ -207,4 +207,20 @@ test('without the last synced version, both versions are kept', async () => {
   api.read = read
   await sync()
   assert.equal(notes.get('n.md')?.text, 'ONE\n\nTWO\n\nthree')
+})
+
+test('a refused note holds back only the file it was renamed from', async () => {
+  const { notes, apply } = await setup({ 'old.md': 'long', 'other.md': 'other' })
+  const [old, other] = [notes.get('old.md')!, notes.get('other.md')!]
+  await apply(
+    { path: 'new.md', text: 'long', cursor: 0, dirty: true, replaces: 'old.md' },
+    retired(old),
+    retired(other),
+  )
+  const paths = (skip: string[]) => uploads(notes, new Set(skip)).map((n) => n.path)
+  assert.deepEqual(paths(['new.md']), ['other.md'])
+  assert.deepEqual(paths([]), ['new.md', 'other.md'])
+  // Deleting the new note as well leaves nothing to wait for.
+  await apply(retired(notes.get('new.md')!))
+  assert.deepEqual(paths([]), ['old.md', 'other.md'])
 })

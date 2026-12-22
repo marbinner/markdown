@@ -11,12 +11,12 @@ export function pending(notes: Map<string, Note>) {
     .sort((a, b) => Number(!!a.deleted) - Number(!!b.deleted))
 }
 
-// What can go to GitHub now. Keep a deleted original there until every new copy
-// has arrived, even if GitHub refuses the renamed note.
+// What can go to GitHub now. After a rename, the old file stays there until the
+// new one has arrived, even if GitHub refuses it.
 export function uploads(notes: Map<string, Note>, skip: Pick<Set<string>, 'has'> = new Set()) {
   const queue = pending(notes)
-  const unsaved = queue.some((n) => !n.deleted && !n.base)
-  return queue.filter((n) => !skip.has(n.path) && !(n.deleted && n.base && unsaved))
+  const needed = new Set(queue.map((n) => !n.deleted && n.replaces))
+  return queue.filter((n) => !skip.has(n.path) && !(n.deleted && needed.has(n.path)))
 }
 
 // A problem with a single note. The rest of the notebook can still sync.
@@ -43,6 +43,7 @@ export async function blobId(text: string) {
 }
 
 type Apply = (...changes: Note[]) => Promise<void>
+const arrived = { sent: undefined, replaces: undefined }
 // A deleted note with no base and no dirty flag can be forgotten.
 function removed(path: string): Note {
   return { path, text: '', cursor: 0, deleted: true }
@@ -89,7 +90,7 @@ export async function reconcile(notes: Map<string, Note>, api: Remote, apply: Ap
     if (local && ours) {
       // Our own upload arrived, but its reply did not. Later edits build on it.
       const dirty = !!local.deleted || local.text !== text
-      await apply({ ...local, base: sha, sent: undefined, dirty })
+      await apply({ ...local, ...arrived, base: sha, dirty })
     } else if (local && edited(local) && (!sha || local.text !== text)) {
       const combined = original === undefined ? undefined : merge(original, local.text, text)
       if (combined !== undefined) {
@@ -139,5 +140,5 @@ export async function uploadOne(
   const current = notes.get(sent.path)
   if (!current || (current.deleted && sent.deleted)) return apply(removed(sent.path))
   const changed = sent.text !== current.text || !!sent.deleted !== !!current.deleted
-  await apply({ ...current, base: sha, sent: undefined, dirty: changed })
+  await apply({ ...current, ...arrived, base: sha, dirty: changed })
 }

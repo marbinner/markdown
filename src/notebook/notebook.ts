@@ -9,6 +9,8 @@ export interface Note {
   conflict?: boolean
   /** Git blob ids of uploads that GitHub has not confirmed yet. */
   sent?: string[]
+  /** Older file on GitHub that this note takes over from, until it has arrived itself. */
+  replaces?: string
 }
 
 export function visible(note?: Note) {

@@ -159,11 +159,13 @@ export function notebookSession(store: Store) {
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
-    async function moveOrDelete(note: Note, destination?: string, updateLinks = false) {
-      if (destination === note.path) return
+    async function moveOrDelete(shown: Note, destination?: string, updateLinks = false) {
+      if (destination === shown.path) return
+      // Sync may have updated the entry while the dialog was open.
+      const note = visible(notes.get(shown.path))
       const active = current() === note
-      if (sync.busy || visible(notes.get(note.path)) !== note || (destination && !active))
-        throw new Error('Sync in progress or note changed. Try again.')
+      if (!note || note.text !== shown.text || (destination && !active))
+        throw new Error('This note just changed. Try again.')
       if (destination && notes.has(destination))
         throw new Error('That file already exists or has a pending deletion.')
       // A picker deletion can target a different note. Leave the active
@@ -178,6 +180,7 @@ export function notebookSession(store: Store) {
         cm.replaceText(text, 'external')
         const copy: Note = { ...note, text, path: destination, dirty: true, example: false }
         copy.base = copy.sent = undefined
+        if (note.base || note.sent) copy.replaces = note.path
         changes.unshift(copy)
         for (const [path, text] of texts)
           if (path !== note.path) {

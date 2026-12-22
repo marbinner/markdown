@@ -300,7 +300,7 @@ test('one unreadable file or refused note never stops the others', async (t) => 
 test('a deleted original stays on GitHub until its renamed copy has arrived', async () => {
   const { notes, note, api, apply } = fixture()
   note.deleted = true
-  notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true })
+  notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true, replaces: 'n.md' })
   const refused = new Set(['new.md'])
   assert.deepEqual(uploads(notes, refused), [])
   await uploadOne(notes, api, apply, undefined, refused)
