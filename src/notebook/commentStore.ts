@@ -59,13 +59,14 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     await save(path, edit)
     channel?.postMessage(path)
   }
-  /** Comments from another window. The places in this one are newer. */
+  /** Comments from another window, which may be ahead of the text in this one. */
   async function refresh(path: string) {
     const saved = parse(await db.get('meta', keyOf(path)))
     set(
       path,
       saved.map((comment) => all(path).find(({ id }) => id === comment.id) ?? comment),
     )
+    settle(path)
     tell(path)
   }
   async function load() {
@@ -113,14 +114,15 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
         .sort((a, b) => a.from - b.from),
     /** Look for the passages again, after the note has changed without `follow`. */
     settle,
-    /** Move the comments along with an edit of the text. */
+    /** Move the comments along with an edit of the text. Tells whether there are any. */
     follow(path: string, changes: ChangeDesc, doc: Text) {
-      if (!lists.has(path)) return
+      if (!lists.has(path)) return false
       set(
         path,
         all(path).map((comment) => follow(comment, changes, doc)),
       )
       shifted.add(path)
+      return true
     },
     add,
     remove,

@@ -80,10 +80,43 @@ test('a comment goes away with its passage and comes back with an undo', () => {
   assert.equal(edit(comment, [at + end, 10, ''], [at + end, 0, quote.slice(end)]).passage, quote)
 })
 
-test('a comment moves along when its passage is cut and pasted', () => {
+test('a comment moves along when its passage is cut and pasted, or dragged', () => {
   const comment = on(quote)
   const moved = edit(comment, [at, quote.length, ''], [0, 0, quote + '\n\n'])
   assert.deepEqual([moved.lost, moved.from], [false, 0])
+  // Dragging does both in one edit.
+  const doc = Text.of(text.split('\n'))
+  const drag = ChangeSet.of(
+    [
+      { from: 0, insert: quote + '\n\n' },
+      { from: at, to: at + quote.length },
+    ],
+    doc.length,
+  )
+  const dragged = follow(comment, drag, drag.apply(doc))
+  assert.deepEqual([dragged.lost, dragged.from], [false, 0])
+})
+
+test('a comment that lost its passage stays inside of a note that gets shorter', () => {
+  const comment = on('by the same argument')
+  // Most of the passage goes, together with most of the note before it.
+  const cut: [number, number, string] = [2, comment.from + 12, '']
+  const gone = edit(comment, cut)
+  assert.ok(gone.lost)
+  assert.ok(gone.from <= text.length - cut[1])
+  assert.ok(edit(comment, cut, [0, 0, 'More']).lost)
+  const back = edit(comment, cut, [2, 0, text.slice(2, 2 + cut[1])])
+  assert.deepEqual([back.lost, back.from], [false, comment.from])
+  // The same after a change from elsewhere.
+  const other = place(comment, 'Short')
+  assert.ok(other.lost && other.from <= 5)
+})
+
+test('a comment comes back when an undo only removes something', () => {
+  const comment = on('converges')
+  const typo: [number, number, string] = [comment.from + 3, 0, ' ']
+  assert.ok(edit(comment, typo).lost)
+  assert.equal(edit(comment, typo, [comment.from + 3, 1, '']).lost, false)
 })
 
 test('a comment is done once the note says what it suggests', () => {
@@ -116,6 +149,26 @@ test('a comment never points at something else', () => {
   assert.ok(place(comment, 'x '.repeat(30) + more + 'y '.repeat(30)).lost, 'it could be any of them')
   const short = newComment('Let $x$ be real.', { from: 4, to: 7 }, { kind: 'question', text: 'Why?' })
   assert.ok(place(short, 'A different text about $x$ and more.').lost)
+})
+
+test('a comment without its passage does not go to similar words elsewhere', () => {
+  // The same words stand in both paragraphs, and the ones around them are similar.
+  const interval = '$[0, 1]$. Then'
+  const [first, second] = [text.indexOf(interval), text.lastIndexOf(interval)]
+  const comment = on(interval, {}, second)
+  const sentence = text.indexOf('Let $g$')
+  const cut: [number, number, string] = [sentence, text.length - sentence - 1, '']
+  assert.ok(edit(comment, cut).lost)
+  assert.ok(edit(comment, cut, [first - 3, 0, 'all of ']).lost, 'after an edit near the others')
+  assert.ok(place(comment, text.slice(0, sentence)).lost, 'nor after a change from elsewhere')
+  const undone = edit(
+    comment,
+    cut,
+    [first - 3, 0, 'x'],
+    [first - 3, 1, ''],
+    [sentence, 0, text.slice(sentence, -1)],
+  )
+  assert.deepEqual([undone.lost, undone.from], [false, second])
 })
 
 test('only comments are read from storage', () => {

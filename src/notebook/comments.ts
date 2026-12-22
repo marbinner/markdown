@@ -28,9 +28,7 @@ type Slice = (from: number, to: number) => string
 
 /** How much of the text around a passage to remember. */
 const around = 40
-/** So much of it has to be the same before a passage counts as found. */
-const enough = 8
-/** A longer passage that is there only once needs nothing around it. */
+/** A passage of this length that is there only once needs nothing around it. */
 const telling = 20
 
 export const endOf = ({ from, passage }: Comment) => from + passage.length
@@ -60,7 +58,7 @@ function done(replacement: string | undefined, slice: Slice, from: number, passa
 function anchor(comment: Comment, slice: Slice, from: number, to: number): Comment {
   const passage = slice(from, to)
   if (!survives(comment.quote, passage) || done(comment.replacement, slice, from, passage))
-    return { ...comment, lost: true }
+    return { ...comment, from, lost: true }
   const before = slice(Math.max(0, from - around), from)
   return { ...comment, from, passage, before, after: slice(to, to + around), lost: false }
 }
@@ -73,7 +71,7 @@ function shared(a: string, b: string) {
 }
 const reversed = (text: string) => [...text].reverse().join('')
 
-/** The one place where a passage stands between the same words as before. */
+/** The one place where a passage stands and at least half of what is around it is the same. */
 function find(text: string, passage: string, { from, before, after }: Comment) {
   const fits = (at: number) => {
     const end = at + passage.length
@@ -91,7 +89,7 @@ function find(text: string, passage: string, { from, before, after }: Comment) {
     tied = fit === best.fit || (tied && fit < best.fit)
     if (fit > best.fit) best = { at, fit }
   }
-  const sure = best.fit >= Math.min(enough, all) || (count === 1 && passage.length >= telling)
+  const sure = 2 * best.fit >= all || (count === 1 && passage.length >= telling)
   return sure && !tied ? best.at : -1
 }
 
@@ -104,25 +102,26 @@ export function place(comment: Comment, text: string): Comment {
     const from = find(text, words, comment)
     if (from >= 0) return anchor(comment, slice, from, from + words.length)
   }
-  return { ...comment, lost: true }
+  return { ...comment, from: Math.min(comment.from, text.length), lost: true }
 }
 
-/** Look for a lost passage in what an edit has put into the note. */
+/** Look for a lost passage where an edit has just changed the note. */
 function returned(comment: Comment, changes: ChangeDesc, doc: Text): Comment {
   const reach = Math.max(comment.quote.length, comment.passage.length) + around
-  let found = { ...comment, from: changes.mapPos(comment.from) }
+  let found = comment
   changes.iterChangedRanges((_from, _to, start, end) => {
-    if (!found.lost || start === end) return
+    if (!found.lost) return
     const first = Math.max(0, start - reach)
     const near = place({ ...found, from: found.from - first }, doc.sliceString(first, end + reach))
-    if (!near.lost) found = { ...near, from: near.from + first }
+    const back = { ...near, from: near.from + first }
+    // Words beside the edit have been there before, so they are not the passage.
+    if (!near.lost && back.from < end && endOf(back) > start) found = back
   })
   return found
 }
 
-/** Keep a comment on its passage while someone edits the note. */
-export function follow(comment: Comment, changes: ChangeDesc, doc: Text): Comment {
-  if (comment.lost) return returned(comment, changes, doc)
+/** Find out what an edit has left of the passage. */
+function mapped(comment: Comment, changes: ChangeDesc, doc: Text): Comment {
   const { quote, passage } = comment
   const slice: Slice = (from, to) => doc.sliceString(from, to)
   // What someone writes right before or after the passage does not belong to it,
@@ -139,6 +138,14 @@ export function follow(comment: Comment, changes: ChangeDesc, doc: Text): Commen
     if (at >= 0) [from, to] = [first + at, first + at + quote.length]
   }
   return anchor(comment, slice, from, to)
+}
+
+/** Keep a comment on its passage while someone edits the note. */
+export function follow(comment: Comment, changes: ChangeDesc, doc: Text): Comment {
+  const moved = comment.lost
+    ? { ...comment, from: changes.mapPos(comment.from) }
+    : mapped(comment, changes, doc)
+  return moved.lost ? returned(moved, changes, doc) : moved
 }
 
 /** Comment on what is between two offsets of a text. */
