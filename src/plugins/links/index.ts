@@ -1,10 +1,13 @@
 import { ViewPlugin, type EditorView } from '@codemirror/view'
+import { touch } from '../../core/config'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { findLinks, headingLine, labelLine, resolveLink, type Target } from '../../notebook/links'
 import { lineFeeds } from '../../notebook/notebook'
 import { equationAddress, labelOf, referenceAt } from '../../render/equations'
 import { linkSuggestions } from './completion'
+import { openButton } from './open'
+import './style.css'
 
 function follow(editor: PluginEditor, target: Target) {
   if ('url' in target) {
@@ -25,8 +28,8 @@ function follow(editor: PluginEditor, target: Target) {
   editor.notify(`There is no ${label ? 'label' : 'heading'} “${label ?? heading}” in ${path}`)
 }
 
-function linkAt(editor: PluginEditor, offset: number) {
-  const note = { path: editor.position().path, text: editor.text() }
+function linkAt(editor: PluginEditor, offset: number, text = editor.text()) {
+  const note = { path: editor.position().path, text }
   const label = referenceAt(note.text, offset)
   if (label) return { path: note.path, heading: equationAddress(label) }
   return findLinks(note).find(({ from, to }) => from <= offset && to >= offset)?.target
@@ -125,6 +128,12 @@ export const links: Plugin = {
       },
     },
   },
-  extensions: (editor) => ViewPlugin.define((view) => clicks(view, editor)),
+  extensions(editor) {
+    const open = (target?: Target) => target && follow(editor, target)
+    return [
+      ViewPlugin.define((view) => clicks(view, editor)),
+      touch() ? openButton((text, offset) => linkAt(editor, offset, text), open) : [],
+    ]
+  },
   start: (editor) => void editor.complete(linkSuggestions(editor)),
 }

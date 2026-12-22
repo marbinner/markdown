@@ -1,0 +1,19 @@
+#editor .cm-tooltip.open-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  color: var(--accent);
+  font:
+    500 14px/1 Inter,
+    system-ui,
+    sans-serif;
+}
+.open-link svg {
+  width: 16px;
+  height: 16px;
+}
