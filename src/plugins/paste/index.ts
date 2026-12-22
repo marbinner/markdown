@@ -1,8 +1,10 @@
-import { ViewPlugin, type EditorView } from '@codemirror/view'
+import type { SelectionRange } from '@codemirror/state'
+import { ViewPlugin, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { getCM, Vim } from '@replit/codemirror-vim'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { dataUrl } from '../../render/export'
+import { compact } from './compact'
 
 function destination(text: string) {
   if (!/^https?:\/\/[^\s<>]+$/i.test(text)) return
@@ -14,17 +16,41 @@ function destination(text: string) {
   }
 }
 
+const isImage = ({ type }: File) => type.startsWith('image/')
+// The editor inserts plain text itself, and notes can be imported.
+const isText = ({ type, name }: File) =>
+  type.startsWith('text/') || /\.(md|markdown|txt|tex|zip)$/i.test(name)
+
 function handlers(view: EditorView, editor: PluginEditor) {
-  function insert(markdown: string, from: number, to: number) {
+  // Where images go once they are ready. People can keep typing until then.
+  const targets = new Set<{ range: SelectionRange }>()
+  let closed = false
+
+  function insert(markdown: string, { from, to }: SelectionRange, select = true) {
     const cm = getCM(view)
-    if (cm?.state.vim?.visualMode) Vim.handleKey(cm, '<Esc>', 'user')
+    if (select && cm?.state.vim?.visualMode) Vim.handleKey(cm, '<Esc>', 'user')
     view.dispatch({
       changes: { from, to, insert: markdown },
-      selection: { anchor: from + markdown.length },
+      selection: select ? { anchor: from + markdown.length } : undefined,
       userEvent: 'input.paste',
-      scrollIntoView: true,
+      scrollIntoView: select,
     })
-    view.focus()
+    if (select) view.focus()
+  }
+  async function embed(images: File[]) {
+    const target = { range: view.state.selection.main }
+    targets.add(target)
+    try {
+      const sources = await Promise.all(images.map(async (file) => dataUrl(await compact(file))))
+      if (closed) return editor.notify('Another note is open now. Add the image again.')
+      const { range } = target
+      const markdown = sources.map((src) => `![Image](${src})`).join('\n\n')
+      insert(markdown, range, view.state.selection.main.eq(range))
+    } catch {
+      editor.notify('Could not read this image.')
+    } finally {
+      targets.delete(target)
+    }
   }
   // Normal-mode Ctrl V starts a Vim block. With text already selected,
   // leave the native paste shortcut to the browser so it sends a paste event.
@@ -38,41 +64,57 @@ function handlers(view: EditorView, editor: PluginEditor) {
     )
       e.stopPropagation()
   }
-  async function paste(e: ClipboardEvent) {
+  function paste(e: ClipboardEvent) {
     const data = e.clipboardData
     if (!data || !(e.target instanceof Node && view.contentDOM.contains(e.target))) return
+    const images = [...data.files].filter(isImage)
+    if (images.length) {
+      take(e)
+      return void embed(images)
+    }
     const { doc, selection } = view.state
     const { from, to, empty } = selection.main
-    const image = [...data.files].find((file) => /^image\/(png|jpeg|gif|webp)$/.test(file.type))
-    if (image) {
-      e.preventDefault()
-      e.stopPropagation()
-      const target = editor.position().path
-      try {
-        const src = await dataUrl(image)
-        if (editor.position().path !== target || view.state.doc !== doc)
-          return editor.notify('Note changed. Paste the image again.')
-        insert('![Image](' + src + ')', from, to)
-      } catch {
-        editor.notify('Could not read this image.')
-      }
-      return
-    }
     if (empty || selection.ranges.length !== 1) return
     const link = destination(data.getData('text/plain').trim())
     if (!link) return
+    take(e)
+    const label = doc.sliceString(from, to).replace(/[\[\]\\]/g, '\\$&')
+    insert('[' + label + '](' + link + ')', selection.main)
+  }
+  function drop(e: DragEvent) {
+    const files = [...(e.dataTransfer?.files ?? [])]
+    const images = files.filter(isImage)
+    if (e.defaultPrevented || !files.length || (!images.length && files.some(isText))) return
+    take(e)
+    if (!images.length) return editor.notify('Drop an image or a Markdown file here.')
+    view.dispatch({
+      selection: { anchor: view.posAtCoords({ x: e.clientX, y: e.clientY }, false) },
+      userEvent: 'select.pointer',
+    })
+    void embed(images)
+  }
+  // Without this, the browser opens the file instead.
+  function dragover(e: DragEvent) {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+  }
+  function take(e: Event) {
     e.preventDefault()
     e.stopPropagation()
-    const label = doc.sliceString(from, to).replace(/[\[\]\\]/g, '\\$&')
-    insert('[' + label + '](' + link + ')', from, to)
   }
-  // Capture both events, so they arrive here before Vim sees them.
-  view.dom.addEventListener('keydown', keydown, true)
-  view.dom.addEventListener('paste', paste, true)
+  // Capture the events, so they arrive here before Vim and the editor see them.
+  const listening = new AbortController()
+  const options = { capture: true, signal: listening.signal }
+  view.dom.addEventListener('keydown', keydown, options)
+  view.dom.addEventListener('paste', paste, options)
+  view.dom.addEventListener('drop', drop, options)
+  view.dom.addEventListener('dragover', dragover, options)
   return {
+    update({ changes }: ViewUpdate) {
+      for (const target of targets) target.range = target.range.map(changes, -1)
+    },
     destroy() {
-      view.dom.removeEventListener('keydown', keydown, true)
-      view.dom.removeEventListener('paste', paste, true)
+      closed = true
+      listening.abort()
     },
   }
 }
@@ -80,6 +122,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
 export const paste: Plugin = {
   id: 'paste',
   label: 'Smart paste',
-  description: 'Embeds pasted images and turns the selected text into a link when you paste an address.',
+  description:
+    'Embeds the images that you paste or drop, and turns the selected text into a link when you paste an address.',
   extensions: (editor) => ViewPlugin.define((view) => handlers(view, editor)),
 }
