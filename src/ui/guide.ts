@@ -1,4 +1,5 @@
 import markdown from '../../docs/guide.md?raw'
+import { touch } from '../core/config'
 import { $, modal } from './ui'
 import './styles/guide.css'
 
@@ -18,6 +19,18 @@ export function readGuide(topic?: string) {
   const chapter = chapters.get(topic)
   if (!chapter) throw new Error('Choose a topic from ' + topics.join(', '))
   return chapter
+}
+
+// A phone has no keys to press. Leave out the columns about them, and tables
+// that are about nothing else.
+function withoutKeys(content: HTMLElement) {
+  for (const table of content.querySelectorAll('table')) {
+    const { cells } = table.rows[0]
+    const at = [...cells].findIndex(({ textContent }) => /^(Keys|Press)$/.test(textContent!))
+    if (at < 0) continue
+    if (cells.length < 3) table.remove()
+    else for (const row of table.rows) row.cells[at].remove()
+  }
 }
 
 export async function showGuide() {
@@ -41,9 +54,12 @@ export async function showGuide() {
     content.innerHTML = render(readGuide(topic))
       .map((block) => block.html)
       .join('')
+    if (touch()) withoutKeys(content)
     content.scrollTop = 0
   }
-  for (const topic of topics) {
+  const isKeys = (topic: string) => topic === 'Shortcuts'
+  const order = touch() ? [...topics.filter((t) => !isKeys(t)), ...topics.filter(isKeys)] : topics
+  for (const topic of order) {
     const button = document.createElement('button')
     button.textContent = topic
     button.onclick = () => display(topic)
