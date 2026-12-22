@@ -3,7 +3,7 @@ import { EditorSelection } from '@codemirror/state'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
 import { noteName, visible, type Note } from '../notebook/notebook'
-import type { notebookSession } from '../notebook/notebookSession'
+import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
 import type { Block } from '../render/render'
 import { picker } from '../search/picker'
@@ -26,7 +26,7 @@ type Host = {
   store: Pick<Store, 'notes' | 'recent'>
   onRender: ReturnType<typeof preview>['onRender']
   openNote: (path: string, line?: number, column?: number) => void
-  addNote: (path: string, text: string, cursor?: number) => void
+  addNote: (path: string, text: string, options?: NewNote) => void
   command: (name: string, arg?: string) => void
 }
 
@@ -66,12 +66,13 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       open: openNote,
       /**
        * Create a note and open it, with the cursor at an offset in its text.
-       * A note that is there already opens as it is.
+       * A note that is there already opens as it is. A draft does not sync
+       * before someone writes in it.
        */
-      create(name: string, text: string, cursor?: number) {
+      create(name: string, text: string, options?: NewNote) {
         const path = noteName(name)
         if (visible(store.notes.get(path))) openNote(path)
-        else addNote(path, text, cursor)
+        else addNote(path, text, options)
       },
       run: command,
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),

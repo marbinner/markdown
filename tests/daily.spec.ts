@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { connect, open, repository } from './github'
 
 const content = (page: Page) => page.locator('.cm-content')
 const filename = (page: Page) => page.locator('#filename')
@@ -96,4 +97,32 @@ test('a template surrounds the selection and one undo takes it back', async ({ p
   await expect(content(page)).toHaveText('Closed **Heine Borel**, 2026-03-05. AND ∎ bounded sets')
   await page.keyboard.type('u')
   await expect(content(page)).toHaveText('Closed AND bounded sets')
+})
+
+test('a note that another device started today takes the place of an untouched one', async ({
+  page,
+  context,
+}) => {
+  const github = repository({ 'Index.md': 'Index' })
+  await github.install(page)
+  await connect(page)
+  await open(page, 'Index.md')
+  await context.setOffline(true)
+  await vim(page, 'daily')
+  await expect(filename(page)).toHaveText('Daily/2026-03-05.md')
+  github.set('Daily/2026-03-05.md', 'Written on the phone')
+  await context.setOffline(false)
+  await expect(content(page)).toHaveText('Written on the phone')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.writes).toEqual([])
+
+  // Tomorrow nobody was faster, and the note arrives there with the first words.
+  await page.clock.setSystemTime(new Date('2026-03-05T19:04:00Z'))
+  await vim(page, 'daily')
+  await expect(filename(page)).toHaveText('Daily/2026-03-06.md')
+  await page.keyboard.type('iHello')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.writes).toEqual(['PUT Daily/2026-03-06.md'])
 })

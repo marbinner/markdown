@@ -10,8 +10,9 @@ function today(editor: PluginEditor) {
   const path = `Daily/${formatDate(now)}.md`
   const own = editor.notes().find((note) => note.path === template)?.text
   const heading = '# ' + now.toLocaleDateString(undefined, { dateStyle: 'full' }) + '\n\n'
-  const { text, cursor } = fillTemplate(own ?? heading, { path, now })
-  editor.create(path, text, cursor)
+  const { text, cursor } = fillTemplate(own || heading, { path, now })
+  // Another device may have started today's note and not told this one yet.
+  editor.create(path, text, { cursor, draft: true })
 }
 
 function nearest(editor: PluginEditor, direction: 'previous' | 'next') {

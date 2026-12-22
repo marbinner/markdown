@@ -21,6 +21,9 @@ type SessionUI = {
   failSave: (error: unknown) => void
 }
 
+/** Where the cursor starts, and whether the note can still give way to another. */
+export type NewNote = { cursor?: number; draft?: boolean }
+
 // Each window has one writing position, editor and navigation history.
 // All sources of notebook mutations use the same selection and save rules.
 export function notebookSession(store: Store) {
@@ -178,9 +181,13 @@ export function notebookSession(store: Store) {
       const conflict = visible(old)?.conflict
       return { ...old, path, text, cursor, dirty: true, deleted: false, example: false, conflict }
     }
-    function add(path: string, text: string, cursor?: number) {
-      void store.apply(written(path, lineFeeds(text), cursor)).catch(failSave)
-      sync.edit()
+    // A draft stays on this device until someone writes in it. If GitHub brings
+    // a note with the same name first, that one takes its place.
+    function add(path: string, text: string, { cursor, draft = false }: NewNote = {}) {
+      const note = written(path, lineFeeds(text), cursor)
+      if (draft && !notes.has(path)) Object.assign(note, { example: true, dirty: false })
+      void store.apply(note).catch(failSave)
+      if (note.dirty) sync.edit()
       openNote(path)
     }
     // Save an import in one step and open one of its notes. The untouched starter

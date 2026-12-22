@@ -13,7 +13,7 @@ const intro = [
 // Start with the macros in config.json, so that they travel with the notes.
 function open(editor: PluginEditor) {
   const text = intro + editor.settings.macros.join('\n')
-  editor.create(file, text + '\n```\n', text.length)
+  editor.create(file, text + '\n```\n', { cursor: text.length })
 }
 
 export const macros: Plugin = {
