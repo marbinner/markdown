@@ -62,7 +62,10 @@ export function notebookSession(store: Store) {
       status()
     })
     function title() {
-      $('#filename').textContent = selected
+      // A phone leaves the folder out, so that the name fits.
+      const folder = document.createElement('span')
+      folder.textContent = selected.slice(0, selected.lastIndexOf('/') + 1)
+      $('#filename').replaceChildren(folder, selected.slice(folder.textContent.length))
       $('#file').title = selected + ' · Note actions'
       document.title = selected
       editorEvents.publish({ type: 'note.opened', ...cm.position() })

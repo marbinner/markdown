@@ -60,6 +60,25 @@ test('a setting that is on has a check mark', async ({ page }) => {
   await expect(source.locator('.check')).toHaveCount(0)
 })
 
+test('a long message stays long enough to read', async ({ page }) => {
+  await page.clock.install()
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('Not allowed'))
+  })
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.clock.pauseAt(Date.now() + 60000)
+  await page.keyboard.type(' y')
+  const toast = page.locator('#toast')
+  await expect(toast).toHaveText(
+    'The browser did not allow copying. Export the note as Markdown instead.',
+  )
+  await page.clock.runFor(4500)
+  await expect(toast).not.toBeEmpty()
+  await page.clock.runFor(1000)
+  await expect(toast).toBeEmpty()
+})
+
 test.describe('on a phone', { tag: '@chromium' }, () => {
   const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
   test.use(phone)
@@ -82,6 +101,22 @@ test.describe('on a phone', { tag: '@chromium' }, () => {
         expect(right, id).toBeLessThanOrEqual(width)
       }
     })
+
+  test('the bar shows the name of a note without its folder', async ({ page }) => {
+    await start(page)
+    await page.locator('#upload').setInputFiles({
+      name: 'Limits.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('A limit'),
+    })
+    await expect(page.locator('#filename')).toHaveText('Limits.md')
+    await page.locator('#file').tap()
+    await menu(page).getByRole('button', { name: 'Rename or move' }).tap()
+    await page.getByLabel('File name').fill('Analysis/Limits.md')
+    await page.getByRole('button', { name: 'Rename', exact: true }).tap()
+    const button = page.getByRole('button', { name: 'Note actions · Limits.md' })
+    await expect(button).toHaveAttribute('title', 'Analysis/Limits.md · Note actions')
+  })
 
   test('the layout menu leaves out what a phone has no room for', async ({ page }) => {
     await start(page)

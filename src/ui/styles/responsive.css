@@ -23,6 +23,7 @@
   #position,
   #status span,
   footer .divider,
+  #filename span,
   #excerpt {
     display: none;
   }
