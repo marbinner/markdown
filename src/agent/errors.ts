@@ -1,3 +1,5 @@
+const aboutImages = /\bimages?\b|image_url|\bvision\b|multimodal/i
+const imageAdvice = 'Choose a model for images with /image-model.'
 const advice: Record<string, string> = {
   401: 'Enter another key with /key.',
   402: 'Add credits at OpenRouter, or choose another model with /model.',
@@ -11,9 +13,8 @@ export function explain(error: string) {
     const data = JSON.parse(json)
     const said = (data.error ?? data).message
     if (typeof said !== 'string') return error
-    return [`OpenRouter: ${said.replace(/\.$/, '')} (${status}).`, advice[status]]
-      .filter(Boolean)
-      .join(' ')
+    const hint = aboutImages.test(said) ? imageAdvice : advice[status]
+    return [`OpenRouter: ${said.replace(/\.$/, '')} (${status}).`, hint].filter(Boolean).join(' ')
   } catch {
     return error
   }

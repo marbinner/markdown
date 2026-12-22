@@ -1,7 +1,9 @@
 import { openDatabase, traceChannel } from '../notebook/store'
+import type { Picture } from './images'
 import type { Entry } from './notebook'
 import { plain, readEditorContext } from './context'
-import { requestHistory } from './requests'
+import { drawPictures } from './pictures'
+import { requestHistory, type RequestEntry } from './requests'
 import './trace.css'
 
 function el(tag: string, text = '', cls = '') {
@@ -11,6 +13,11 @@ function el(tag: string, text = '', cls = '') {
   return node
 }
 
+const requestNames: Record<RequestEntry['purpose'], string> = {
+  chat: 'Model request',
+  compaction: 'Compaction request',
+  photo: 'Photo to LaTeX request',
+}
 type Requests = ReturnType<typeof requestHistory>
 const matchesRequest = new WeakMap<Element, (term: string) => boolean>()
 
@@ -33,7 +40,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
   }
   if (event.kind === 'request') {
     const request = requests.append(event)
-    label.textContent = event.purpose === 'compaction' ? 'Compaction request' : 'Model request'
+    label.textContent = requestNames[event.purpose]
     const details = document.createElement('details')
     details.append(el('summary', 'Request body · ' + request.length + ' messages'))
     details.ontoggle = () => {
@@ -58,6 +65,12 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     text(event.text)
     if (event.thinking) extra('Reasoning returned by the model', event.thinking)
     if (event.usage) extra('Usage', event.usage)
+  } else if (event.kind === 'photo') {
+    label.textContent = 'Photo to LaTeX · ' + event.path
+    row.append(drawPictures(event.images))
+    text(event.text)
+    if (event.error) row.append(el('pre', event.error, 'trace-error'))
+    if (event.usage.length) extra('Usage', event.usage)
   } else {
     const m = event.message
     if (m.timestamp) head.append(el('time', new Date(m.timestamp).toLocaleTimeString()))
@@ -76,7 +89,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
               const context = b === m.content[0] && readEditorContext(b.text)
               if (context) extra('Editor context', context)
               else text(b.text)
-            }
+            } else row.append(drawPictures([(b as Picture).thumb]))
         break
       case 'assistant':
         label.textContent = 'Agent'

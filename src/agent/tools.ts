@@ -36,7 +36,7 @@ function listed(items: string[], limit: number) {
 }
 
 // Tell the agent right away when a formula it wrote shows up as raw TeX.
-function formulaReport(before: string, after: string) {
+export function formulaReport(before: string, after: string) {
   const broken = brokenFormulas(before, after, allMacros(), activePlugins())
   if (!broken.length) return ''
   return [

@@ -4,11 +4,13 @@ import { allMacros } from '../core/macros'
 import { activePlugins } from '../core/syntax'
 import { renderer } from '../render/render'
 import { traceChannel } from '../notebook/store'
-import { plain, reasoning } from './context'
+import { plain, promptText, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
+import { countImages, picturesOf } from './images'
 import { cleanPath, type Change, type Entry } from './notebook'
+import { drawPictures } from './pictures'
 
 function element(tag: string, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -65,17 +67,18 @@ function resultText(m: Extract<Message, { role: 'toolResult' }>) {
   }
 }
 
-export function promptText(m: Message) {
-  const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
-  return last?.type === 'text' ? last.text : plain(m)
+function queued(m: Message) {
+  const images = picturesOf(m).length
+  return ['Queued', images && countImages(images), promptText(m)].filter(Boolean).join(' · ')
 }
 
-type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' }>
+type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' | 'photo' }>
 function inChat(entry: Entry): entry is ChatEntry {
   return (
     entry.kind === 'summary' ||
     entry.kind === 'undo' ||
     entry.kind === 'change' ||
+    entry.kind === 'photo' ||
     (entry.kind === 'message' && entry.message.role !== 'system')
   )
 }
@@ -88,6 +91,8 @@ function searchText(entry: ChatEntry) {
       return [...entry.paths, ...(entry.kept ?? [])].join(' ')
     case 'change':
       return [entry.path, ...changedLines(entry).map(({ text }) => text)].join('\n')
+    case 'photo':
+      return entry.path + '\n' + entry.text
   }
   const m = entry.message
   if (m.role === 'user') return promptText(m)
@@ -178,8 +183,21 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
       return row
     }
     if (entry.kind === 'change') return drawChange(entry)
+    if (entry.kind === 'photo') {
+      const row = element('div', '', 'chat-photo')
+      row.append(drawPictures(entry.images))
+      const what = entry.images.length === 1 ? 'photo' : entry.images.length + ' photos'
+      if (entry.text) row.append(detail('Text of ' + what + ' for ' + entry.path, entry.text))
+      if (entry.error) row.append(element('div', explain(entry.error), 'error'))
+      return row
+    }
     const m = entry.message
-    if (m.role === 'user') return element('div', promptText(m), 'chat-user')
+    if (m.role === 'user') {
+      const row = element('div', promptText(m), 'chat-user')
+      const pictures = picturesOf(m)
+      if (pictures.length) row.prepend(drawPictures(pictures.map(({ thumb }) => thumb)))
+      return row
+    }
     if (m.role === 'toolResult') {
       const call = calls.get(m.toolCallId)
       if (call) {
@@ -284,7 +302,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     restore(top)
   }
   function showQueue(pending: Message[]) {
-    queue.textContent = pending.map((m) => 'Queued · ' + promptText(m)).join('\n')
+    queue.textContent = pending.map(queued).join('\n')
   }
   function update(message: Message | undefined, pending: Message[] = []) {
     const top = position()

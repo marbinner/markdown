@@ -5,6 +5,7 @@ type Row = { command: string; label: string; shortcut?: string; prompt?: Prompt 
 // The ones that people need most come first.
 const commands = [
   ['/model', 'Choose a model'],
+  ['/image-model', 'Choose a model for images'],
   ['/instructions', 'Agent instructions'],
   ['/undo', 'Undo note edits'],
   ['/undo-settings', 'Undo settings'],

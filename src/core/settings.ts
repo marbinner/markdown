@@ -1,7 +1,8 @@
 import { bindings, commandOwner, plugins } from './commands.ts'
 
 export type Settings = {
-  agent: { model: string; instructions: string }
+  /** Without an `imageModel`, the model gets the messages with images, too. */
+  agent: { model: string; imageModel: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
   vim: boolean
   wrap: boolean
@@ -26,7 +27,7 @@ export const fontRange = [11, 28] as const
 
 export function defaults(touch: boolean): Settings {
   return {
-    agent: { model: 'deepseek/deepseek-v4.1-flash-1214', instructions: '' },
+    agent: { model: 'deepseek/deepseek-v4.1-flash-1214', imageModel: '', instructions: '' },
     theme: 'system',
     vim: !touch,
     wrap: true,
@@ -144,8 +145,10 @@ export function parseSettings(text: string, touch: boolean): Settings {
   checkFields(config.agent, base.agent, 'agent')
   config.agent = { ...base.agent, ...config.agent }
   checkInstructions(config.agent.instructions)
-  if (typeof config.agent.model !== 'string' || !modelId.test(config.agent.model))
-    throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
+  const { model, imageModel } = config.agent
+  for (const id of imageModel === '' ? [model] : [model, imageModel])
+    if (typeof id !== 'string' || !modelId.test(id))
+      throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
   checkFields(config.plugins, base.plugins, 'plugins')
   config.plugins = { ...base.plugins, ...config.plugins }
   for (const [id, on] of Object.entries(config.plugins))

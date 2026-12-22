@@ -12,11 +12,22 @@ export type Change = {
 /** `kept` names the notes of the run that changed since and stayed as they were. */
 export type Undo = { kind: 'undo'; run: string; paths: string[]; kept?: string[] }
 export type Summary = { kind: 'summary'; count: number; text: string; usage?: Usage; thinking?: string }
+/** Photos that became the text of a note. This is no part of the conversation. */
+export type PhotoText = {
+  kind: 'photo'
+  path: string
+  /** Small copies of the photos. */
+  images: string[]
+  text: string
+  error?: string
+  usage: Usage[]
+}
 export type Entry =
   | { kind: 'message'; message: Message }
   | Change
   | Undo
   | Summary
+  | PhotoText
   | RequestEntry
   | { kind: 'failedSummary'; usage: Usage }
 

@@ -2,26 +2,29 @@ import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { $, notify, message } from '../ui/ui'
 import { settings, touch } from '../core/config'
+import { logProblem } from '../core/problems'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'
 import { showContext } from './snapshot'
-import { editorPrompt } from './context'
+import { editorPrompt, promptText } from './context'
 import type { EditorPosition, EditorSnapshot } from '../core/editorContext'
 import { editorEvents } from '../core/events'
-import { createTranscript, promptText } from './transcript'
+import { attachments } from './attachments'
+import { createTranscript } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
-import { withoutImages } from './images'
-import { modelLimits } from './models'
+import { picturesOf, withoutImages } from './images'
+import { imageModel, modelLimits } from './models'
+import { shrinkPictures } from './pictures'
 import { fillPrompt, savedPrompts } from './prompts'
 import { explain } from './errors'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
-import { chatPanels, type Panel } from './panels'
+import { chatPanels, panelNames, type Panel } from './panels'
 import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
@@ -102,7 +105,7 @@ export async function createChat(host: Host) {
         <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
         <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it.</small>
+      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it. Images that you add are shared, too, without their location data.</small>
     </form>
     <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
@@ -111,7 +114,9 @@ export async function createChat(host: Host) {
     </button>
     <div id="chat-compose">
       <div id="chat-note"></div>
+      <div id="chat-images" hidden><p><span role="status"></span> <button type="button"></button></p></div>
       <div class="chat-entry">
+        <button id="chat-attach" title="Add images" aria-label="Add images"></button>
         <textarea rows="1" aria-label="Message agent" placeholder="Ask or edit…" spellcheck="true"></textarea>
         <button id="chat-stop" hidden title="Stop · Ctrl C" aria-label="Stop agent"></button>
         <button id="chat-send" title="Send · Enter" aria-label="Send message"></button>
@@ -172,9 +177,16 @@ export async function createChat(host: Host) {
     return allowed
   }
 
-  const panels = chatPanels(root, host, log, ({ name }) => {
+  const panels = chatPanels(root, host, log, ({ name }, forImages) => {
     configure()
-    info('Now using ' + name + '. It answers your next message.')
+    info(
+      forImages ? 'Images now go to ' + name + '.' : `Now using ${name}. It answers your next message.`,
+    )
+  })
+  const images = attachments(root, {
+    changed: resize,
+    chooseModel: () => panels.show('image-model'),
+    info,
   })
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
@@ -219,6 +231,8 @@ export async function createChat(host: Host) {
   async function record(e: Entry) {
     await store.db.add('chat', e)
     recorded(e)
+    if (e.kind === 'message' && picturesOf(e.message).length)
+      void shrinkPictures(store).catch((error) => logProblem('Shrinking old images failed', error))
     if (
       e.kind === 'summary' ||
       e.kind === 'failedSummary' ||
@@ -298,7 +312,7 @@ export async function createChat(host: Host) {
   function resize() {
     field.style.height = 'auto'
     field.style.height = field.scrollHeight + 'px'
-    send.disabled = !field.value.trim()
+    send.disabled = !field.value.trim() && !images.count
   }
   field.oninput = () => {
     clearPrompt.hidden = true
@@ -329,16 +343,33 @@ export async function createChat(host: Host) {
     resize()
     field.focus()
   }
+  /** Put back what was not sent, above anything that was typed since. */
+  function restore(messages: Message[]) {
+    field.value = [...messages.map(promptText), field.value].filter(Boolean).join('\n')
+    images.put(messages.flatMap(picturesOf))
+  }
+  let waiting = false
+  /** Send as soon as the images are small enough and someone can read them. */
+  async function sendImages() {
+    if (waiting) return
+    waiting = true
+    info('Preparing…')
+    const { count } = images
+    await images.settled()
+    waiting = false
+    // If one could not be read, the message may no longer make sense.
+    if (images.count === count) await submit()
+  }
   async function submit(locked = false): Promise<void> {
     const text = field.value.trim()
-    if (!text) return
+    if (!text && !images.count) return
     if (!searchBox.hidden) toggleSearch(false)
     if (/sk-or-v1-[a-z0-9]{10,}/i.test(text))
       return info('Remove the API key from your message. Use /key to enter it privately.')
     info()
     if (text === '/context') {
       reset()
-      showContext(host.context())
+      showContext(host.context(), images.count)
       return
     }
     if (text === '/guide') {
@@ -346,7 +377,7 @@ export async function createChat(host: Host) {
       await showGuide()
       return
     }
-    const panel = (['instructions', 'usage', 'model'] as const).find((name) => text === '/' + name)
+    const panel = panelNames.find((name) => text === '/' + name)
     if (panel) {
       reset()
       panels.show(panel)
@@ -414,6 +445,13 @@ export async function createChat(host: Host) {
       refreshAccess()
       return access(true)
     }
+    const command = local || text === '/compact'
+    if (!command && images.count) {
+      if (!images.ready) return sendImages()
+      if (images.blocked) return images.refuse()
+      if (run && !run.reads(imageModel()))
+        return info('Images go to another model than this answer. Send them when it is done.')
+    }
     if (!store.agentBusy && !locked && navigator.locks) {
       // One conversation and one undo log are shared by all editor windows.
       return navigator.locks.request(store.db.name + ':agent', { ifAvailable: true }, async (lock) => {
@@ -421,7 +459,9 @@ export async function createChat(host: Host) {
         if (field.value.trim() === text) await submit(true)
       })
     }
-    const input = local || text === '/compact' ? undefined : editorPrompt(text, host.context())
+    if (store.agentBusy && !run) return info('Wait until this is done, then send it again.')
+    const pictures = command ? [] : images.take()
+    const input = command ? undefined : editorPrompt(text, host.context(), pictures)
     transcript.bottom()
     if (store.agentBusy) {
       if (!run || !input) return
@@ -451,7 +491,7 @@ export async function createChat(host: Host) {
       status('Loading')
       const [{ createRun }, limits] = await Promise.all([
         import('./runtime'),
-        modelLimits(settings.agent.model),
+        pictures.length ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
       ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
@@ -461,6 +501,8 @@ export async function createChat(host: Host) {
         log,
         apiKey,
         limits,
+        // If nobody knows, only the person can decide to send some.
+        images: limits.images ?? pictures.length > 0,
         instructions: settings.agent.instructions,
         ask,
         capture,
@@ -471,18 +513,11 @@ export async function createChat(host: Host) {
       })
       if (input) await run.send(input)
       else await run.compact()
-      const pending = run.pending()
-      if (pending.length) {
-        field.value = [...pending.map(promptText), field.value].filter(Boolean).join('\n')
-        resize()
-      }
+      restore(run.pending())
       if (!root.isConnected)
         notify('Agent · ' + (activity === 'Stopping' ? 'Stopped' : 'Open chat to see the result'))
     } catch (e) {
-      if (!run && input) {
-        field.value = [text, field.value].filter(Boolean).join('\n')
-        resize()
-      }
+      if (!run && input) restore([input])
       const reason = message(e).replaceAll(apiKey || '\0', '[redacted]')
       info(activity === 'Stopping' ? 'Stopped.' : explain(reason))
       if (!root.isConnected) notify('Agent stopped. Open chat for details.')
@@ -499,6 +534,8 @@ export async function createChat(host: Host) {
     run?.stop()
     question.cancel()
   }
+  get('#chat-attach').append(icon('ImagePlus'))
+  get('#chat-attach').onclick = images.choose
   send.append(icon('ArrowUp'))
   send.onclick = () => void submit()
   field.onkeydown = (e) => {
@@ -580,6 +617,7 @@ export async function createChat(host: Host) {
     if (panel) panels.show(panel)
   }
   function configure() {
+    images.refresh()
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }

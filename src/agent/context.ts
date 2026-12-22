@@ -1,6 +1,7 @@
 import type { AssistantMessage, Message, UserMessage } from '@earendil-works/pi-ai'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
 import type { EditorSnapshot } from '../core/editorContext.ts'
+import { countImages, picturesOf, type Picture } from './images.ts'
 import type { Entry, Summary } from './notebook.ts'
 
 export function user(content: string): UserMessage {
@@ -14,15 +15,27 @@ export function plain(message: Message) {
 
 const editorPrefix = 'Editor context: '
 
-export function editorPrompt(text: string, context: EditorSnapshot): UserMessage {
+export function editorPrompt(
+  text: string,
+  context: EditorSnapshot,
+  pictures: Picture[] = [],
+): UserMessage {
   return {
     role: 'user',
     timestamp: Date.now(),
     content: [
       { type: 'text', text: editorPrefix + JSON.stringify(context) },
-      { type: 'text', text },
+      ...pictures,
+      ...(text ? [{ type: 'text' as const, text }] : []),
     ],
   }
+}
+
+/** What the person typed, without the editor context. */
+export function promptText(m: Message) {
+  const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
+  if (last?.type === 'image') return ''
+  return last?.type === 'text' ? last.text : plain(m)
 }
 
 // Unversioned snapshots are still present in older local transcripts.
@@ -152,7 +165,8 @@ export function serializeForSummary(messages: Message[]) {
         )
       if (m.role === 'toolResult')
         return m.toolName + (m.isError ? ' error' : ' result') + ': ' + plain(m)
-      return m.role + ': ' + plain(m)
+      const images = picturesOf(m).length
+      return m.role + ': ' + (images ? '[' + countImages(images) + '] ' : '') + plain(m)
     })
     .join('\n\n')
 }

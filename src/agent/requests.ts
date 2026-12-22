@@ -1,8 +1,10 @@
+import { withoutImages } from './images.ts'
+
 // Pi's onPayload hook receives the JSON request body after context compaction
 // and provider translation. Never capture fetch options or authorization headers.
 export type RequestEntry = {
   kind: 'request'
-  purpose: 'chat' | 'compaction'
+  purpose: 'chat' | 'compaction' | 'photo'
   prefix: number
   messages: string[]
   options?: string
@@ -16,7 +18,9 @@ export function requestHistory() {
   return {
     capture(body: unknown, purpose: RequestEntry['purpose'], key: string): RequestEntry {
       const { messages, ...options } = body as { messages: unknown[] }
-      const encode = (value: unknown) => JSON.stringify(value).replaceAll(key, '[redacted]')
+      // The chat has the images already, and every round would add them again.
+      const encode = (value: unknown) =>
+        withoutImages(JSON.stringify(value)).replaceAll(key, '[redacted]')
       const next = messages.map(encode)
       const params = encode(options)
       let prefix = 0

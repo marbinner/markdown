@@ -1,10 +1,25 @@
 import type { Usage } from '@earendil-works/pi-ai'
 import type { Entry } from './notebook'
 
+/** What the provider reported for each call behind an entry. */
+function callsOf(entry: Entry): (Usage | undefined)[] {
+  switch (entry.kind) {
+    case 'message':
+      return entry.message.role === 'assistant' ? [entry.message.usage] : []
+    case 'summary':
+    case 'failedSummary':
+      return [entry.usage]
+    case 'photo':
+      return entry.usage
+    default:
+      return []
+  }
+}
+
 export function usageStats(log: Entry[]) {
-  let calls = 0,
-    summaries = 0,
-    tokens = 0,
+  const usages = log.flatMap(callsOf)
+  const summaries = log.filter(({ kind }) => kind === 'summary' || kind === 'failedSummary').length
+  let tokens = 0,
     input = 0,
     output = 0,
     cached = 0,
@@ -12,30 +27,24 @@ export function usageStats(log: Entry[]) {
   let cost = 0,
     priced = 0,
     counted = 0
-  let last: Usage | undefined
-  for (const entry of log) {
-    if (entry.kind === 'message' && entry.message.role === 'assistant') last = entry.message.usage
-    else if (entry.kind === 'summary' || entry.kind === 'failedSummary') {
-      last = entry.usage
-      summaries++
-    } else continue
-    calls++
-    if (!last) continue
+  for (const usage of usages) {
+    if (!usage) continue
     // Cache reads and writes are separated from input by Pi. Reasoning is
     // already part of output. Count both subsets only once in the total.
-    if (last.totalTokens > 0) {
+    if (usage.totalTokens > 0) {
       counted++
-      tokens += last.totalTokens
-      input += last.input + last.cacheRead + last.cacheWrite
-      cached += last.cacheRead
-      output += last.output
-      reasoning += last.reasoning ?? 0
+      tokens += usage.totalTokens
+      input += usage.input + usage.cacheRead + usage.cacheWrite
+      cached += usage.cacheRead
+      output += usage.output
+      reasoning += usage.reasoning ?? 0
     }
-    if (last.cost?.totalFromProvider) {
-      cost += last.cost.total
+    if (usage.cost?.totalFromProvider) {
+      cost += usage.cost.total
       priced++
     }
   }
+  const [calls, last] = [usages.length, usages.at(-1)]
   return { calls, summaries, tokens, input, cached, output, reasoning, cost, priced, counted, last }
 }
 
