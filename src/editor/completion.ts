@@ -88,53 +88,67 @@ export function guard(suggest: Suggest): CompletionSource {
   }
 }
 
-// The state doesn't tell this while the list is catching up with the text.
-const opened = (view: EditorView) => !!view.dom.querySelector('.cm-tooltip-autocomplete')
+type Answer = CompletionResult | null
 
 /**
- * The list of suggestions, which all plugins share. CodeMirror reads `sources`
- * at every change, so plugins can come and go while notes are open.
+ * Ask all plugins as one. CodeMirror would ask those without an answer again
+ * for every letter, and the open list would ignore its keys until they are done.
+ */
+export function together(sources: readonly CompletionSource[]): CompletionSource {
+  function merge(answers: Answer[]): Answer {
+    const [first, ...others] = answers.filter((answer) => answer !== null)
+    const same = others.filter(({ from }) => from === first.from)
+    if (!same.length) return first ?? null
+    return { from: first.from, options: [first, ...same].flatMap(({ options }) => options) }
+  }
+  return (context) => {
+    const answers = sources.map((source) => source(context))
+    const ready = answers.filter((answer): answer is Answer => !(answer instanceof Promise))
+    return ready.length === answers.length ? merge(ready) : Promise.all(answers).then(merge)
+  }
+}
+
+// Close the list if all of the selected suggestion is in the text already.
+function closeFinished(view: EditorView) {
+  const { state } = view
+  const { text, close } = (selectedCompletion(state) ?? {}) as Partial<Row>
+  const { head } = state.selection.main
+  const finished = !!text && !close && state.sliceDoc(head - text.length, head) === text
+  return finished && closeCompletion(view)
+}
+
+/**
+ * The list of suggestions, which all plugins share. It reads `sources` every
+ * time, so plugins can come and go while notes are open.
  */
 export function completion() {
   const sources: CompletionSource[] = []
+  const ask = together(sources)
   function add(suggest: Suggest) {
     const source = guard(suggest)
     sources.push(source)
     return () => sources.splice(sources.indexOf(source), 1)
   }
-  // Take a suggestion. Tells whether that added text or all of it was there already.
-  function take(view: EditorView): 'added' | 'there' | undefined {
+  // Fast typists press Tab before the list is there.
+  function takeFirst(view: EditorView) {
     const { state } = view
+    if (completionStatus(state) !== 'pending') return false
     const { head } = state.selection.main
-    const there = ({ text, close }: Row, from: number) => !close && text === state.sliceDoc(from, head)
-    function done() {
-      closeCompletion(view)
-      return 'there' as const
-    }
-    const selected = selectedCompletion(state) as Row | null
-    if (selected?.text && there(selected, head - selected.text.length)) return done()
-    if (acceptCompletion(view)) return 'added'
-    // Fast typists don't wait until the list has caught up with them.
-    if (completionStatus(state) !== 'pending') return undefined
-    for (const source of sources) {
-      const result = source(new CompletionContext(state, head, false, view))
-      if (!result || 'then' in result) continue
-      const typed = state.sliceDoc(result.from, head)
-      const { options } = result
-      const row: Row | undefined =
-        options.find(({ label }) => label.startsWith(typed)) ??
-        options.find(({ label }) => label.toLowerCase().includes(typed.toLowerCase()))
-      if (typeof row?.apply !== 'function') continue
-      if (there(row, result.from)) return done()
-      row.apply(view, row, result.from, head)
-      return 'added'
-    }
-    return undefined
+    const result = ask(new CompletionContext(state, head, false, view))
+    if (!result || result instanceof Promise) return false
+    const typed = state.sliceDoc(result.from, head)
+    const row: Row | undefined =
+      result.options.find(({ label }) => label.startsWith(typed)) ??
+      result.options.find(({ label }) => label.toLowerCase().includes(typed.toLowerCase()))
+    if (typeof row?.apply !== 'function') return false
+    if (row.text === typed && !row.close) return closeCompletion(view)
+    row.apply(view, row, result.from, head)
+    return true
   }
 
   const extension = [
     autocompletion({
-      override: sources,
+      override: [ask],
       activateOnTypingDelay: 0,
       activateOnCompletion: (option: Suggestion) => !!option.more,
       interactionDelay: 0,
@@ -146,8 +160,8 @@ export function completion() {
     Prec.highest(
       keymap.of([
         // Behind a complete command, Enter is a line break.
-        { key: 'Enter', run: (view) => opened(view) && take(view) === 'added' },
-        { key: 'Tab', run: (view) => !!take(view) },
+        { key: 'Enter', run: (view) => !closeFinished(view) && acceptCompletion(view) },
+        { key: 'Tab', run: (view) => closeFinished(view) || acceptCompletion(view) || takeFirst(view) },
         { key: 'Ctrl-n', run: moveCompletionSelection(true) },
         { key: 'Ctrl-p', run: moveCompletionSelection(false) },
         ...completionKeymap.filter(({ key }) => key !== 'Enter'),

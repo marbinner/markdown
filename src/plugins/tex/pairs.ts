@@ -187,6 +187,8 @@ function open(state: EditorState, typed: string): TransactionSpec | undefined {
     formula?.closed === false &&
     formula.start === head - start.length &&
     surelyMath.test(start + typed) &&
+    // A backslash hides the closing dollar behind it for a moment.
+    !after.startsWith('$') &&
     !following(state).some(({ to }) => state.sliceDoc(to - 1, to) === '$')
   )
     marks.push('$')

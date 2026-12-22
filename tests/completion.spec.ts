@@ -38,13 +38,29 @@ for (const vim of [true, false]) {
   })
 }
 
-test('Enter takes a suggestion from an open list, however fast it comes', async ({ page }) => {
+test('an open list takes its keys, however fast they follow a letter', async ({ page }) => {
   await open(page)
-  await put(page, '$$\n‸\n$$')
-  await type(page, '\\begin{')
+  await put(page, '$‸$')
+  await type(page, '\\va')
   await expect(list(page)).toBeVisible()
-  await type(page, 'gat<Enter>x')
-  expect(await written(page)).toBe('$$\n\\begin{gather}\n  x‸\n\\end{gather}\n$$')
+  await page.evaluate(() => {
+    const content = document.querySelector('.cm-content') as any
+    const { view } = content.cmTile
+    view.dispatch({ ...view.state.replaceSelection('r'), userEvent: 'input.type' })
+    for (const [key, keyCode] of [
+      ['ArrowDown', 40],
+      ['Enter', 13],
+    ])
+      content.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          keyCode,
+          bubbles: true,
+          cancelable: true,
+        } as KeyboardEventInit),
+      )
+  })
+  expect(await written(page)).toBe('$\\varphi‸$')
 })
 
 test('links and formulas share one list, which stays away from plain text', async ({ page }) => {
