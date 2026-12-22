@@ -8,7 +8,7 @@ const commands = [
   ['/model', 'Choose a model'],
   ['/instructions', 'Agent instructions'],
   [checkProof, 'Check this proof'],
-  ['/undo', 'Undo note edits'],
+  ['/undo', 'Undo edits and comments'],
   ['/undo-settings', 'Undo settings'],
   ['/context', 'See what is shared'],
   ['/search', 'Search chat', 'Ctrl F'],

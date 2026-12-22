@@ -69,8 +69,9 @@ function sectionAt(text: string, offset: number): Passage {
     line === undefined ? text.length : lines.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0)
   const from = index < 0 ? 0 : start(all[index].line)
   const to = start(next?.line)
+  const title = index < 0 ? '' : lines[all[index].line - 1]
   // A title on its own is nothing to check.
-  if (text.slice(from, to).trim().includes('\n') && (from || to < text.length))
+  if (text.slice(from + title.length, to).trim() && (from || to < text.length))
     return { what: 'section', from, to }
   return { what: 'note', from: 0, to: text.length }
 }

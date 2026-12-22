@@ -177,6 +177,32 @@ test('people can change how proofs are checked', async ({ page }) => {
   expect(brief.text).toMatch(/^Sei streng\.\n\n<statement/)
 })
 
+test('a check that does not run gives back what was in the message box', async ({ page }) => {
+  await router(page, [])
+  await page.keyboard.type(':e Empty\n')
+  await page.keyboard.type(':agent My draft\n')
+  await enterKey(page)
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(' vp')
+  await expect(page.locator('#chat-alert')).toHaveText('This note is still empty.')
+  await expect(composer(page)).toHaveValue('My draft')
+
+  // The same when someone deletes the command that waits for a key.
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type(':agent My draft\n')
+  await expect(page.getByLabel('OpenRouter API key')).toBeFocused()
+  await close(page)
+  await page.keyboard.type(':checkproof one\n')
+  await expect(composer(page)).toHaveValue('/check-proof one')
+  await close(page)
+  await page.keyboard.type(':checkproof two\n')
+  await expect(composer(page)).toHaveValue('/check-proof two')
+  await composer(page).press('Control+a')
+  await composer(page).press('Backspace')
+  await expect(composer(page)).toHaveValue('My draft')
+})
+
 test('without the plugin, the agent cannot comment', async ({ page }) => {
   const { requests } = await router(page, ['One finding.'])
   await writeNote(page, 'Fatou', note)

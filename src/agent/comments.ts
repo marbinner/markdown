@@ -54,22 +54,20 @@ function occurrences(text: string, quote: string): Range[] {
   if (exact.length) return exact
   const words = quote
     .split('\n')
-    .map((line) => line.replace(marker, ''))
-    .join('\n')
-    .trim()
-    .split(/\s+/)
+    .flatMap((line) => line.replace(marker, '').match(/\S+/g) ?? [])
     .map((word) =>
       word
         .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
         .replace(/["“”„]/g, '["“”„]')
         .replace(/['‘’]/g, "['‘’]"),
     )
-  return [...text.matchAll(new RegExp(words.join('\\s+(?:>\\s*)*'), 'g'))].map(
-    ({ 0: match, index }) => ({
-      from: index,
-      to: index + match.length,
-    }),
-  )
+  if (!words.length) return []
+  const start = marker.test(quote) ? '(?:>[ \\t]*)*' : ''
+  const pattern = new RegExp(start + words.join('\\s+(?:>\\s*)*'), 'g')
+  return [...text.matchAll(pattern)].map(({ 0: match, index: from }) => ({
+    from,
+    to: from + match.length,
+  }))
 }
 
 /** The one place in a text that has a quote. */

@@ -27,6 +27,6 @@ Leave one comment next to the text for each finding, with the `comment` tool. Qu
 
 Then answer in two or three sentences: does the proof hold, does it hold after repairs, or does it fail, and what matters most. Do not repeat the comments. If you found nothing wrong, say so plainly and name the step that deserved the closest look.
 
-Write in the language of the note, or in that of the user's own words if there are any below.
+Write in the language of the note. The user may add a question or a wish at the end. Take care of that as well, and then write in its language.
 
 {{selection}}

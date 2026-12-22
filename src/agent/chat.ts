@@ -312,6 +312,8 @@ export async function createChat(host: Host) {
   }
   field.oninput = () => {
     clearPrompt.hidden = true
+    // Someone has deleted the command instead of sending it.
+    if (!field.value) [field.value, draft] = [draft, '']
     resize()
   }
   get('#cancel-clear').onclick = () => {
@@ -337,7 +339,8 @@ export async function createChat(host: Host) {
   let draft = ''
   function runCommand(command: string) {
     if (store.agentBusy) return info('Wait until the agent is done, or stop it first.')
-    if (field.value !== command) draft = [draft, field.value].filter(Boolean).join('\n')
+    // A command that still waits for the key gives way to this one.
+    if (checkRemark(field.value) === undefined) draft = field.value
     field.value = command
     void submit()
   }
@@ -451,7 +454,10 @@ export async function createChat(host: Host) {
         : check === undefined
           ? editorPrompt(text, host.context())
           : proofPrompt(book, host.context(), check)
-    if (check !== undefined && !input) return info('This note is still empty.')
+    if (check !== undefined && !input) {
+      reset()
+      return info('This note is still empty.')
+    }
     transcript.bottom()
     if (store.agentBusy) {
       if (!run || !input) return

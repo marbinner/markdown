@@ -85,10 +85,12 @@ test('a quote is found despite other spaces, callout markers and quotation marks
     return note.slice(from, to)
   }
   assert.equal(found('for $n \\ge N$.\nThen $|a_n|'), 'for $n \\ge N$.\n> Then $|a_n|')
-  assert.equal(found('> Compare  with $$ \\sum'), 'Compare with\n> $$\n> \\sum')
+  assert.equal(found('Compare  with $$ \\sum'), 'Compare with\n> $$\n> \\sum')
+  assert.equal(found('> Compare  with\n> $$'), '> Compare with\n> $$')
   assert.equal(found('with “quotes”'), 'with "quotes"')
   assert.throws(() => found('for every $n$'), /does not have this quote/)
   assert.throws(() => found('[!proof]'), /2 times, on lines 15, 19\. Quote more/)
+  assert.throws(() => found('>\n>'), /does not have this quote/)
   assert.throws(() => locate('a '.repeat(50), 'a'), /50 times, on lines 1(, 1){9} and more/)
 })
 
@@ -127,10 +129,17 @@ test('a suggested text stays in its callout and has to work', async () => {
   assert.equal(comments()[0].replacement, 'Compare it with\n> \n> this:')
   await suggest('A remark', 'A remark\nor two')
   assert.equal(comments()[1].replacement, 'A remark\nor two')
+  // The quote has other spaces than the note, and the markers of the callout.
+  await suggest('> Choose  $N$', '> Take $N$')
+  const { from, passage, replacement } = comments()[2]
+  assert.deepEqual(
+    [note.slice(from - 1, from), passage, replacement],
+    ['\n', '> Choose $N$', '> Take $N$'],
+  )
   await assert.rejects(suggest('$|a_n - a| < 1$', '$\\frac{1$'), /Nothing was added.*not render/s)
   await assert.rejects(suggest('Choose', 'Take', 'As $\\nope$'), /This formula does not render/)
   await assert.rejects(suggest('Every', 'Every convergent sequence'), /already says/)
-  assert.equal(comments().length, 2)
+  assert.equal(comments().length, 3)
 })
 
 test('comments have limits that say what to do instead', async () => {
@@ -221,6 +230,14 @@ test('a check is about the selection, the proof or the section at the cursor', (
   assert.deepEqual(at('A remark'), ['section', '## Convergence', undefined])
   assert.deepEqual(at('Plain'), ['section', '## Notes', undefined])
   assert.deepEqual(at('Some words'), ['note', '# Series', undefined])
+  const intro = 'One line about $x$.\n\n# Empty\n# Full\nText.'
+  const part = (offset: number) => {
+    const { what, from, to } = passageAt(intro, offset)
+    return [what, intro.slice(from, to).trim()]
+  }
+  assert.deepEqual(part(3), ['section', 'One line about $x$.'])
+  assert.deepEqual(part(intro.length), ['section', '# Full\nText.'])
+  assert.deepEqual(part(intro.indexOf('Empty')), ['note', intro])
 
   const nested = '> [!theorem]\n> $1 < 2$\n>\n> > [!proof]\n> > Clear.\n\nMore'
   assert.deepEqual(passageAt(nested, 5), { what: 'proof', from: 0, to: nested.indexOf('\n\nMore') })
