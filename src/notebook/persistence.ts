@@ -2,7 +2,7 @@ import { editorEvents } from '../core/events'
 import { availableName, visible, type Note } from './notebook'
 import type { Change, Undo } from '../agent/notebook'
 import type { openDatabase } from './store'
-import { expired, type Kept } from './retention'
+import { expired, needsCopy, onGitHub, type Kept } from './retention'
 import { handedOff } from './unload'
 
 export type Snapshot = { path: string; text: string; time: number; deleted: boolean }
@@ -154,7 +154,8 @@ async function applyBatch(
   const refreshAfter: string[] = []
   const published: string[] = []
   const now = Date.now()
-  const archived: string[] = []
+  const checked: string[] = []
+  let archived = false
   try {
     const applied = tx.objectStore('applied')
     if (replay) {
@@ -204,37 +205,34 @@ async function applyBatch(
         }
       }
       // Store a bounded recovery history in the same transaction as the
-      // overwrite. Always checkpoint deletions, bulk edits and agent writes.
-      // Skip changed link addresses. Renaming the note back reverses them, and
-      // a copy of every linking note would push out drafts of all the others.
-      const previous = note.deleted && note.text ? note.text : visible(disk)?.text
-      if (
-        previous &&
-        !intent.relinked?.includes(path) &&
-        (note.deleted || previous !== note.text) &&
-        (note.deleted ||
-          entry ||
-          now - (checkpoints.get(path) ?? 0) > 60000 ||
-          Math.abs(previous.length - note.text.length) > Math.max(8, previous.length / 3))
-      ) {
+      // overwrite. Skip changed link addresses. Renaming the note back reverses
+      // them, and a copy of every linking note would only fill the list.
+      // A deletion can hold text that was typed a moment ago and not saved yet.
+      const before = note.deleted && note.text && !disk?.deleted ? note : visible(disk)
+      if (before?.text && !intent.relinked?.includes(path)) {
+        const age = now - (checkpoints.get(path) ?? 0)
         const deleted = !!note.deleted
-        const key = await recovery.add({ path, text: previous, time: now, deleted })
-        snapshots.set(key, { key, path, deleted })
-        archived.push(path)
+        if (needsCopy(before, note, { age, agent: !!entry })) {
+          const { text } = before
+          const key = await recovery.add({ path, text, time: now, deleted })
+          snapshots.set(key, { key, path, deleted, size: text.length })
+          archived = true
+          checked.push(path)
+        } else if (onGitHub(before)) checked.push(path)
       }
       if (note.deleted && !note.dirty) await files.delete(path)
       else await files.put(note)
       savedNow.push(note)
       if (!same(disk, note)) published.push(path)
     }
-    if (archived.length) {
+    if (archived) {
       const kept: Kept[] = []
       for (const key of await recovery.getAllKeys()) {
         // Snapshots never change. Read an older one once to learn what it is.
         let known = snapshots.get(key)
         if (!known) {
-          const { path, deleted } = (await recovery.get(key))!
-          known = { key, path, deleted }
+          const { path, deleted, text } = (await recovery.get(key))!
+          known = { key, path, deleted, size: text.length }
           snapshots.set(key, known)
         }
         kept.push(known)
@@ -246,7 +244,7 @@ async function applyBatch(
     }
     if (!replay) await applied.put(now, key)
     await tx.done
-    for (const path of archived) checkpoints.set(path, now)
+    for (const path of checked) checkpoints.set(path, now)
     return { savedNow, published, refreshAfter }
   } catch (error) {
     // An aborted transaction gives its snapshot keys back to be used again.
