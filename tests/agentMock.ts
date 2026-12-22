@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { pageErrors } from './errors'
 
 // A model that answers from a script, shared by the browser tests of the agent.
 
@@ -20,8 +21,7 @@ export async function router(
   accounting = false,
 ) {
   const requests: Request[] = []
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = pageErrors(page)
   await page.route(modelsUrl, (route) => route.abort())
   await page.route(url, async (route) => {
     const body = route.request().postDataJSON()

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { createServer, type ViteDevServer } from 'vite'
+import { pageErrors } from './errors'
 
 let server: ViteDevServer
 const root = 'http://localhost:5179/markdown/'
@@ -74,8 +75,7 @@ async function signIn(page: Page) {
 }
 
 test('blocked session storage leaves sign-in on the page with a usable fallback', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  const errors = pageErrors(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, 'sessionStorage', {
       get() {

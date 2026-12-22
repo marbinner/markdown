@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
+import { pageErrors } from './errors'
 import { openLogin } from './github'
 
 const repo = 'someone/notes'
@@ -247,8 +248,7 @@ for (const remote of ['Their version', undefined]) {
 }
 
 test('blocked preferences do not block notes, keyboard navigation or saves', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  const errors = pageErrors(page)
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
