@@ -158,6 +158,7 @@ export function rows(sidebar: HTMLElement, list: HTMLElement, { menu, drop }: Ro
     window.addEventListener(
       'pointermove',
       (e) => {
+        if (!e.buttons) return end(false) // The button went up outside the window.
         ;({ clientX: x, clientY: y } = e)
         if (!label && Math.hypot(x - startX, y - startY) < 6) return
         if (!label) begin()

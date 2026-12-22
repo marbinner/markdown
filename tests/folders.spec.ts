@@ -351,6 +351,14 @@ test('the mouse drags notes and folders into other folders', async ({ page }) =>
   await expect(page.locator('#files .target')).toHaveCount(0)
   await page.mouse.up()
 
+  // The button went up outside the window, so the next move ends the drag.
+  await drag('Groups', 'Archive')
+  await expect(page.locator('#dragged')).toBeVisible()
+  await page.locator('#files').dispatchEvent('pointermove', { bubbles: true, buttons: 0 })
+  await expect(page.locator('#dragged')).toHaveCount(0)
+  await page.mouse.up()
+  await expect(folder(page, 'Groups')).toBeVisible()
+
   // A name that is taken opens the question instead.
   await drag('Algebra/Rings.md', 'Archive')
   await page.mouse.up()
