@@ -7,7 +7,13 @@ export type Photo = { name: string; mimeType: string; buffer: Buffer }
 export const place = 'GPS 52.5163 N 13.3777 E'
 
 /** A photo of a page, as a phone saves it. */
-export async function photo(page: Page, name = 'IMG_1.jpg', width = 900, height = 1200): Promise<Photo> {
+export async function photo(
+  page: Page,
+  name = 'IMG_1.jpg',
+  width = 900,
+  height = 1200,
+  about = '',
+): Promise<Photo> {
   const data = await page.evaluate(
     ({ name, width, height }) => {
       const canvas = document.createElement('canvas')
@@ -24,7 +30,7 @@ export async function photo(page: Page, name = 'IMG_1.jpg', width = 900, height 
     { name, width, height },
   )
   const jpeg = Buffer.from(data, 'base64')
-  const details = Buffer.from('Exif\0\0II*\0\x08\0\0\0' + place, 'latin1')
+  const details = Buffer.from('Exif\0\0II*\0\x08\0\0\0' + about + place, 'latin1')
   const mark = Buffer.from([0xff, 0xe1, 0, details.length + 2])
   // Right after the first two bytes, where cameras put it.
   const buffer = Buffer.concat([jpeg.subarray(0, 2), mark, details, jpeg.subarray(2)])
@@ -32,24 +38,34 @@ export async function photo(page: Page, name = 'IMG_1.jpg', width = 900, height 
 }
 
 /** Paste or drop photos on an element, as the browser does. */
-export function give(target: Locator, how: 'paste' | 'drop', ...photos: Photo[]) {
+export const give = (target: Locator, how: 'paste' | 'drop', ...photos: Photo[]) =>
+  giveAll(target, how, photos)
+
+/** The same with other forms of what was copied, such as text. */
+export function giveAll(
+  target: Locator,
+  how: 'paste' | 'drop',
+  photos: Photo[],
+  forms: Record<string, string> = {},
+) {
   const files = photos.map(({ name, mimeType, buffer }) => ({
     name,
     type: mimeType,
     bytes: [...buffer],
   }))
   return target.evaluate(
-    (target, { how, files }) => {
+    (target, { how, files, forms }) => {
       const data = new DataTransfer()
       for (const { name, type, bytes } of files)
         data.items.add(new File([new Uint8Array(bytes)], name, { type }))
+      for (const [type, text] of Object.entries(forms)) data.setData(type, text)
       // Firefox leaves the data out of a ClipboardEvent that a script makes.
       const event = new Event(how, { bubbles: true, cancelable: true })
       const field = how === 'paste' ? 'clipboardData' : 'dataTransfer'
       Object.defineProperty(event, field, { value: data })
       return !target.dispatchEvent(event)
     },
-    { how, files },
+    { how, files, forms },
   )
 }
 
@@ -82,4 +98,25 @@ export async function listModels(page: Page, data: object[]) {
   await page.route(modelsUrl, (route) =>
     route.fulfill({ json: { data }, headers: { 'Access-Control-Allow-Origin': '*' } }),
   )
+}
+
+/** Let decoding take until the test says so. Tells how many images were at it at once. */
+export async function holdImages(page: Page) {
+  const handle = await page.evaluateHandle(() => {
+    const { decode } = HTMLImageElement.prototype
+    let go!: () => void
+    const wait = new Promise<void>((resolve) => (go = resolve))
+    const seen = { go, now: 0, most: 0 }
+    HTMLImageElement.prototype.decode = async function () {
+      seen.most = Math.max(seen.most, ++seen.now)
+      await wait
+      await decode.call(this)
+      seen.now--
+    }
+    return seen
+  })
+  return {
+    go: () => handle.evaluate((seen) => seen.go()),
+    most: () => handle.evaluate((seen) => seen.most),
+  }
 }

@@ -55,7 +55,11 @@ export function progressRows(editor: PluginEditor, running: Set<AbortController>
       label.textContent = `Reading ${what}…`
       text.textContent = ''
       button.textContent = 'Stop'
-      button.onclick = () => stop.abort()
+      // Nobody has to wait until everything noticed.
+      button.onclick = () => {
+        stop.abort()
+        finish()
+      }
       close.hidden = true
       try {
         if (keep) {

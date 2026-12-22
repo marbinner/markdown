@@ -3,7 +3,7 @@ import { dataUrl } from '../render/export'
 import { forModel } from '../ui/photos'
 import { maxPictures, picturesOf, type Picture } from './images'
 
-export async function picture(file: Blob): Promise<Picture & { thumb: string }> {
+export async function picture(file: File): Promise<Picture & { thumb: string }> {
   const { full, thumb } = await forModel(file)
   const [url, small] = await Promise.all([dataUrl(full), dataUrl(thumb)])
   return { type: 'image', mimeType: full.type, data: url.slice(url.indexOf(',') + 1), thumb: small }

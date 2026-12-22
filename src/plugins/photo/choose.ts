@@ -15,7 +15,9 @@ async function copiedImages() {
     const type = item.types.find((type) => type.startsWith('image/'))
     return type ? item.getType(type) : []
   })
-  return (await Promise.all(images)).map((blob) => new File([blob], 'Copied image', { type: blob.type }))
+  return (await Promise.all(images)).map(
+    (blob) => new File([blob], 'the copied image', { type: blob.type }),
+  )
 }
 
 /** Ask for photos. Their text will go to where the cursor is now. */

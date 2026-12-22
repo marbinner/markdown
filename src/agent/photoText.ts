@@ -31,14 +31,6 @@ type Chat = {
   update: (message: Message) => void
 }
 
-async function prepare(photos: File[]) {
-  try {
-    return await Promise.all(photos.map(picture))
-  } catch {
-    throw new Error('This browser cannot read the file. Try a JPEG or PNG.')
-  }
-}
-
 /** Ask the model what the photos say. The chat keeps the answer and what it cost. */
 export async function readPhotos(
   { photos, place, stop: { signal }, progress }: PhotoJob,
@@ -46,7 +38,10 @@ export async function readPhotos(
   apiKey: string,
   { capture, record, thinking, update }: Chat,
 ) {
-  const [{ transcribe }, pictures] = await Promise.all([import('./transcribe'), prepare(photos)])
+  const [{ transcribe }, ...pictures] = await Promise.all([
+    import('./transcribe'),
+    ...photos.map(picture),
+  ])
   signal.throwIfAborted()
   const images = pictures.map(({ thumb }) => thumb)
   const entry: PhotoText = { kind: 'photo', path: place.path, images, text: '', usage: [] }

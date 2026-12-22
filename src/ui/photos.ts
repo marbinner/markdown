@@ -7,16 +7,27 @@ const embeddable = /^image\/(png|jpeg|gif|webp)$/
 // sees that in a note, so it must not come along.
 const details =
   /(?:Exif\0\0|eXIf|EXIF[^]{1,8}?)(?:II|MM)|ns\.adobe\.com\/xap|com\.adobe\.xmp|Raw profile type|Photoshop 3\.0/
-// The chunks that say so come first in a PNG or WebP file.
+// The size and the name of a chunk that comes early in a PNG or WebP file.
 const moves = (type: string, content: string) =>
-  type === 'image/gif' || /acTL|ANIM/.test(content.slice(0, 65536))
+  type === 'image/gif' || /\0\0\0\x08acTL|ANIM\x06\0\0\0/.test(content.slice(0, 65536))
 
-async function decode(file: Blob) {
+// A photo of a phone takes 50 MB or more once it is decoded, and several at once
+// could end the page.
+let turn: Promise<unknown> = Promise.resolve()
+function inTurn<T>(job: () => Promise<T>) {
+  const result = turn.then(job)
+  turn = result.catch(() => {})
+  return result
+}
+
+async function decode(file: File) {
   const img = new Image()
   img.src = URL.createObjectURL(file)
   try {
     await img.decode()
     return img
+  } catch (cause) {
+    throw new Error(`This browser cannot read ${file.name}. Try a JPEG or PNG file.`, { cause })
   } finally {
     URL.revokeObjectURL(img.src)
   }
@@ -46,7 +57,11 @@ async function redraw(img: HTMLImageElement, { size, quality, photo }: Look, sca
   context.drawImage(img, 0, 0, canvas.width, canvas.height)
   const encode = (type: string) =>
     new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Too large'))), type, quality),
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('This image is too large.'))),
+        type,
+        quality,
+      ),
     )
   const copy = await encode('image/webp')
   // Safari writes PNG instead, which is too large for photos.
@@ -58,7 +73,9 @@ async function redraw(img: HTMLImageElement, { size, quality, photo }: Look, sca
  * A photo has more pixels than any screen shows here, and every one of them
  * would end up in the note.
  */
-export async function compact(file: Blob) {
+export const compact = (file: File) => inTurn(() => shrink(file))
+
+async function shrink(file: File) {
   const look = { size: longest, quality: 0.9, photo: /jpe?g|hei[cf]/.test(file.type) }
   // A drawing without pixels stays sharp at any size.
   if (file.type === 'image/svg+xml') return redraw(await decode(file), look, Infinity)
@@ -85,19 +102,21 @@ export async function compact(file: Blob) {
  * The same picture for a model, and a small one for people to recognize. Models
  * make larger ones smaller themselves, and handwriting stays legible.
  */
-export async function forModel(file: Blob) {
-  const img = await decode(file)
-  const [full, thumb] = await Promise.all([
-    redraw(img, { size: 2048, quality: 0.82, photo: true }),
-    redraw(img, { size: 320, quality: 0.7, photo: true }),
-  ])
-  return { full, thumb }
-}
+export const forModel = (file: File) =>
+  inTurn(async () => {
+    const img = await decode(file)
+    const full = await redraw(img, { size: 2048, quality: 0.82, photo: true })
+    const thumb = await redraw(img, { size: 320, quality: 0.7, photo: true })
+    return { full, thumb }
+  })
 
-const pictures = (files: Iterable<File> = []) =>
-  [...files].filter(({ type }) => type.startsWith('image/'))
 /** The images among the things that someone pastes or drops. */
-export const imagesIn = (data: DataTransfer | null) => pictures(data?.files)
+export function imagesIn(data: DataTransfer | null) {
+  // Word and Excel add a picture of the text that someone copies.
+  const html = data?.getData('text/html')
+  if (html && !/<img\b/i.test(html)) return []
+  return [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'))
+}
 
 /** Take the images that someone pastes or drops on an element. */
 export function receiveImages(

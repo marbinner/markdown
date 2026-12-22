@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ask, enterKey, model, open, router, url } from './agentMock'
-import { blind, give, listModels, look, photo, place, seeing } from './photos'
+import { ask, enterKey, model, modelsUrl, open, router, url } from './agentMock'
+import { blind, give, holdImages, listModels, look, photo, place, seeing } from './photos'
 import { put, text } from './typing'
 
 const page1 = 'Let $f$ be continuous.\n\n$$\nf \\le \\max f\n$$'
@@ -50,7 +50,7 @@ test('a photo becomes text at the cursor, as one edit', async ({ page }) => {
   await expect(dialog(page)).toContainText(
     'It copies mistakes, too, and marks what it cannot read with [?].',
   )
-  await expect(dialog(page)).toContainText(`Sent to ${model}, without location data.`)
+  await expect(dialog(page)).toContainText(`Images go to ${model}, without location data.`)
   const chosen = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Take or choose photos' }).click()
   await (await chosen).setFiles([await photo(page, 'a.jpg', 3000, 4000), await photo(page, 'b.jpg')])
@@ -138,6 +138,63 @@ test('the text finds its place while someone types and opens other notes', async
   await page.keyboard.press('Escape')
   await page.keyboard.type('u')
   await expect.poll(() => text(page)).toBe(whole.replace('$$\nx\n$$\n\n', ''))
+})
+
+test('a phrase never cuts the character under the cursor in half', async ({ page }) => {
+  await router(page, ['$x$', '$y$'])
+  await listModels(page, seeing)
+  await useKey(page)
+  await put(page, 'So ‸\u{1F600} holds.')
+  await page.keyboard.press('Escape')
+  // Escape goes one to the left in Vim.
+  await page.keyboard.type('l')
+  await send(page)
+  await expect.poll(() => text(page)).toBe('So \u{1F600} $x$ holds.')
+})
+
+test('stopping is quick, whatever the photo waits for', async ({ page }) => {
+  await router(page, [])
+  await page.unroute(modelsUrl)
+  await page.route(modelsUrl, () => {})
+  await useKey(page)
+  await put(page, 'One‸.')
+  await send(page)
+  const stop = button(page, 'Stop')
+  await expect(stop).toBeVisible()
+  await stop.click()
+  // Looking up the model gives up after five seconds.
+  await expect(jobs(page)).toBeHidden({ timeout: 1500 })
+  await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('several photos do not have to fit into memory at once', async ({ page }) => {
+  await router(page, [page1])
+  await listModels(page, seeing)
+  await useKey(page)
+  await put(page, '‸')
+  const all = [await photo(page, '1.jpg'), await photo(page, '2.jpg'), await photo(page, '3.jpg')]
+  await run(page, 'transcribe')
+  const held = await holdImages(page)
+  await page.getByLabel('Keep the photo below the text').check()
+  await give(dialog(page), 'drop', ...all)
+  await expect.poll(held.most).toBe(1)
+  await held.go()
+  await expect(toast(page)).toContainText('is in your note.')
+  expect((await text(page)).match(/!\[Photo\]/g)).toHaveLength(3)
+  expect(await held.most()).toBe(1)
+})
+
+test('a file that the browser cannot read says so', async ({ page }) => {
+  await router(page, [])
+  await listModels(page, seeing)
+  await useKey(page)
+  await run(page, 'transcribe')
+  await page.getByLabel('Keep the photo below the text').check()
+  const broken = { name: 'scan.heic', mimeType: 'image/heic', buffer: Buffer.from('x') }
+  await give(dialog(page), 'drop', broken)
+  await expect(jobs(page)).toContainText('This browser cannot read scan.heic. Try a JPEG or PNG file.')
+  await button(page, 'Close').click()
+  await expect(jobs(page)).toBeHidden()
 })
 
 test('stopping leaves the note alone, from the note and from chat', async ({ page }) => {
