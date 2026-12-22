@@ -124,6 +124,28 @@ test('a reference follows its label as other notes change, here and in another w
   await expect(line).toHaveText('By Lemma lem:a?')
 })
 
+test('exports and print name the other note, and links that cannot work are text', async ({ page }) => {
+  await open(page)
+  await add(page, {
+    'Measure theory': measure,
+    Index:
+      '# Here\n\n> [!lemma] \\label{lem:a}\n> By Theorem \\ref{thm:fatou}, [Fatou](Measure%20theory.md#thm:fatou), ' +
+      '[mail](mailto:a@example.org), [me](#here), [no](#nowhere) and [it](#lem:a)',
+  })
+  const downloading = page.waitForEvent('download')
+  await page.keyboard.type(':export html')
+  await page.keyboard.press('Enter')
+  const html = await readFile(await (await downloading).path(), 'utf8')
+  await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+  const printed = await page.locator('body > article').innerHTML()
+  for (const page of [html, printed]) {
+    const words = page.slice(page.indexOf('By Theorem')).replace(/<[^>]*>/g, '')
+    expect(words).toMatch(/^By Theorem 2 in Measure theory, Fatou, mail, me, no and it\s/)
+    const links = [...page.matchAll(/<a [^>]*?href="([^"]*)"/g)].map(([, href]) => href)
+    expect(links).toEqual(['mailto:a@example.org', '#here', '#equation:lem:a'])
+  }
+})
+
 test('backlinks list notes that refer to a label here', async ({ page }) => {
   await open(page)
   await newNote(page, 'Start')

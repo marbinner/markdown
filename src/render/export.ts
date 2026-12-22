@@ -1,6 +1,5 @@
 import { pluginStyles } from '../core/syntax'
 import type { Note } from '../notebook/notebook'
-import { headingNames } from '../notebook/links'
 import { fitToPage, mountPage } from './paper'
 
 export function download(binary: Blob, name: string) {
@@ -82,13 +81,6 @@ export async function exportNote(
     (await inlineStyles()) + '\nbody{margin:0}\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
   doc.head.append(style)
   const copy = doc.adoptNode(page)
-  // Give headings the names that [links](#like-this) use.
-  const name = headingNames()
-  for (const heading of copy.querySelectorAll<HTMLElement>(':is(h1, h2, h3, h4, h5, h6):not([id])')) {
-    const title = heading.cloneNode(true) as HTMLElement
-    title.querySelector('.section-number')?.remove()
-    heading.id = name(title.textContent ?? '')
-  }
   for (const img of copy.querySelectorAll('img[src="gaussian.svg"]'))
     img.setAttribute('src', await embed('gaussian.svg'))
   doc.body.append(copy)
