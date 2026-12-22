@@ -27,8 +27,19 @@ export function modal(title: string, html = '') {
   body.querySelector<HTMLInputElement>('input:not([type=checkbox])')?.focus()
 }
 $('.dialog-head button').onclick = () => dialog.close()
+// A click beside the dialog closes it, but not the end of a selection that
+// began inside.
+let pressedOutside = false
+function outside({ target, clientX: x, clientY: y }: MouseEvent) {
+  const { left, right, top, bottom } = dialog.getBoundingClientRect()
+  return target === dialog && (x < left || x > right || y < top || y > bottom)
+}
+dialog.onmousedown = (e) => {
+  pressedOutside = outside(e)
+}
 dialog.onclick = (e) => {
-  if (e.target === dialog && !dialog.matches(':hover')) dialog.close()
+  if (pressedOutside && outside(e)) dialog.close()
+  pressedOutside = false
 }
 export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
