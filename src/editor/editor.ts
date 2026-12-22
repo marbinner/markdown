@@ -211,6 +211,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   mapKeys()
   for (const [key, id] of normalKeys) Vim.map(key, ':' + id + '<CR>', 'normal')
+  // Vim keeps one jump list for all notes. A jump past the end of the next note
+  // throws, and the key that was pressed is typed into the text instead. Vim
+  // skips jumps without a position, so clear them before leaving a note.
+  function forgetJumps() {
+    for (const mark of Object.values(getCM(view)?.marks ?? {})) mark.offset = null
+  }
   // Cache only recent CodeMirror states. The note map remains
   // authoritative if sync, another tab, or a tool edited an inactive buffer.
   type Buffer = { state: EditorState; scroll: ReturnType<EditorView['scrollSnapshot']> }
@@ -252,10 +258,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     },
     forget: (path: string) => buffers.delete(path),
     extend(extensions: Extension) {
-      pluginExtensions = extensions
+      // Throws if the extensions don't fit together. Keep the last ones that did.
       view.dispatch({ effects: plugins.reconfigure(extensions) })
+      pluginExtensions = extensions
     },
     load(n: Note) {
+      forgetJumps()
       const cached = buffers.get(n.path)
       buffers.delete(n.path)
       const reuse = cached && cached.state.doc.toString() === lineFeeds(n.text)
@@ -282,7 +290,10 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       const changed = enabled !== settings.vim
       enabled = settings.vim
       const effects = [wrapping.reconfigure(wrap()), gutter.reconfigure(numbers())]
-      if (changed) effects.push(vimMode.reconfigure(vimKeys()))
+      if (changed) {
+        forgetJumps()
+        effects.push(vimMode.reconfigure(vimKeys()))
+      }
       view.dispatch({ effects })
       if (changed) attach(false)
       mapKeys()
