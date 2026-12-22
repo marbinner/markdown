@@ -1,0 +1,131 @@
+dialog:has(#review) {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+}
+dialog:has(#review) .dialog-head {
+  display: none;
+}
+dialog #body:has(#review) {
+  height: 100%;
+}
+#review {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  background: var(--editor);
+}
+.review-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: calc(10px + env(safe-area-inset-top)) 13px 10px;
+  color: var(--muted);
+}
+.review-bar p {
+  margin: 0 auto 0 7px;
+}
+.review-page {
+  padding: clamp(8px, 9vh, 100px) 20px 32px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.review-page > * {
+  max-width: 680px;
+  margin-inline: auto;
+}
+.review-page > div:focus {
+  outline: none;
+}
+#review-about b {
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.review-front.live-block {
+  --prose: calc(var(--size, 15px) * 1.75);
+  line-height: 1.35;
+  color: var(--heading);
+}
+.review-back.live-block {
+  --prose: calc(var(--size, 15px) * 1.2);
+  margin-top: 28px;
+  padding-top: 28px;
+  border-top: 1px solid var(--border);
+}
+/* The page has its own margin, so the line beside a theorem is not needed. */
+.review-back > [data-kind] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* Dialogs have their own look for forms, which is not meant for notes. */
+#review .live-block :is(p, td:first-child) {
+  font: inherit;
+  color: inherit;
+}
+#review .live-block td:first-child {
+  padding-right: 0.74em;
+}
+#review .live-block table {
+  width: auto;
+}
+.review-page > button {
+  display: flex;
+  width: auto;
+  margin-top: 28px;
+}
+.review-end {
+  padding-top: 8vh;
+  text-align: center;
+}
+.review-end h3 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 620;
+  letter-spacing: -0.5px;
+  color: var(--heading);
+}
+.review-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: min(680px, 100% - 40px);
+  margin: 12px auto calc(20px + env(safe-area-inset-bottom));
+}
+.review-buttons button {
+  min-height: 48px;
+  padding-inline: 18px;
+}
+.review-buttons button:not(.accent, .outline) {
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  padding: 8px 4px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.review-buttons small {
+  order: 1;
+  flex-basis: 100%;
+  font-weight: 400;
+  color: var(--muted);
+}
+#review kbd {
+  font: 11px var(--mono);
+  color: inherit;
+  opacity: 0.75;
+}
+@media (pointer: coarse) {
+  .review-bar button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

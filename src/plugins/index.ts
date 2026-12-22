@@ -9,6 +9,7 @@ import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
 import { reading } from './reading'
+import { reviews } from './review'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
@@ -32,6 +33,7 @@ export const plugins: Plugin[] = [
   paste,
   templates,
   daily,
+  reviews,
   diagrams,
   wordCount,
   touchKeys,
