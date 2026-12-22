@@ -571,7 +571,8 @@ test('typing display math above a live preview preserves the following line brea
   const preview = page.locator('.math-preview')
   await expect(preview).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(page.locator('.cm-activeLine + .math-preview')).toBeVisible()
+  // The closing marks come along, and the preview follows them.
+  await expect(page.locator('.cm-activeLine + .cm-line + .math-preview')).toBeVisible()
   await page.keyboard.type('x')
   await expect(preview.locator('annotation')).toHaveText('x')
   await page.keyboard.press('Enter')

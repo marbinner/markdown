@@ -1,0 +1,62 @@
+/* The list of suggestions while typing. */
+#editor .cm-tooltip.cm-tooltip-autocomplete {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+#editor .cm-tooltip-autocomplete > ul {
+  max-width: min(480px, calc(100vw - 24px));
+  min-width: 180px;
+  max-height: 15.5em;
+  padding: 4px;
+  font: 13px/1.5 var(--mono);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+#editor .cm-tooltip-autocomplete > ul > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 27px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 6px;
+}
+#editor .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--tint);
+  color: var(--accent);
+}
+#editor .cm-completionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#editor .cm-completionMatchedText {
+  text-decoration: none;
+  font-weight: 700;
+}
+#editor .cm-completionDetail {
+  flex: 1;
+  margin: 0;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  font-style: normal;
+  color: var(--muted);
+}
+#editor .suggestion-picture {
+  flex: 0 0 2.6em;
+  display: flex;
+  justify-content: center;
+  overflow: hidden;
+  color: var(--text);
+}
+#editor .suggestion-picture .katex {
+  font-size: 1.05em;
+  line-height: 1.1;
+}
+/* A command that is still being chosen is no mistake yet. */
+#editor .cm-editor:has(> .cm-tooltip-autocomplete) .math-message,
+#editor .cm-editor:has(> .cm-tooltip-autocomplete) .inline-math-preview [data-error]::after {
+  display: none;
+}

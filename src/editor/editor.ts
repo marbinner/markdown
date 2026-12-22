@@ -26,6 +26,7 @@ import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
+import { completion } from './completion'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode, RenderedBlock } from './live'
 import { pointer } from './pointer'
@@ -83,6 +84,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     wrapping = new Compartment(),
     gutter = new Compartment(),
     plugins = new Compartment()
+  const suggestions = completion()
   let pluginExtensions: Extension = []
   let enabled = settings.vim
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
@@ -131,6 +133,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         ),
         drawSelection(),
         bracketMatching(),
+        suggestions.extension,
         keymap.of([
           ...defaultKeymap,
           ...historyKeymap,
@@ -265,6 +268,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     position,
     remember,
     replaceText,
+    complete: suggestions.add,
     findText() {
       const cm = getCM(view)
       if (!cm) return openSearchPanel(view)
