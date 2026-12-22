@@ -4,15 +4,17 @@ import { saveSettings, settings } from '../core/config'
 import type { Note } from '../notebook/notebook'
 
 // Folders come before notes. Numbers sort by value, so Week 2 is before Week 10.
+// The extension does not count, so Limits is before Limits of sets.
 const { compare } = new Intl.Collator(undefined, { numeric: true })
+const stem = (part: string) => part.replace(/\.md$/i, '')
 function treeOrder(a: string[], b: string[]) {
   const i = a.findIndex((part, i) => part !== b[i])
   if (i < 0) return a.length - b.length
-  return Number(i === a.length - 1) - Number(i === b.length - 1) || compare(a[i], b[i])
+  return Number(i === a.length - 1) - Number(i === b.length - 1) || compare(stem(a[i]), stem(b[i]))
 }
 
-// Remember which folders are open in this browser. In a large notebook they
-// start closed, so that the list stays short.
+// This browser remembers the folders that were opened or closed. Others start
+// open, except in a large notebook, where that makes a very long list.
 const storageKey = 'folio:' + import.meta.env.BASE_URL + 'folders'
 const manyNotes = 60
 function savedFolders(): Record<string, boolean> {
@@ -75,6 +77,8 @@ export function files(
     )
       return highlight()
     const top = root.scrollTop
+    const focused =
+      root.contains(document.activeElement) && (document.activeElement as HTMLElement).title
     buttons.clear()
     root.replaceChildren()
     const folders = new Map<string, HTMLElement>()
@@ -92,14 +96,13 @@ export function files(
             label = document.createElement('span')
           label.textContent = part
           group.dataset.path = path
-          open[path] ??= notes.length <= manyNotes || current().startsWith(path)
-          group.open = open[path]
+          group.open = open[path] ?? (notes.length <= manyNotes || current().startsWith(path))
           summary.title = path.slice(0, -1)
           summary.onclick = (e) => {
             e.preventDefault()
             setOpen(group, !group.open)
           }
-          summary.append(icon('Folder'), label)
+          summary.append(icon('Folder'), icon('FolderOpen'), label)
           const children = document.createElement('div')
           group.append(summary, children)
           parent.append(group)
@@ -119,6 +122,8 @@ export function files(
     }
     if (!notes.length) root.textContent = 'No notes'
     root.scrollTop = top
+    if (focused)
+      root.querySelector<HTMLElement>(`[title="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
     highlight()
   }
   function show(on = !!sidebar.hidden, focus = true) {

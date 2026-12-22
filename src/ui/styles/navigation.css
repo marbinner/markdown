@@ -100,6 +100,10 @@ summary {
   margin-top: 2px;
   color: var(--muted);
 }
+#files details[open] > summary svg:first-child,
+#files details:not([open]) > summary svg:nth-child(2) {
+  display: none;
+}
 /* A closed folder shows that the open note is inside. */
 #files details:not([open]):has(.current) > summary {
   color: var(--accent);
