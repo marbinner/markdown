@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
+import { allowCopying } from './clipboard'
 import { openLogin } from './github'
 const failures = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
@@ -33,6 +34,7 @@ async function file(page: Page, format: string) {
   return readFile(await download.path())
 }
 test('document title, copy action and saved display preferences', async ({ page }) => {
+  await allowCopying(page)
   await expect(page).toHaveTitle('Gaussian integral.md')
   await page.locator('#file').click()
   await page.getByRole('button', { name: 'Export' }).click()

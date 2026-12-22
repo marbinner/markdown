@@ -46,9 +46,12 @@ export function account(sync: Sync, store: Store) {
       $('#sync-issues').append(row)
     }
     $('#signout').onclick = async () => {
+      const button = $<HTMLButtonElement>('#signout')
+      button.disabled = true
+      if (sync.busy) button.textContent = 'Signing out after this sync…'
       try {
         await sync.signOut()
-        dialog.close()
+        if (body.contains(button)) dialog.close()
         notify('Signed out. Your notes are still on this device.')
       } catch (e) {
         modal('Could not sign out', '<p></p>')

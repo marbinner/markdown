@@ -296,13 +296,25 @@ function openEquation(view: EditorView) {
   return true
 }
 
+// A line break in ordinary text leaves brackets open. Marks that nobody typed
+// would move down with the cursor and end up behind an equation or a list.
+function leaveOpen(view: EditorView) {
+  if (!caretOnly(view)) return false
+  const { state } = view
+  const { head } = state.selection.main
+  const run = following(state)
+  if (run[0]?.from === head && !formulaAt(state, head))
+    edit(view, { changes: { from: head, to: run.at(-1)!.to }, userEvent: 'input' })
+  return false
+}
+
 export const pairs = [
   closers,
   EditorView.inputHandler.of(type),
   Prec.highest(
     keymap.of([
       { key: 'Backspace', run: erase },
-      { key: 'Enter', run: openEquation },
+      { key: 'Enter', run: (view) => openEquation(view) || leaveOpen(view) },
     ]),
   ),
 ]

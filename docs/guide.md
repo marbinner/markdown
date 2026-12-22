@@ -2,7 +2,7 @@
 
 ## Overview
 
-Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a rendered paragraph, equation or diagram to edit it.
+Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word, formula or image in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
 
 | To do this | Press |
 | --- | --- |
@@ -54,12 +54,13 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | --- | --- |
 | Document outline | The headings of the note beside the text |
 | Math editing | Formula colors in the source and a preview while you type |
+| Fast math typing | Suggestions for TeX commands, environments and labels, closing marks, **Tab** through arguments and the Vim text objects `i$` and `a$` |
 | Macros note | TeX macros from the note `Macros.md`, opened with `:macros` |
 | Theorems and notes | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one |
 | Task lists | Boxes to tick in lists, and `:check` |
 | Front matter | Shows the fields at the start of a note in small print and leaves them out of exports |
-| Links between notes | Path completion, following links and `:backlinks` |
-| Smart paste | Embedded images and links from pasted addresses |
+| Links between notes | Suggestions for notes and headings, following links and `:backlinks` |
+| Smart paste | Embedded images when you paste or drop them, and links from pasted addresses |
 | Templates | `:template` inserts a note from the Templates folder and fills in the date, title and selection |
 | Daily notes | `:daily` opens a note for today |
 | Diagram examples | `:diagram` inserts a starter to edit |
@@ -110,6 +111,8 @@ With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press 
 
 With Vim off, **Ctrl P** shows only keys that work without Vim. It also offers undo (**Ctrl Z**), redo (**Ctrl Shift Z**), delete line (**Ctrl Shift K**) and the start or end of the note (**Ctrl Home**, **Ctrl End**).
 
+In a list of suggestions, use **↑** and **↓** or **Ctrl P** and **Ctrl N** to move, **Tab** or **Enter** to choose and **Esc** to close it. After a whole command, **Enter** starts a new line and **Tab** just closes the list. With Vim on, **Esc** also leaves insert mode.
+
 **Customize Vim keys**
 
 Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"outline": "z"` for Space z. Use an empty string to disable a binding. `find` and `open` both open the file picker. Choose up to four characters from lowercase a–z, digits, `?`, `+`, `-`, `[` and `]`. Each binding must be unique and cannot start with another binding. The Ctrl and Cmd shortcuts stay available.
@@ -121,6 +124,16 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source.
 
 The preview stays while you type `align`, `cases`, matrices and other environments, also in lists and quotes. A small square marks what is still missing, and guesses stay out of your note. If something is wrong, a short message such as “Unknown command `\foo`” appears at the preview. In finished text, point at the red source to see the reason.
+
+**Type math faster**
+
+- In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. With the list closed, **Tab** moves to the next argument, out of brackets, to the next cell and finally out of the formula.
+- Type `$$` on an empty line and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
+- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. With Vim off, select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
+- Type `\eqref{` or `\ref{` to choose one of the labels in the note.
+- With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
+
+**References and macros**
 
 Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A red name with a question mark means that nothing in this note has that label.
 
@@ -161,7 +174,7 @@ By Theorem \ref{thm:fatou}, ...
 **Links and structure**
 
 - Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
-- Type `[label](` and choose a note with **Tab**. Use `:backlinks` to find incoming links.
+- Type `[label](` and choose a note with **Tab**. Add `#` after a note to choose one of its headings, or type `[label](#` for a heading in this note. Use `:backlinks` to find incoming links.
 - Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Both also work on `\eqref` and `\ref`, and take you to the equation. Web pages open in a new tab.
 - Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
 - When you rename or move a note, the dialog offers to update the links to it. To reverse that, rename the note back.
@@ -169,7 +182,10 @@ By Theorem \ref{thm:fatou}, ...
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor. `{{date}}`, `{{time}}` and `{{title}}` fill in the date, the time and the name of the note. `{{cursor}}` marks the place to go on writing. To put a template around selected text, use `{{selection}}` in it and open the palette with **Ctrl P**. For another date format, write `{{date:D MMMM YYYY}}`.
 - Type `:daily` to open today’s note in the `Daily` folder. It starts from `Templates/Daily.md` if you have that note, and syncs once you write in it. `:daily previous` and `:daily next` go to the daily notes before and after it.
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
-- Paste an image to embed it. Images on other websites stay hidden, so that opening a note never contacts them.
+- Paste an image or drop it on the note to embed it. Large images are saved smaller, with the longest side at 1,600 pixels. GIFs and small images stay as they are.
+- Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|`.
+- In the source, an embedded image shows as a short label such as **PNG, 92 KB**. The cursor steps over it like a single character, and one **x** or **Backspace** deletes it. The picture stays below the line while you edit.
+- Images on other websites stay hidden, so that opening a note never contacts them.
 - Add a language name such as `python`, `rust`, `sql` or `bash` to a code fence for highlighting.
 - Type `:diagram` for an editable Mermaid flowchart. `:diagram sequence`, `state`, `class`, `er` and `xy` insert other kinds.
 

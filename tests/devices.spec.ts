@@ -70,9 +70,10 @@ test('a refused note holds back only the deletion that belongs to its own rename
   await expect(page.locator('#status')).toHaveText('Sync issue')
   github.refuse = undefined
   await page.keyboard.press('Control+s')
-  await expect.poll(() => [...github.tree.keys()]).toEqual(['Big.md', 'Deep/Huge.md'])
+  await expect.poll(() => github.writes).toContain('PUT Deep/Huge.md')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => [...github.tree.keys()]).toEqual(['Deep/Huge.md'])
+  // The old file goes last, so that the text is always there.
+  await expect.poll(() => github.writes).toEqual(['DELETE Old.md', 'PUT Deep/Huge.md', 'DELETE Big.md'])
   expect(github.text('Deep/Huge.md')).toBe('Large')
 })
 

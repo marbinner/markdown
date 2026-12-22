@@ -128,7 +128,7 @@
 #editor .cm-rendered-selection :is(.cm-selectionLayer, .cm-vimCursorLayer) {
   display: none;
 }
-#editor .live-block ::selection {
+#editor .cm-rendered-selection .live-block ::selection {
   background: transparent;
 }
 #editor :is(.cm-cursor, .cm-dropCursor) {

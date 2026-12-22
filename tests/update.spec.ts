@@ -32,8 +32,11 @@ test('a waiting update is offered, blocked by other windows and restarts the edi
   await other.close()
   await page.locator('.cm-content').focus()
   await page.keyboard.type('iUnsaved words ')
-  await update.click()
-  await expect(update).toBeHidden()
+  // Some browsers notice a moment later that the other window has gone.
+  await expect(async () => {
+    await update.click()
+    await expect(update).toBeHidden({ timeout: 1000 })
+  }).toPass()
   await expect(page.locator('.cm-content')).toContainText('Unsaved words')
   expect(await page.evaluate(() => sessionStorage.getItem('asked'))).toBe('update')
 })

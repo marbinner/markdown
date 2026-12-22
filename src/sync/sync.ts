@@ -113,6 +113,9 @@ export class Sync {
   private exclusive(fn: () => Promise<void>) {
     return navigator.locks ? navigator.locks.request(this.store.db.name + ':sync', fn) : fn()
   }
+  private async idle() {
+    while (this.busy) await new Promise((done) => setTimeout(done, 50))
+  }
   async init() {
     const record = await this.store.db.get('meta', 'session')
     if (!record || !('repo' in record)) return
@@ -136,7 +139,7 @@ export class Sync {
     }
   }
   async connect(session: Session, remember: boolean) {
-    if (this.busy) throw new Error('Wait for the current sync to finish.')
+    await this.idle()
     this.busy = true
     this.hooks.status()
     try {
@@ -183,7 +186,7 @@ export class Sync {
     }
   }
   async signOut() {
-    if (this.busy) throw new Error('Wait for the current sync to finish, then try again.')
+    await this.idle()
     this.busy = true
     try {
       await this.exclusive(async () => {
