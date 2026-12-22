@@ -11,18 +11,35 @@ export function bindKeyboard(
   closePlugin: () => boolean,
   closeChat: () => void,
 ) {
+  /** Close a panel that covers the text. */
+  function uncover() {
+    if (!tree.overlaysEditor()) return closePlugin()
+    tree.show(false, false)
+    return true
+  }
   view.dom.addEventListener(
     'keydown',
     (event) => {
       if (event.key === 'Escape' && !event.isComposing && view.hasFocus) {
-        if (tree.overlaysEditor()) tree.show(false)
-        else if (!closePlugin()) return // Let Vim handle its own modes, prefixes and selections.
+        if (!uncover()) return // Let Vim handle its own modes, prefixes and selections.
         event.preventDefault()
         event.stopPropagation()
       }
     },
     true,
   )
+  // A tap on the text does the same as Escape, and nothing else.
+  let uncovered = false
+  const tap = (event: Event) => {
+    if (event instanceof PointerEvent && event.type === 'pointerdown')
+      uncovered = event.pointerType === 'touch' && uncover()
+    else if (uncovered) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+  for (const type of ['pointerdown', 'mousedown', 'click'])
+    $('#editor').addEventListener(type, tap, true)
   window.addEventListener(
     'keydown',
     (e) => {

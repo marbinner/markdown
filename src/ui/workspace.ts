@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { liveMode } from '../editor/live'
-import { saveSettings, settings } from '../core/config'
+import { shortcutOf } from '../core/commands'
+import { saveSettings, settings, touch } from '../core/config'
 import { defaultSize, fontRange, widthRange, type Settings } from '../core/settings'
 import { setIcon } from './icons'
 import { $, dropdown, notify, type Item } from './ui'
@@ -15,9 +16,11 @@ export function appearance() {
 }
 system.onchange = appearance
 
+/** The keys to show next to a command. */
 export function hint(name: string) {
+  if (!settings.vim) return touch() ? undefined : shortcutOf(name)
   const key = name === 'open' ? settings.keys.find || settings.keys.open : settings.keys[name]
-  return settings.vim && key ? 'Space ' + key : undefined
+  return key ? 'Space ' + key : shortcutOf(name)
 }
 
 const clamp = (n: number, [low, high]: readonly [number, number]) =>
@@ -110,13 +113,14 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     },
   }
 
-  function sizeControls() {
+  function sizeControls(narrow: boolean) {
     const controls = document.createElement('div')
     controls.id = 'sizing'
     for (const [key, label, range] of [
       ['editorWidth', 'Editor width', widthRange],
       ['fontSize', 'Text size', fontRange],
     ] as const) {
+      if (narrow && key === 'editorWidth') continue
       const row = document.createElement('label')
       const value = document.createElement('span')
       const slider = document.createElement('input')
@@ -141,16 +145,12 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
   }
   layoutButton.onclick = () => {
     const { layout } = settings
+    // On a phone the text fills the window, so there is nothing to place.
+    const narrow = touch() && innerWidth <= 740
     dropdown(
       layoutButton,
       [
-        [
-          'NotebookPen',
-          'Live preview',
-          () => change({ layout: 'live' }),
-          hint('live'),
-          layout === 'live',
-        ],
+        ['NotebookPen', 'Live view', () => change({ layout: 'live' }), hint('live'), layout === 'live'],
         [
           'SquarePen',
           'Markdown source',
@@ -158,14 +158,25 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
           settings.vim ? ':source' : undefined,
           layout === 'editor',
         ],
+        null,
         ['ListOrdered', 'Numbered mode', actions.numbered, hint('numbered'), settings.numbered],
         ...pluginItems(),
         null,
-        ['AlignCenter', 'Alignment · ' + settings.alignment, actions.position, hint('position')],
-        ['RotateCcw', 'Reset width and zoom', actions.resetsize, hint('resetsize')],
+        !narrow && [
+          'AlignCenter',
+          'Alignment · ' + settings.alignment,
+          actions.position,
+          hint('position'),
+        ],
+        [
+          'RotateCcw',
+          narrow ? 'Reset text size' : 'Reset width and zoom',
+          actions.resetsize,
+          hint('resetsize'),
+        ],
         null,
       ],
-      sizeControls(),
+      sizeControls(narrow),
     )
   }
 

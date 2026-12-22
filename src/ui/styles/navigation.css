@@ -49,9 +49,8 @@ footer button svg {
   color: var(--blue);
   background: color-mix(in srgb, var(--blue) 12%, transparent);
 }
-#position {
-  font: 12px var(--mono);
-  letter-spacing: -0.3px;
+#agent-status {
+  margin-right: 14px;
 }
 #status svg {
   color: var(--accent);

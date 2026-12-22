@@ -1,6 +1,7 @@
 #outline {
   --branch: clamp(11px, 2vw - 11px, 17px);
   --indent: 18px;
+  --row: 26px;
 }
 #outline button {
   padding: 0;
@@ -43,7 +44,7 @@
 #outline ol ol > li::after {
   content: '';
   position: absolute;
-  left: calc(9px - var(--branch));
+  left: calc(var(--indent) / 2 - var(--branch));
   pointer-events: none;
 }
 #outline ol ol > li::before {
@@ -51,11 +52,11 @@
   border-left: 1px solid var(--border);
 }
 #outline ol ol > li:last-child::before {
-  height: 13px;
+  height: calc(var(--row) / 2);
 }
 #outline ol ol > li::after {
-  top: 13px;
-  width: calc(var(--branch) - 9px);
+  top: calc(var(--row) / 2);
+  width: calc(var(--branch) - var(--indent) / 2);
   border-top: 1px solid var(--border);
 }
 #outline li > div {
@@ -76,7 +77,7 @@
   color: var(--text);
 }
 #outline .fold {
-  height: 26px;
+  height: var(--row);
   color: var(--muted);
 }
 #outline .fold svg {
@@ -90,7 +91,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  padding: 4px 6px 4px 0;
+  padding: calc((var(--row) - 18px) / 2) 6px calc((var(--row) - 18px) / 2) 0;
   white-space: normal;
   overflow-wrap: anywhere;
   scroll-margin: 24px;
@@ -122,5 +123,12 @@
 @media (max-width: 720px) {
   #outline {
     --branch: 17px;
+  }
+}
+@media (pointer: coarse) {
+  #outline {
+    --branch: 24px;
+    --indent: 32px;
+    --row: 40px;
   }
 }

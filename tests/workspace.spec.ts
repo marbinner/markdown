@@ -656,9 +656,7 @@ test('arrow keys keep their column across rendered blocks and blank lines', asyn
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 11')
 })
 
-test('command and file queries stay in place as results change and scroll', async ({
-  page,
-}) => {
+test('command and file queries stay in place as results change and scroll', async ({ page }) => {
   const query = page.getByRole('combobox')
   for (const [width, height] of [
     [1400, 900],
@@ -725,7 +723,7 @@ test('the command palette finds plain language actions offline and runs only the
   await context.setOffline(true)
   await page.keyboard.press('Control+p')
   await input.fill('find in all files')
-  await expect(selected).toContainText('Search note contents')
+  await expect(selected).toContainText('Search in all notes')
   await expect(selected.locator('kbd')).toHaveText('Ctrl Shift F')
   await input.fill('equation numbres')
   await expect(selected).toContainText('Toggle numbered mode')
@@ -759,9 +757,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(menu).not.toContainText(
     /side.by.side|full preview|swap sides|preview (below|above)|divider|synchronized scrolling|:stack|:zen|:resize/i,
   )
-  await expect(menu.getByRole('button', { pressed: true, name: /Live preview/ })).toContainText(
-    'Live preview',
-  )
+  await expect(menu.getByRole('button', { pressed: true, name: /Live view/ })).toContainText('Live view')
   const width = page.getByRole('slider', { name: 'Editor width' })
   const zoom = page.getByRole('slider', { name: 'Text size' })
   await width.press('ArrowLeft')

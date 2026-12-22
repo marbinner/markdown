@@ -110,6 +110,7 @@ function createOutline(editor: PluginEditor) {
     if (event.key === 'Escape') {
       event.preventDefault()
       toggle()
+      editor.focus()
       return
     }
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -168,7 +169,8 @@ function createOutline(editor: PluginEditor) {
       floating = !floating
       show()
     } else editor.saveSettings({ outline: !editor.settings.outline })
-    editor.focus()
+    // On a phone this would open the keyboard on top of the outline.
+    if (!narrow.matches) editor.focus()
   }
   function resized() {
     if (!narrow.matches) floating = false
@@ -219,7 +221,7 @@ export const outline: Plugin = {
       leader: 'm',
       shortcut: 'Ctrl Shift O',
       phrases:
-        'table of contents, toc, headings, sections, section list, document structure, heading tree, outline sidebar, heading navigation, hierarchy',
+        'table of contents, toc, heading outline, headings, sections, section list, document structure, heading tree, outline sidebar, heading navigation, hierarchy',
       menu: { label: 'Document outline', icon: 'ListTree', pressed: () => !!active?.open() },
       run: () => active?.toggle(),
     },

@@ -57,8 +57,10 @@ export function files(
   }
   function highlight() {
     active?.classList.remove('current')
+    active?.removeAttribute('aria-current')
     active = buttons.get(current())
     active?.classList.add('current')
+    active?.setAttribute('aria-current', 'page')
     // Show where a newly opened note is. A folder closed after that stays closed.
     if (shown === current()) return
     shown = current()
