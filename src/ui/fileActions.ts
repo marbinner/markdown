@@ -1,4 +1,5 @@
 import type { CoreCommand } from '../core/coreCommands'
+import { moveLinks } from '../notebook/links'
 import { noteName, type Note } from '../notebook/notebook'
 import { exportNote } from '../render/export'
 import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
@@ -17,7 +18,7 @@ type Options = {
   command: (name: CoreCommand) => void
   html: () => Promise<string>
   add: (path: string, text: string) => void
-  moveOrDelete: (note: Note, destination?: string) => Promise<void>
+  moveOrDelete: (note: Note, destination?: string, updateLinks?: boolean) => Promise<void>
   linked: () => boolean
 }
 
@@ -27,12 +28,20 @@ export function fileActions(options: Options) {
     const note = current()
     modal(
       'Rename note',
-      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><button type="submit" class="accent">Rename</button></form>',
+      '<form><label>File name<input name="name" required autocomplete="off"></label><p>Use a slash to move a note into a folder.</p><label class="row" id="relink" hidden><span></span><input type="checkbox" name="links" checked></label><button type="submit" class="accent">Rename</button></form>',
     )
     const field = $<HTMLInputElement>('[name=name]')
     field.value = note.path
     field.setSelectionRange(0, note.path.length - 3)
-    submit((data) => moveOrDelete(note, noteName(String(data.get('name')))))
+    // Any new path will do here, to count the notes that link to the old one.
+    const others = moveLinks(list(), note.path, note.path + '.moved')
+    others.delete(note.path)
+    if (others.size) {
+      $('#relink').hidden = false
+      $('#relink span').textContent =
+        'Update links in ' + others.size + (others.size === 1 ? ' other note' : ' other notes')
+    }
+    submit((data) => moveOrDelete(note, noteName(String(data.get('name'))), data.has('links')))
   }
   function remove(note = current(), resume?: () => void) {
     modal(

@@ -58,7 +58,11 @@ class RenderedBlock extends WidgetType {
     // Same restricted Markdown/KaTeX output used for export.
     el.innerHTML = this.html
     for (const node of el.querySelectorAll('[id]')) node.removeAttribute('id')
-    for (const link of el.querySelectorAll('a')) link.removeAttribute('href')
+    // A click places the cursor. Keep the address for the links plugin.
+    for (const link of el.querySelectorAll('a')) {
+      link.dataset.href = link.getAttribute('href') ?? ''
+      link.removeAttribute('href')
+    }
     for (const img of el.querySelectorAll('img')) {
       img.draggable = false
       img.onload = () => view.requestMeasure()

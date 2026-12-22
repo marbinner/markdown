@@ -3,19 +3,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Prec } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import type { PluginEditor } from '../../core/pluginEditor'
-
-function relative(from: string, to: string) {
-  const folder = from.split('/').slice(0, -1)
-  const parts = to.split('/')
-  while (folder.length && folder[0] === parts[0]) {
-    folder.shift()
-    parts.shift()
-  }
-  return (
-    '../'.repeat(folder.length) +
-    parts.map((p) => encodeURIComponent(p).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')
-  )
-}
+import { relativePath } from '../../notebook/links'
 
 export function completeLinks(editor: PluginEditor) {
   function complete(context: CompletionContext) {
@@ -38,7 +26,7 @@ export function completeLinks(editor: PluginEditor) {
         .map((n) => ({
           label: n.path,
           type: 'text',
-          apply: relative(here, n.path) + (state.sliceDoc(pos, pos + 1) === ')' ? '' : ')'),
+          apply: relativePath(here, n.path) + (state.sliceDoc(pos, pos + 1) === ')' ? '' : ')'),
         })),
     }
   }

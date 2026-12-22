@@ -1,4 +1,5 @@
 import type { Note } from '../notebook/notebook'
+import { headingNames } from '../notebook/links'
 
 export function download(binary: Blob, name: string) {
   const a = document.createElement('a')
@@ -78,6 +79,13 @@ export async function exportNote(
   doc.head.append(style)
   const copy = doc.createElement('article')
   copy.innerHTML = html
+  // Give headings the names that [links](#like-this) use.
+  const name = headingNames()
+  for (const heading of copy.querySelectorAll<HTMLElement>(':is(h1, h2, h3, h4, h5, h6):not([id])')) {
+    const title = heading.cloneNode(true) as HTMLElement
+    title.querySelector('.section-number')?.remove()
+    heading.id = name(title.textContent ?? '')
+  }
   for (const img of copy.querySelectorAll('img[src="gaussian.svg"]'))
     img.setAttribute('src', await embed('gaussian.svg'))
   doc.body.append(copy)

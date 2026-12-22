@@ -3,6 +3,7 @@ import type { Change, Undo } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
+import { moveLinks } from './links'
 import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
@@ -158,7 +159,7 @@ export function notebookSession(store: Store) {
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
-    async function moveOrDelete(note: Note, destination?: string) {
+    async function moveOrDelete(note: Note, destination?: string, updateLinks = false) {
       if (destination === note.path) return
       const active = current() === note
       if (sync.busy || visible(notes.get(note.path)) !== note || (destination && !active))
@@ -169,8 +170,17 @@ export function notebookSession(store: Store) {
       // buffer and its pending autosave alone in that case.
       if (active) local.cancel()
       const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
-      if (destination)
-        changes.unshift({ ...note, path: destination, dirty: true, base: undefined, example: false })
+      if (destination) {
+        const texts = updateLinks ? moveLinks(list(), note.path, destination) : new Map<string, string>()
+        const text = texts.get(note.path) ?? note.text
+        // Change the open buffer in place, so that undo still works afterwards.
+        cm.replaceText(text, 'external')
+        const copy = { ...note, text, path: destination, dirty: true, base: undefined, example: false }
+        changes.unshift(copy)
+        for (const [path, text] of texts)
+          if (path !== note.path)
+            changes.push({ ...notes.get(path)!, text, dirty: true, example: false })
+      }
       const saved = store.apply(...changes).catch(failSave)
       sync.edit()
       history.move(note.path, destination)

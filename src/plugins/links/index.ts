@@ -1,38 +1,64 @@
-import { markdownLanguage } from '@codemirror/lang-markdown'
-import { lineFeeds } from '../../notebook/notebook.ts'
+import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
+import { findLinks, headingLine, resolveLink, type Target } from '../../notebook/links'
+import { lineFeeds } from '../../notebook/notebook'
 import { completeLinks } from './completion'
 
-// Resolve only notebook-relative Markdown links. Use the Markdown tree for
-// both directions so examples inside code fences never become backlinks.
-function destination(path: string, href: string) {
-  if (!href || /^(?:[a-z]+:|\/\/)/i.test(href)) return
-  try {
-    const base = 'https://local/' + path.split('/').map(encodeURIComponent).join('/')
-    const url = new URL(href, base)
-    if (url.origin === 'https://local') return decodeURIComponent(url.pathname.slice(1))
-  } catch {
-    /* Incomplete URL while typing. */
+function follow(editor: PluginEditor, target: Target) {
+  if ('url' in target) {
+    window.open(target.url, '_blank', 'noopener,noreferrer')
+    return
   }
-  return undefined
+  const { path, heading } = target
+  const note = editor.notes().find((note) => note.path === path)
+  if (!note) return editor.notify('There is no note called ' + path)
+  const line = heading ? headingLine(note.text, heading) : undefined
+  editor.open(path, line)
+  if (heading && !line) editor.notify('There is no heading “' + heading + '” in ' + path)
 }
 
-function findLinks(note: { path: string; text: string }) {
-  const matches: { path: string; from: number; to: number }[] = []
-  if (!note.text.includes('](')) return matches
-  const source = lineFeeds(note.text)
-  markdownLanguage.parser.parse(source).iterate({
-    enter(node) {
-      if (node.name !== 'Link') return
-      const url = node.node.getChild('URL')
-      if (!url) return
-      const href = source.slice(url.from, url.to).replace(/^<|>$/g, '')
-      const path = destination(note.path, href)
-      if (path) matches.push({ path, from: node.from, to: node.to })
+function linkAt(editor: PluginEditor, offset: number) {
+  const note = { path: editor.position().path, text: editor.text() }
+  return findLinks(note).find(({ from, to }) => from <= offset && to >= offset)?.target
+}
+
+// Ctrl or Cmd with a click follows a link, both in rendered text and in the
+// source. Capture the press as well, since it would add a second cursor.
+function clicks(view: EditorView, editor: PluginEditor) {
+  let pressed: Target | undefined
+  function targetOf(event: MouseEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.button || !(event.target instanceof Element)) return
+    const block = event.target.closest('.live-block')
+    if (block) {
+      const href = event.target.closest<HTMLElement>('a[data-href]')?.dataset.href
+      return href && block.contains(event.target) ? resolveLink(editor.position().path, href) : undefined
+    }
+    if (!view.contentDOM.contains(event.target)) return
+    const offset = view.posAtCoords({ x: event.clientX, y: event.clientY })
+    return offset === null ? undefined : linkAt(editor, offset)
+  }
+  function press(event: MouseEvent) {
+    pressed = targetOf(event)
+    if (!pressed) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  function click(event: MouseEvent) {
+    if (!pressed) return
+    event.preventDefault()
+    event.stopPropagation()
+    follow(editor, pressed)
+    pressed = undefined
+  }
+  view.dom.addEventListener('mousedown', press, true)
+  view.dom.addEventListener('click', click, true)
+  return {
+    destroy() {
+      view.dom.removeEventListener('mousedown', press, true)
+      view.dom.removeEventListener('click', click, true)
     },
-  })
-  return matches
+  }
 }
 
 async function incoming(editor: PluginEditor, target: string) {
@@ -40,7 +66,7 @@ async function incoming(editor: PluginEditor, target: string) {
   let start = performance.now()
   for (const note of editor.notes()) {
     if (note.path === target) continue
-    const hit = findLinks(note).find((m) => m.path === target)
+    const hit = findLinks(note).find(({ target: to }) => 'path' in to && to.path === target)
     if (hit) {
       const prefix = lineFeeds(note.text).slice(0, hit.from)
       matches.set(note.path, {
@@ -64,16 +90,13 @@ export const links: Plugin = {
   description: 'Completes note paths as you type, follows links and finds the notes that link here.',
   commands: {
     follow: {
-      label: 'Follow a Markdown link',
+      label: 'Follow the link at the cursor',
       vim: 'gf',
-      phrases: 'open link, go to link, follow note link, jump to linked note',
+      phrases: 'open link, go to link, follow note link, jump to linked note, open web page, open url',
       run(editor) {
-        const { path, offset } = editor.position()
-        const target = findLinks({ path, text: editor.text() }).find(
-          (m) => m.from <= offset && m.to >= offset,
-        )
-        if (target) editor.open(target.path)
-        else editor.notify('Place the cursor on a Markdown note link')
+        const target = linkAt(editor, editor.position().offset)
+        if (target) follow(editor, target)
+        else editor.notify('Place the cursor on a link')
       },
     },
     backlinks: {
@@ -92,5 +115,5 @@ export const links: Plugin = {
       },
     },
   },
-  extensions: completeLinks,
+  extensions: (editor) => [completeLinks(editor), ViewPlugin.define((view) => clicks(view, editor))],
 }
