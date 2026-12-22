@@ -5,7 +5,6 @@ import {
   CompletionContext,
   completionKeymap,
   completionStatus,
-  currentCompletions,
   moveCompletionSelection,
   pickedCompletion,
   selectedCompletion,
@@ -14,7 +13,7 @@ import {
   type CompletionSource,
 } from '@codemirror/autocomplete'
 import { Prec } from '@codemirror/state'
-import { EditorView, keymap } from '@codemirror/view'
+import { keymap, type EditorView } from '@codemirror/view'
 import { edit, inserting } from './vim'
 
 /** One row in the list. Without `apply`, choosing it inserts the label. */
@@ -47,6 +46,12 @@ function insert(view: EditorView, row: Row, from: number, to: number) {
     userEvent: 'input.complete',
   })
 }
+
+// One plugin that fails must not take others with it, or the key that was pressed.
+function failed(error: unknown) {
+  console.error('Suggestions failed', error)
+  return null
+}
 function rows(result: Suggestions | null): CompletionResult | null {
   if (!result) return null
   const { update } = result
@@ -57,16 +62,20 @@ function rows(result: Suggestions | null): CompletionResult | null {
         ? option
         : { ...option, text: option.apply ?? option.label, apply: insert },
     ),
-    update: update && ((...args) => rows(update(...args))),
+    update:
+      update &&
+      ((...args) => {
+        try {
+          return rows(update(...args))
+        } catch (error) {
+          return failed(error)
+        }
+      }),
   }
 }
 
-/** Ask only while someone types. One that fails must not take others with it, or the key pressed. */
+/** Ask only while someone types, and expect that it may fail. */
 export function guard(suggest: Suggest): CompletionSource {
-  function failed(error: unknown) {
-    console.error('Suggestions failed', error)
-    return null
-  }
   return (context) => {
     // Vim's own edits look like typing, too.
     if (context.view && !inserting(context.view)) return null
@@ -124,9 +133,6 @@ export function completion() {
   }
 
   const extension = [
-    EditorView.editorAttributes.of(({ state }): Record<string, string> =>
-      currentCompletions(state).length ? { class: 'suggesting' } : {},
-    ),
     autocompletion({
       override: sources,
       activateOnTypingDelay: 0,

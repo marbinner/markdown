@@ -145,6 +145,11 @@ const objects: Row[] = [
   ['‸\n', '$\\(<Backspace><Backspace><Backspace>[a<Escape>j.', '[a]\n[‸a]'],
   ['‸\n', '(a<Escape>j.', '(a)\n(‸a)'],
   ['‸', '$$<Enter>x<Escape>jo<Escape>.', '$$\nx\n$$\n\n‸'],
+  [
+    'a‸',
+    'o$$<Enter>\\begin{gat<Tab>x<Enter>\\end{gather}<Enter>$$<Escape>.',
+    'a\n$$\n\\begin{gather}\n  x\n\\end{gather}\n$$\n$$\n\\begin{gather}\n  x\n\\end{gather}\n$‸$',
+  ],
 ]
 
 test('Vim finds formulas and environments, and repeats what was typed in them', async ({ page }) => {

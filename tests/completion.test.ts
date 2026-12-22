@@ -14,5 +14,8 @@ test('suggestions that fail count as none, at once and later', async (t) => {
   }
   assert.equal(guard(fail)(context), null)
   assert.equal(await guard(async () => fail())(context), null)
-  assert.equal(log.mock.callCount(), 2)
+  // This one is asked again for every letter, while the note takes it in.
+  const result = await guard(() => ({ from: 0, options: [], update: fail }))(context)
+  assert.equal(result?.update?.(result, 0, 1, context), null)
+  assert.equal(log.mock.callCount(), 3)
 })

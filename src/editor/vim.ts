@@ -1,3 +1,4 @@
+import { getIndentUnit } from '@codemirror/language'
 import type { Transaction, TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { getCM, Vim, type InsertModeChanges } from '@replit/codemirror-vim'
@@ -32,6 +33,15 @@ function steps({ changes, startState, newDoc, newSelection }: Transaction) {
     from++
     start++
   }
+  // Backspace takes a whole step of indentation at once.
+  const unit = getIndentUnit(startState)
+  let backspaces = 0
+  for (let at = cursor; at > from; backspaces++) {
+    const before = doc.sliceString(doc.lineAt(at).from, at)
+    at -= /^ +$/.test(before) ? before.length % unit || unit : 1
+    // Put back what goes too far.
+    if (at < from) [from, start] = [at, start - from + at]
+  }
   const press = (key: string, times: number) =>
     Array.from(
       { length: Math.max(0, times) },
@@ -39,7 +49,7 @@ function steps({ changes, startState, newDoc, newSelection }: Transaction) {
     )
   const behind = newDoc.sliceString(head, end)
   return [
-    ...press('Backspace', cursor - from),
+    ...press('Backspace', backspaces),
     ...press('Delete', to - cursor),
     newDoc.sliceString(start, head),
     [behind, behind.length],

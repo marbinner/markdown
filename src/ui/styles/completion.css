@@ -56,7 +56,7 @@
   line-height: 1.1;
 }
 /* A command that is still being chosen is no mistake yet. */
-#editor .suggesting .math-message,
-#editor .suggesting .inline-math-preview [data-error]::after {
+#editor .cm-editor:has(> .cm-tooltip-autocomplete) .math-message,
+#editor .cm-editor:has(> .cm-tooltip-autocomplete) .inline-math-preview [data-error]::after {
   display: none;
 }
