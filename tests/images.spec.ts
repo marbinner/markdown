@@ -45,7 +45,8 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
         const over = new DragEvent('dragover', { ...options, ...place, dataTransfer: data })
         target.dispatchEvent(over)
         if (!over.defaultPrevented) throw new Error('The browser would open the file')
-        while (!document.querySelector('.cm-dropCursor')) await new Promise(requestAnimationFrame)
+        while (target.closest('.cm-content') && !document.querySelector('.cm-dropCursor'))
+          await new Promise(requestAnimationFrame)
       }
       const event =
         how === 'paste'
@@ -101,6 +102,15 @@ test('dropped images land where they are dropped, also several at once', async (
   )
   await page.keyboard.type('u')
   await expect(page.locator(label)).toHaveCount(0)
+})
+
+test('an image dropped on the line numbers lands beside them', async ({ page }) => {
+  await write(page, 'First\n\nLast')
+  await expect(page.locator('.rendered-block')).toHaveText('First')
+  const number = '.cm-lineNumbers .cm-gutterElement:has-text("2")'
+  expect(await send(page, 'drop', [{ type: 'image/png', width: 60, height: 50 }], number)).toBe(true)
+  await expect(page.locator(label)).toHaveCount(1)
+  expect(await markdown(page)).toMatch(/^!\[Image\]\([^)]+\)First\n\nLast$/)
 })
 
 test('large images are saved smaller, and keep their transparency', async ({ page }) => {

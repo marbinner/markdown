@@ -44,6 +44,8 @@ function read(block: Element, source: string): BlockText {
     node.childNodes.forEach(visit)
   }
   visit(block)
+  // A block without any text, such as a rule, is one piece itself.
+  if (!pieces.length) add(block, '')
   const [first, second] = pieces.filter((piece) => !isBlank(piece))
   const only = second || first?.node instanceof Text ? undefined : first
   return { pieces, spans: align(text, source), source, only }
