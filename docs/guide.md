@@ -2,7 +2,7 @@
 
 ## Overview
 
-Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word or formula in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
+Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word, formula or image in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
 
 | To do this | Press |
 | --- | --- |
@@ -111,7 +111,7 @@ With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press 
 
 With Vim off, **Ctrl P** shows only keys that work without Vim. It also offers undo (**Ctrl Z**), redo (**Ctrl Shift Z**), delete line (**Ctrl Shift K**) and the start or end of the note (**Ctrl Home**, **Ctrl End**).
 
-In a list of suggestions, use **↑** and **↓** or **Ctrl P** and **Ctrl N** to move, **Tab** or **Enter** to choose and **Esc** to close it. With Vim on, **Esc** also leaves insert mode.
+In a list of suggestions, use **↑** and **↓** or **Ctrl P** and **Ctrl N** to move, **Tab** or **Enter** to choose and **Esc** to close it. After a whole command, **Enter** starts a new line and **Tab** just closes the list. With Vim on, **Esc** also leaves insert mode.
 
 **Customize Vim keys**
 
@@ -127,9 +127,9 @@ The preview stays while you type `align`, `cases`, matrices and other environmen
 
 **Type math faster**
 
-- In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. **Tab** then moves to the next argument, out of brackets, to the next cell and finally out of the formula.
-- Type `$$` and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
-- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. Select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
+- In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. With the list closed, **Tab** moves to the next argument, out of brackets, to the next cell and finally out of the formula.
+- Type `$$` on an empty line and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
+- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. With Vim off, select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
 - Type `\eqref{` or `\ref{` to choose one of the labels in the note.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
 
