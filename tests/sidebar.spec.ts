@@ -28,7 +28,9 @@ async function open(page: Page, path: string) {
 const folder = (page: Page, path: string) => page.locator(`#files [data-path="${path}/"]`)
 const summary = (page: Page, path: string) => folder(page, path).locator('> summary')
 const row = (page: Page, path: string) => page.locator(`#files button[title="${path}"]`)
-const visibleRows = (page: Page) => page.locator('#files :is(summary, button):visible')
+// Rows that are not inside a closed folder.
+const visibleRows = (page: Page) =>
+  page.locator('#files :is(summary, button):not(details:not([open]) > div *)')
 
 test('folders come first and names sort as people expect', async ({ page }) => {
   await seed(page, ['Week 10.md', 'Week.md', 'Week 2.md', 'Zeta/B.md', 'Zeta/A/C.md', 'Algebra.md'])
@@ -88,7 +90,7 @@ test('folders keep their state after a reload and open for the current note', as
   await open(page, 'Topology/Two.md')
   await expect(row(page, 'Topology/Two.md')).toBeVisible()
   await expect(row(page, 'Topology/Two.md')).toHaveClass('current')
-  await expect(row(page, 'Algebra/Groups/One.md')).toBeHidden()
+  await expect(folder(page, 'Algebra')).not.toHaveAttribute('open')
   // Closing the folder of the current note is respected too.
   await summary(page, 'Topology').click()
   await expect(row(page, 'Topology/Two.md')).toBeHidden()

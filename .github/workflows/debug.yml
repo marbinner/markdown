@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [webkit]
-        part: [1, 2, 3, 4]
+        browser: [firefox, webkit]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -23,5 +23,4 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
-      - run: npx playwright test --project=${{ matrix.browser }} --reporter=line tests/internet.spec.ts
-      - run: npx playwright test --project=${{ matrix.browser }} --reporter=line --shard=${{ matrix.part }}/4
+      - run: npx playwright test --project=${{ matrix.browser }} --reporter=line --shard=${{ matrix.part }}/3

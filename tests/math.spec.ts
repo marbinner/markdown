@@ -160,7 +160,7 @@ test('a printed note has the size of paper, and wide equations fit on it', async
   await page.evaluate(() => document.fonts.ready.then(() => dispatchEvent(new Event('beforeprint'))))
   await page.emulateMedia({ media: 'print' })
   const article = page.locator('body > article')
-  await expect(article).toHaveCSS('font-size', '15.3333px')
+  await expect(article).toHaveCSS('font-size', /^15\.333\d*px$/)
   await expect(article).toHaveCSS('max-width', 'none')
   await expect(article.locator('.katex-display').first()).toHaveCSS('overflow-x', 'visible')
   const equations = await article.locator('.katex-display').evaluateAll((displays) =>

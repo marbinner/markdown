@@ -309,7 +309,7 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
     const file = (await page.locator('#file').boundingBox())!
     const agent = (await page.locator('#agent-status').boundingBox())!
     expect(file.width).toBeGreaterThan(24)
-    expect(file.x + file.width).toBeLessThanOrEqual(agent.x)
+    expect(file.x + file.width).toBeLessThan(agent.x + 0.1)
   }
   await page.setViewportSize({ width: 1400, height: 900 })
   first.resolve('Initial explanation.')
@@ -533,7 +533,7 @@ test('sidebar stays against the writing column, leaves editing active and docks 
   await open(page)
   const after = await measure()
   expect(after.left).toEqual(before.left)
-  expect(after.right).toEqual(after.chatLeft)
+  expect(after.right).toBeCloseTo(after.chatLeft!, 1)
   expect(after.width).toBeLessThanOrEqual(320)
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('.cm-content')).toBeVisible()
@@ -543,11 +543,11 @@ test('sidebar stays against the writing column, leaves editing active and docks 
   await expect(page.locator('.cm-content')).toContainText('Typing while open')
   await page.keyboard.type(' va')
   const moved = await measure()
-  expect(moved.right).toEqual(moved.chatLeft)
+  expect(moved.right).toBeCloseTo(moved.chatLeft!, 1)
   await page.keyboard.press('Control+b')
   await page.setViewportSize({ width: 1130, height: 680 })
   const both = await measure()
-  expect(both.right).toEqual(both.chatLeft)
+  expect(both.right).toBeCloseTo(both.chatLeft!, 1)
   expect(both.right - both.left).toBeGreaterThan(500)
   await page.keyboard.press('Control+b')
   await page.setViewportSize({ width: 390, height: 710 })

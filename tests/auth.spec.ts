@@ -39,9 +39,11 @@ async function mockOAuth(page: Page) {
     expect(params.get('client_id')).toBe('test-id')
     expect(params.get('scope')).toBe('offline_access')
     expect(params.get('code_challenge_method')).toBe('S256')
+    // Not every browser lets a test answer with a redirect.
+    const target = root + '?code=example&state=' + params.get('state')
     await route.fulfill({
-      status: 302,
-      headers: { Location: root + '?code=example&state=' + params.get('state') },
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(target)})</script>`,
     })
   })
   await page.route('https://auth.example.org/token', async (route) => {

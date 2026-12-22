@@ -182,11 +182,15 @@ test('an edited note that was deleted elsewhere can be kept or deleted', async (
   github.tree.delete('B.md')
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Conflict')
-  await page.locator('#status').click()
+  // Sync may still be looking at the second note.
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await page.locator('#status').click()
+    await expect(page.locator('#more')).toContainText('1 more to review', { timeout: 200 })
+  }).toPass()
   await expect(page.locator('#conflict')).toContainText(
     'edited in one place and deleted or renamed in another',
   )
-  await expect(page.locator('#more')).toContainText('1 more to review')
   await expect(page.locator('#versions pre')).toHaveText('one changed')
   await page.getByRole('button', { name: 'Keep this note' }).click()
   await expect(page.locator('#versions pre')).toHaveText('two changed')

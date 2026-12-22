@@ -191,37 +191,39 @@ test('more text than the recovery list can keep is never replaced', async ({ pag
   await expect(page.getByRole('radio', { name: /^Keep both/ })).toBeChecked()
 })
 
-test('imported versions of synced notes arrive on GitHub without a conflict', async ({
-  page,
-  context,
-}) => {
-  const github = repository({ 'Limits.md': 'Old limits', 'Series.md': 'Old series' })
-  await github.install(page)
-  await connect(page)
-  await open(page, 'Series.md')
-  await expect(page.locator('#status')).toHaveText('Synced')
-  // One note is on GitHub and another waits to be deleted there.
-  await context.setOffline(true)
-  await vim(page, 'remove')
-  await page.getByRole('button', { name: 'Delete note' }).click()
-  await expect(page.locator('dialog')).toBeHidden()
-  await page
-    .locator('#upload')
-    .setInputFiles(zip({ 'Limits.md': 'New limits', 'Series.md': 'Restored' }))
-  await expect(summary(page)).toHaveText(['1new', '1different from yoursLimits.md'])
-  await page.getByText('Replace mine').click()
-  await page.getByRole('button', { name: 'Import 2 notes' }).click()
-  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
-  await context.setOffline(false)
-  await expect(content(page)).toBeFocused()
-  await page.keyboard.press('Control+s')
-  await expect(page.locator('#status')).toHaveText('Synced')
-  expect(github.writes.sort()).toEqual(['PUT Limits.md', 'PUT Series.md'])
-  expect([github.text('Limits.md'), github.text('Series.md')]).toEqual(['New limits', 'Restored'])
-  // Version history has the old text as well, but the dialog promised this.
-  await vim(page, 'recover')
-  await expect(page.getByRole('button', { name: /^Limits.md/ })).toBeVisible()
-})
+test(
+  'imported versions of synced notes arrive on GitHub without a conflict',
+  { tag: '@offline' },
+  async ({ page, context }) => {
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    const github = repository({ 'Limits.md': 'Old limits', 'Series.md': 'Old series' })
+    await github.install(page)
+    await connect(page)
+    await open(page, 'Series.md')
+    await expect(page.locator('#status')).toHaveText('Synced')
+    // One note is on GitHub and another waits to be deleted there.
+    await context.setOffline(true)
+    await vim(page, 'remove')
+    await page.getByRole('button', { name: 'Delete note' }).click()
+    await expect(page.locator('dialog')).toBeHidden()
+    await page
+      .locator('#upload')
+      .setInputFiles(zip({ 'Limits.md': 'New limits', 'Series.md': 'Restored' }))
+    await expect(summary(page)).toHaveText(['1new', '1different from yoursLimits.md'])
+    await page.getByText('Replace mine').click()
+    await page.getByRole('button', { name: 'Import 2 notes' }).click()
+    await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
+    await context.setOffline(false)
+    await expect(content(page)).toBeFocused()
+    await page.keyboard.press('Control+s')
+    await expect(page.locator('#status')).toHaveText('Synced')
+    expect(github.writes.sort()).toEqual(['PUT Limits.md', 'PUT Series.md'])
+    expect([github.text('Limits.md'), github.text('Series.md')]).toEqual(['New limits', 'Restored'])
+    // Version history has the old text as well, but the dialog promised this.
+    await vim(page, 'recover')
+    await expect(page.getByRole('button', { name: /^Limits.md/ })).toBeVisible()
+  },
+)
 
 test('single files import without questions and never hide what happened', async ({ page }) => {
   const upload = page.locator('#upload')
@@ -275,22 +277,6 @@ test('a folder keeps its paths, inside its own name or without it', async ({ pag
   await expect(content(page)).toBeFocused()
   await pick()
   await expect(page.locator('#toast')).toHaveText(/^All 2 notes are already here/)
-
-  // Dropping the folder does the same.
-  await write(page, 'Mine', 'Edited. ')
-  await writeFile(join(root, 'Algebra/Fields.md'), '# Fields')
-  const devtools = await page.context().newCDPSession(page)
-  for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
-    await devtools.send('Input.dispatchDragEvent', {
-      type,
-      x: 600,
-      y: 400,
-      data: { items: [], files: [root], dragOperationsMask: 1 },
-    })
-  await expect(summary(page).first()).toHaveText('1new')
-  await expect(summary(page).last()).toContainText('Vault/.obsidian/ is hidden.')
-  await page.keyboard.press('Enter')
-  await expect(filename(page)).toHaveText('Vault/Algebra/Fields.md')
 })
 
 test('files and folders can be dropped anywhere, except for pictures', async ({ page }) => {
@@ -325,4 +311,25 @@ test('files and folders can be dropped anywhere, except for pictures', async ({ 
   // The text decides what to do with a picture.
   expect(await drop([['photo.png', 'image/png']])).toEqual({ visible: false, reached: true })
   await expect(filename(page)).toHaveText('Dropped.md')
+})
+
+test('a dropped folder is imported like a picked one', { tag: '@chromium' }, async ({ page }, info) => {
+  const root = info.outputPath('Vault')
+  await mkdir(join(root, '.obsidian'), { recursive: true })
+  await mkdir(join(root, 'Algebra'))
+  await writeFile(join(root, '.obsidian/app.json'), '{}')
+  await writeFile(join(root, 'Algebra/Fields.md'), '# Fields')
+  await write(page, 'Mine', 'My own note')
+  const devtools = await page.context().newCDPSession(page)
+  for (const type of ['dragEnter', 'dragOver', 'drop'] as const)
+    await devtools.send('Input.dispatchDragEvent', {
+      type,
+      x: 600,
+      y: 400,
+      data: { items: [], files: [root], dragOperationsMask: 1 },
+    })
+  await expect(summary(page).first()).toHaveText('1new')
+  await expect(summary(page).last()).toContainText('Vault/.obsidian/ is hidden.')
+  await page.keyboard.press('Enter')
+  await expect(filename(page)).toHaveText('Vault/Algebra/Fields.md')
 })

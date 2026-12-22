@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { paste } from './clipboard'
 
 async function open(page: Page, path: string) {
   await page.keyboard.press('Control+o')
@@ -70,58 +71,47 @@ test('incomplete and complete display math previews stay separate from the sourc
   await expect(page.locator('.live-block .katex-display')).toHaveCount(1)
 })
 
-test('Mermaid diagrams and highlighted code are available offline in live and standalone HTML', async ({
-  page,
-  context,
-}) => {
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
-  await context.setOffline(true)
-  await open(page, 'Offline')
-  await type(
-    page,
-    '# Title\n\n~~~mermaid\nflowchart LR\n A[Start] --> B[End]\n~~~\n\n~~~python\ndef hello():\n    return 1\n~~~\n\n> a\n> > b\n\nend',
-  )
-  const image = page.locator('.live-block .diagram')
-  await expect(image).toBeVisible()
-  await expect
-    .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
-    .toBeGreaterThan(0)
-  await expect(page.locator('pre .tok-keyword').first()).toHaveText('def')
-  const borders = await page
-    .locator('blockquote')
-    .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderLeftColor))
-  expect(new Set(borders).size).toBe(2)
-  const download = page.waitForEvent('download')
-  await page.keyboard.type(':export html')
-  await page.keyboard.press('Enter')
-  const html = await (await download).path()
-  const { readFile } = await import('node:fs/promises')
-  const output = await readFile(html, 'utf8')
-  expect(output).toContain('data:image/svg+xml')
-  expect(output).toContain('tok-keyword')
-  expect(output).not.toContain('fonts.googleapis.com')
-})
+test(
+  'Mermaid diagrams and highlighted code are available offline in live and standalone HTML',
+  { tag: '@offline' },
+  async ({ page, context }) => {
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await context.setOffline(true)
+    await open(page, 'Offline')
+    await type(
+      page,
+      '# Title\n\n~~~mermaid\nflowchart LR\n A[Start] --> B[End]\n~~~\n\n~~~python\ndef hello():\n    return 1\n~~~\n\n> a\n> > b\n\nend',
+    )
+    const image = page.locator('.live-block .diagram')
+    await expect(image).toBeVisible()
+    await expect
+      .poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+    await expect(page.locator('pre .tok-keyword').first()).toHaveText('def')
+    const borders = await page
+      .locator('blockquote')
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).borderLeftColor))
+    expect(new Set(borders).size).toBe(2)
+    const download = page.waitForEvent('download')
+    await page.keyboard.type(':export html')
+    await page.keyboard.press('Enter')
+    const html = await (await download).path()
+    const { readFile } = await import('node:fs/promises')
+    const output = await readFile(html, 'utf8')
+    expect(output).toContain('data:image/svg+xml')
+    expect(output).toContain('tok-keyword')
+    expect(output).not.toContain('fonts.googleapis.com')
+  },
+)
 
 test('paste a URL on a Vim selection and paste an image', async ({ page }) => {
   await open(page, 'Paste')
   await type(page, 'word')
   await page.keyboard.type('0ve')
-  await page.locator('.cm-content').evaluate((el) => {
-    const data = new DataTransfer()
-    data.setData('text/plain', 'https://example.com/a(b)')
-    el.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    )
-  })
+  await paste(page, 'https://example.com/a(b)')
   await expect(page.locator('.cm-content')).toContainText('[word](https://example.com/a%28b%29)')
   await page.keyboard.type('o')
-  await page.locator('.cm-content').evaluate((el) => {
-    const data = new DataTransfer()
-    data.items.add(new File(['image'], 'example.png', { type: 'image/png' }))
-    el.dispatchEvent(
-      new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
-    )
-  })
+  await paste(page, { name: 'example.png', type: 'image/png', text: 'image' })
   await expect(page.locator('.cm-content')).toContainText('![Image](data:image/png;base64,')
 })
 
@@ -187,21 +177,22 @@ test('local recovery restores a deleted note as a new copy after reload', async 
   await expect(page.locator('.cm-content')).toContainText('Remember this draft')
 })
 
-test('native paste wraps a Vim visual selection and normal Ctrl V still starts a block', async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await open(page, 'Link')
-  await type(page, 'example')
-  await page.keyboard.type('0ve')
-  await page.evaluate(() => navigator.clipboard.writeText('https://example.org/path'))
-  await page.keyboard.press('Control+v')
-  await expect(page.locator('.cm-content')).toContainText('[example](https://example.org/path)')
-  await expect(page.locator('#mode')).toHaveText('NORMAL')
-  await page.keyboard.press('Control+v')
-  await expect(page.locator('#mode')).toHaveText('VISUAL BLOCK')
-})
+test(
+  'native paste wraps a Vim visual selection and normal Ctrl V still starts a block',
+  { tag: '@chromium' },
+  async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await open(page, 'Link')
+    await type(page, 'example')
+    await page.keyboard.type('0ve')
+    await page.evaluate(() => navigator.clipboard.writeText('https://example.org/path'))
+    await page.keyboard.press('Control+v')
+    await expect(page.locator('.cm-content')).toContainText('[example](https://example.org/path)')
+    await expect(page.locator('#mode')).toHaveText('NORMAL')
+    await page.keyboard.press('Control+v')
+    await expect(page.locator('#mode')).toHaveText('VISUAL BLOCK')
+  },
+)
 
 test('Markdown lists continue, Tab completes relative note links and gf follows them', async ({
   page,
