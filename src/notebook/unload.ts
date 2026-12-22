@@ -3,7 +3,12 @@ import type { Pending } from './persistence'
 // A page can close before IndexedDB has committed, and some browsers run every
 // write one at a time. Hand the last unconfirmed changes to the next page in
 // localStorage, which is written before the page is gone.
-export type Handoff = { intents: [key: string, intent: Pending][]; recent?: string[] }
+export type Handoff = {
+  intents: [key: string, intent: Pending][]
+  /** Failed saves that newer ones replace. */
+  discarded?: string[]
+  recent?: string[]
+}
 
 const prefix = (name: string) => name + ':unsaved:'
 
@@ -23,10 +28,11 @@ export function handedOff(name: string) {
       if (!key.startsWith(prefix(name))) continue
       const done = () => localStorage.removeItem(key)
       try {
-        const { intents, recent } = JSON.parse(localStorage.getItem(key)!) as Handoff
+        const handoff = JSON.parse(localStorage.getItem(key)!) as Handoff
         // JSON stores a missing previous version as null.
-        for (const [, intent] of intents) intent.before = intent.before.map((note) => note ?? undefined)
-        found.push({ handoff: { intents, recent }, done })
+        for (const [, intent] of handoff.intents)
+          intent.before = intent.before.map((note) => note ?? undefined)
+        found.push({ handoff, done })
       } catch {
         done()
       }

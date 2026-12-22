@@ -60,7 +60,7 @@ export async function openStore() {
     await initial.objectStore('notes').put(note)
   }
   await initial.done
-  const { writeBatch, watch, writer, unconfirmed } = persistence(db, notes)
+  const { writeBatch, watch, writer, outstanding } = persistence(db, notes)
   let opening = 0
   return {
     db,
@@ -79,8 +79,7 @@ export async function openStore() {
     // Call last, when the page is about to go away.
     leave() {
       if (this.clearing) return
-      const intents = unconfirmed()
-      handOff(db.name, writer, { intents, recent: opening ? recent : undefined })
+      handOff(db.name, writer, { ...outstanding(), recent: opening ? recent : undefined })
     },
     async clearChat() {
       await db.clear('chat')

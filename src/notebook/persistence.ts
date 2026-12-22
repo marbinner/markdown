@@ -54,6 +54,8 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   const unconfirmed = new Map<string, Pending>()
   // Saves that failed. If the page closes before they work, the next page tries.
   const unsaved = new Map<string, Pending>()
+  // Journal entries of failed saves that are still being removed.
+  const discarded = new Set<string>()
   // Only paths travel on this channel. Re-read the published version and
   // leave unsaved local drafts for the atomic comparison in writeBatch.
   async function refresh(paths: string[], moved: Moved = []) {
@@ -98,14 +100,22 @@ export function persistence(db: Database, notes: Map<string, Note>) {
     }
     const key = Date.now() + '-' + writer + '-' + String(++sequence).padStart(12, '0')
     const before = (note: Note) => intent.before[batch.indexOf(note)]
-    function settle() {
+    // What the next save finds on the disk is no longer this text on its way.
+    // If this one failed, an earlier one may still be under way.
+    function settle(worked: boolean) {
       unconfirmed.delete(key)
-      for (const note of batch) if (latest.get(note.path) === note) latest.delete(note.path)
+      for (const [i, note] of batch.entries()) {
+        if (latest.get(note.path) !== note) continue
+        const earlier = intent.before[i]
+        if (!worked && earlier && underWay(earlier)) latest.set(note.path, earlier)
+        else latest.delete(note.path)
+      }
     }
     unconfirmed.set(key, intent)
     for (const note of batch) latest.set(note.path, note)
     // This batch has newer text than an earlier one that failed.
-    for (const [key, old] of unsaved) keepUnsaved(key, old, ({ path }) => !latest.has(path))
+    const paths = new Set(batch.map(({ path }) => path))
+    for (const [key, old] of unsaved) keepUnsaved(key, old, ({ path }) => !paths.has(path))
     try {
       const journal = db.transaction('pending', 'readwrite')
       const request = journal.store.add(intent, key)
@@ -119,8 +129,9 @@ export function persistence(db: Database, notes: Map<string, Note>) {
         .delete('pending', key)
         .then(() => db.delete('applied', key))
         .catch(failed)
+      for (const note of savedNow) put(saved, note.path, note)
+      settle(true)
       for (const note of savedNow) {
-        put(saved, note.path, note)
         const local = notes.get(note.path)
         if (local && changes.includes(local)) {
           local.base = note.base
@@ -143,13 +154,16 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       // Saves that are on their way must not expect this text on the disk.
       for (const later of unconfirmed.values())
         later.before = later.before.map((note) => (note && batch.includes(note) ? before(note) : note))
-      settle()
-      await db.delete('pending', key).catch(() => {})
+      settle(false)
+      discarded.add(key)
+      await db.delete('pending', key).then(
+        () => discarded.delete(key),
+        () => {},
+      )
       throw error
-    } finally {
-      settle()
     }
   }
+  const underWay = (note: Note) => [...unconfirmed.values()].some(({ notes }) => notes.includes(note))
   function keepUnsaved(key: string, intent: Pending, needed: (note: Note) => boolean) {
     const notes = intent.notes.filter(needed)
     const before = intent.before.filter((_, i) => needed(intent.notes[i]))
@@ -159,7 +173,8 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   return {
     writeBatch,
     writer,
-    unconfirmed: () => [...unsaved, ...unconfirmed],
+    /** What the next page has to finish if this one closes now. */
+    outstanding: () => ({ intents: [...unsaved, ...unconfirmed], discarded: [...discarded] }),
     watch(fn: (paths: string[], moved: Moved) => void) {
       changed = fn
     },
@@ -314,6 +329,7 @@ export async function resume(db: Database) {
     const tx = db.transaction(['pending', 'applied', 'meta'], 'readwrite')
     const pending = tx.objectStore('pending')
     try {
+      for (const key of handoff.discarded ?? []) await pending.delete(key)
       // Skip whatever IndexedDB managed to commit after all.
       for (const [key, intent] of handoff.intents)
         if (!(await tx.objectStore('applied').count(key))) await pending.put(intent, key)
