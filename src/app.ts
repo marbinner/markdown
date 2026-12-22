@@ -85,6 +85,7 @@ export async function start() {
     store,
     onRender: live.onRender,
     openNote: (...args) => openNote(...args),
+    addNote: (...args) => add(...args),
     command,
   })
   const host = pluginHost({

@@ -1,4 +1,5 @@
 import type { Plugin } from '../core/plugin'
+import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { links } from './links'
 import { math } from './math'
@@ -15,6 +16,7 @@ export const plugins: Plugin[] = [
   links,
   paste,
   templates,
+  daily,
   diagrams,
   wordCount,
   spellcheck,
