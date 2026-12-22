@@ -20,6 +20,10 @@ self.addEventListener('activate', (event) => {
     })(),
   )
 })
+// The editor asks for this once no other window needs the old files.
+self.addEventListener('message', (event) => {
+  if (event.data === 'update') event.waitUntil(self.skipWaiting())
+})
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET') return

@@ -25,6 +25,7 @@ footer button svg {
   height: 16px;
 }
 #sidebar[aria-expanded='true'],
+#update,
 #account.connected {
   color: var(--accent);
 }

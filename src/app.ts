@@ -28,6 +28,7 @@ import type { CoreCommand } from './core/coreCommands'
 import { saveSettings, settings } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
+import { offerUpdates } from './ui/update'
 import { appearance, hint, workspace } from './ui/workspace'
 import { editorEvents, exposeEditor } from './core/events'
 import { pluginEditors } from './core/pluginEditor'
@@ -243,6 +244,11 @@ export async function start() {
   host.update()
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('plugins')) host.update()
+  })
+  void offerUpdates(() => {
+    if (store.agentBusy) return 'Wait for the agent to finish, then update.'
+    if (store.needsRetry) return 'Press Ctrl S to retry the failed save, then update.'
+    return undefined
   })
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
   title()

@@ -4,6 +4,7 @@ import { registerPlugins } from './core/commands'
 import { loadSettings } from './core/config'
 import { plugins } from './plugins'
 import { $, dialog, message, modal, notify } from './ui/ui'
+import { installOffline } from './ui/update'
 import { appearance } from './ui/workspace'
 
 const app = $('#app')
@@ -46,10 +47,4 @@ boot().catch((e) => {
   console.error(e)
   blocked(message(e))
 })
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register(import.meta.env.BASE_URL + 'sw.js')
-      .catch(() => notify('Offline installation failed. Reconnect and reload.'))
-  })
-}
+installOffline()
