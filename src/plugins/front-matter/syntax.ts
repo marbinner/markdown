@@ -19,8 +19,8 @@ export function frontMatterLines(lineAt: (index: number) => string | undefined) 
   }
 }
 
-// Leave out a title that only starts on the next line, after | or >.
-const title = /^title:[ \t]*(["']?)([^|>\s].*?)\1[ \t]*$/im
+// Leave out an empty title and one that only starts on the next line, after | or >.
+const title = /^title:[ \t]*(["']?)([^|>"'\s].*?)\1[ \t]*$/im
 
 /** Shows the fields between two `---` lines small, and only while writing. */
 export const frontMatter: Syntax = (md) => {

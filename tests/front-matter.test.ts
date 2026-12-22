@@ -18,6 +18,7 @@ test('a title is only taken when it is there', () => {
   assert.match(render('---\ntitle: It’s: a title  \n---')[0].html, /data-title="It’s: a title"/)
   assert.doesNotMatch(render('---\ntitle: |\n  Long\n---')[0].html, /data-title/)
   assert.doesNotMatch(render('---\ntitle:\nsubtitle: x\n---')[0].html, /data-title/)
+  assert.doesNotMatch(render('---\ntitle: ""\n---')[0].html, /data-title/)
 })
 
 test('a rule at the start of a note stays a rule', () => {

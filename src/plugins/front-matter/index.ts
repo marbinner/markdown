@@ -20,7 +20,7 @@ export const frontMatter: Plugin = {
   id: 'front-matter',
   label: 'Front matter',
   description:
-    'Shows the title, tags and other fields between two --- lines at the start of a note in small print, and leaves them out of exports.',
+    'Shows fields such as title and tags at the start of a note in small print, and leaves them out of exports.',
   style,
   extensions: () => quiet,
 }
