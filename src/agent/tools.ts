@@ -1,7 +1,7 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
-import { settings } from '../core/config.ts'
+import { allMacros } from '../core/macros.ts'
 import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
 import { brokenFormulas } from '../render/mathCheck.ts'
 import { keepImages, withoutImages } from './images.ts'
@@ -36,7 +36,7 @@ function listed(items: string[], limit: number) {
 
 // Tell the agent right away when a formula it wrote shows up as raw TeX.
 function formulaReport(before: string, after: string) {
-  const broken = brokenFormulas(before, after, settings.macros.join('\n'))
+  const broken = brokenFormulas(before, after, allMacros())
   if (!broken.length) return ''
   return [
     '\n\n' + (broken.length === 1 ? 'This formula does not render:' : 'These formulas do not render:'),

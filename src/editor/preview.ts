@@ -1,5 +1,6 @@
 import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
+import { allMacros } from '../core/macros'
 import { equationsOf } from '../render/equations'
 import { renderFences } from '../render/fences'
 import { fitToPage, mountPage } from '../render/paper'
@@ -100,7 +101,7 @@ export function preview(view: EditorView, text: () => string) {
     revision++
     pending = {
       text: text(),
-      macros: settings.macros.join('\n'),
+      macros: allMacros(),
       numbered: settings.numbered,
       draft: view.state.field(liveBlocks).draft,
       cursor: editing ? cursor() : undefined,

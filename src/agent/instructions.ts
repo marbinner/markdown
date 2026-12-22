@@ -1,4 +1,4 @@
-import { settings } from '../core/config'
+import { allMacros } from '../core/macros'
 import { visible } from '../notebook/notebook'
 import type { Notebook } from './notebook'
 
@@ -11,8 +11,8 @@ The latest editor context marks the caret between cursorContext.before and curso
 export const guidancePath = 'AGENTS.md'
 
 const maxMacros = 2000
-function mathNotes(macros: string[]) {
-  const list = macros.map((macro) => macro.trim()).join('\n')
+function mathNotes() {
+  const list = allMacros()
   return (
     'Math is rendered by KaTeX, which supports much of LaTeX math but no packages. Write $…$ in a sentence and $$ on lines of their own around display math. If saving a note reports formulas that do not render, fix them right away.\n' +
     (list
@@ -26,7 +26,7 @@ function mathNotes(macros: string[]) {
 
 export function systemPrompt(book: Notebook, preferences: string) {
   const guidance = visible(book.notes.get(guidancePath))?.text.slice(0, 24000)
-  const parts = [base, mathNotes(settings.macros)]
+  const parts = [base, mathNotes()]
   if (guidance) parts.push('Notebook guidance from AGENTS.md:\n' + guidance)
   if (preferences.trim())
     parts.push(

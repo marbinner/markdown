@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import { Facet, type EditorState } from '@codemirror/state'
 import { repositionTooltips, showTooltip, type EditorView, type TooltipView } from '@codemirror/view'
-import { settings } from '../../core/config'
+import { allMacros } from '../../core/macros'
 import { liveBlocks } from '../../editor/live'
 import type { mathRenderer } from '../../render/math'
 
@@ -89,7 +89,7 @@ function createPreview(view: EditorView): TooltipView {
   async function draw() {
     const line = view.state.facet(preview)
     if (!line) return
-    const definitions = settings.macros.join('\n')
+    const definitions = allMacros()
     if (last === line && definitions === macros) return
     if (!render || definitions !== macros) {
       // Leave KaTeX off the editor's startup path and ignore late loads.

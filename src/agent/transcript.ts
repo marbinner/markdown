@@ -1,6 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
-import { settings } from '../core/config'
+import { allMacros } from '../core/macros'
 import { renderer } from '../render/render'
 import { traceChannel } from '../notebook/store'
 import { plain, reasoning } from './context'
@@ -105,7 +105,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
   const queue = get('#chat-queue')
   let shown = 80
   let hasEarlier = false
-  let macros = settings.macros.join('\n')
+  let macros = allMacros()
   let render = renderer(macros)
   let saved: number | undefined
   let beforeSearch: number | undefined
@@ -288,7 +288,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     restore(top)
   }
   function configure() {
-    const next = settings.macros.join('\n')
+    const next = allMacros()
     if (next === macros) return
     const top = position()
     macros = next
