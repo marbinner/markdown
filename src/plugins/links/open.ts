@@ -23,9 +23,10 @@ export const openButton = (find: Find, open: (target: Target) => void) =>
   StateField.define<Tooltip | null>({
     create: () => null,
     update(value, tr) {
-      if (!tr.docChanged && !tr.selection) return value
+      if (tr.docChanged || tr.state.readOnly) return null
+      if (!tr.selection) return value
       const { empty, head } = tr.newSelection.main
-      if (tr.docChanged || !empty || tr.state.readOnly) return null
+      if (!empty) return null
       const { text, offset } = paragraph(tr.state)
       const target = find(text, offset)
       if (!target) return null
