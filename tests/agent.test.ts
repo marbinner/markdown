@@ -242,6 +242,20 @@ test('a note edited while the question was open is not overwritten', async () =>
   assert.equal(notes.get('A.md')!.text, 'First\nSecond typed meanwhile')
 })
 
+test('a save reports the formulas it broke, and only those', async () => {
+  const { notes, call } = fixture()
+  notes.get('A.md')!.text = 'Old $\\broken$\nLet $x$ be real.'
+  await call('read', { path: 'A.md' })
+  const edit = (oldText: string, newText: string) =>
+    call('edit', { path: 'A.md', edits: [{ oldText, newText }] })
+  assert.equal(
+    await edit('$x$', '$x \\in \\RR$'),
+    'Saved A.md (38 characters).\n\nThis formula does not render:\n- Line 2: x \\in \\RR\n  Undefined control sequence: \\RR',
+  )
+  assert.equal(await edit('\\RR', '\\R'), 'Saved A.md (37 characters).')
+  assert.match(await call('write', { path: 'New.md', content: '$x^2^3$ $\\a^2^3$' }), /These formulas/)
+})
+
 test('compaction retains tool pairs and replay handles interrupted calls', () => {
   const assistant = {
     role: 'assistant',

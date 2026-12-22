@@ -126,7 +126,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     return row
   }
   // A saved change takes the place of the call that asked for it. Of the result
-  // only a failure is news.
+  // only a failure or a report about formulas is news.
   function drawChange(change: Change) {
     const card = changeCard(change, () => openChange(change))
     const call = [...calls.values()].find(
@@ -136,7 +136,8 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     call.row.replaceWith(card)
     call.row = card
     call.result = (value, failed) => {
-      if (failed) card.append(element('p', value, 'chat-report'))
+      const report = failed ? value : value.split('\n\n').slice(1).join('\n\n')
+      if (report) card.append(element('p', report, 'chat-report'))
     }
     return undefined
   }

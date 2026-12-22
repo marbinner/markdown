@@ -1,7 +1,9 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
+import { settings } from '../core/config.ts'
 import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
+import { brokenFormulas } from '../render/mathCheck.ts'
 import { keepImages, withoutImages } from './images.ts'
 import { guidancePath } from './instructions.ts'
 import { cleanPath, type Change, type Notebook } from './notebook.ts'
@@ -30,6 +32,21 @@ function listed(items: string[], limit: number) {
   if (items.length > limit || text.length > maxRead)
     return text.slice(0, maxRead) + '\n[More matches omitted]'
   return text || 'No matches.'
+}
+
+// Tell the agent right away when a formula it wrote shows up as raw TeX.
+function formulaReport(before: string, after: string) {
+  const broken = brokenFormulas(before, after, settings.macros.join('\n'))
+  if (!broken.length) return ''
+  return [
+    '\n\n' + (broken.length === 1 ? 'This formula does not render:' : 'These formulas do not render:'),
+    ...broken
+      .slice(0, 20)
+      .map(
+        ({ line, source, reason }) => '- Line ' + line + ': ' + source.slice(0, 200) + '\n  ' + reason,
+      ),
+    ...(broken.length > 20 ? ['- and ' + (broken.length - 20) + ' more'] : []),
+  ].join('\n')
 }
 
 // Losing the text of a shorter note is easy to see and to undo.
@@ -135,7 +152,14 @@ export function notebookTools(
     await book.commit(entry, { cursor: 0, ...current, path, text: after, dirty: true, example: false })
     versions.set(path, after)
     if (whole) read.add(path)
-    return 'Saved ' + path + ' (' + after.length + ' characters).'
+    return (
+      'Saved ' +
+      path +
+      ' (' +
+      after.length +
+      ' characters).' +
+      formulaReport(entry.before?.text ?? '', after)
+    )
   }
   const edit = obj({ oldText: str({ minLength: 1 }), newText: str() })
   const replace = tool(

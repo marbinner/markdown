@@ -75,6 +75,29 @@ test('a long diff starts folded and a new note is shown as created', async ({ pa
   await expect(card.getByRole('button', { name: 'Show all' })).toBeVisible()
 })
 
+test('the agent learns which formulas it broke and which macros it can use', async ({ page }) => {
+  const { requests } = await router(page, [
+    [edit('Math.md', '$x$', '$x \\in \\RR$')],
+    [edit('Math.md', '\\RR', '\\mathbb{R}')],
+    'Fixed.',
+  ])
+  await writeNote(page, 'Math', 'Old $\\broken$ stays.\n\nLet $x$ be real.')
+  await start(page)
+  await ask(page, 'Say where x lives.')
+  await expect(page.locator('#chat-log')).toContainText('Fixed.')
+  const result = last(requests[1].messages)
+  expect(result).toContain('This formula does not render')
+  expect(result).toContain('Line 3: x')
+  expect(result).toContain('Undefined control sequence')
+  expect(result).not.toContain('broken')
+  expect(last(requests[2].messages)).not.toContain('does not render')
+  const prompt = JSON.stringify(requests[0].messages[0])
+  expect(prompt).toContain('KaTeX')
+  expect(prompt).toContain('macros')
+  await expect(page.locator('.chat-report')).toHaveCount(1)
+  await expect(page.locator('.chat-report')).toContainText('Undefined control sequence: \\RR')
+})
+
 test('the agent waits for an answer before it changes AGENTS.md', async ({ page }) => {
   const guidance = 'Keep $\\E$ for expectation.'
   const { requests } = await router(page, [
