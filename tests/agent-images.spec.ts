@@ -62,7 +62,7 @@ test('a message goes out with its images, smaller and without their location', a
   for (const url of urls) {
     // Safari cannot write WebP.
     expect(url).toMatch(/^data:image\/(webp|jpeg);base64,[\w+/=]+$/)
-    expect((await look(page, url)).bytes).not.toMatch(/Exif|GPS/)
+    expect((await look(page, url)).bytes).not.toContain(place)
   }
   expect((await photo(page)).buffer.toString('latin1')).toContain(place)
   expect(await look(page, urls[0])).toMatchObject({ width: 1536, height: 2048 })

@@ -32,11 +32,12 @@
 #photo-jobs .error {
   flex-wrap: wrap;
 }
-#photo-jobs .error span + span {
+#photo-jobs .error span:first-child {
   flex: 1 1 260px;
-  white-space: normal;
   overflow-wrap: anywhere;
-  color: var(--text);
+}
+#photo-jobs .error span + span {
+  display: none;
 }
 #photo-jobs .error button:first-of-type {
   margin-left: auto;
@@ -44,8 +45,13 @@
 #photo-jobs button {
   color: var(--accent);
 }
-@media (max-width: 480px) {
-  #photo-jobs .error span + span {
+@media (max-width: 600px) {
+  /* The reason needs the whole line, and both buttons go below it. */
+  #photo-jobs .error {
+    row-gap: 0;
+    padding-top: 10px;
+  }
+  #photo-jobs .error span:first-child {
     flex-basis: 100%;
   }
 }

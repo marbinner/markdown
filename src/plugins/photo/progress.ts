@@ -37,6 +37,7 @@ export function progressRows(editor: PluginEditor, running: Set<AbortController>
 
     function finish() {
       place.release()
+      if (row.contains(document.activeElement)) editor.focus()
       row.remove()
       if (bar) bar.hidden = !bar.children.length
     }
@@ -68,8 +69,8 @@ export function progressRows(editor: PluginEditor, running: Set<AbortController>
       } catch (error) {
         if (stop.signal.aborted) return finish()
         row.classList.add('error')
-        label.textContent = `Could not add the text of ${what}.`
-        text.textContent = explain(error)
+        label.textContent = `Could not add the text of ${what}. ${explain(error)}`
+        text.textContent = ''
         button.textContent = 'Try again'
         button.onclick = read
         close.hidden = false

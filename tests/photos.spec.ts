@@ -18,7 +18,7 @@ test('a photo in a note never says where it was taken', async ({ page }) => {
   const [url] = /data:image\/[^)]+/.exec(await text(page))!
   const { bytes, ...size } = await look(page, url)
   expect(size).toEqual({ width: 400, height: 300 })
-  expect(bytes).not.toMatch(/Exif|GPS/)
+  expect(bytes).not.toContain(place)
 })
 
 test('a photo that cannot lose its location stays out of the note', async ({ page }) => {

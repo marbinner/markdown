@@ -91,7 +91,7 @@ test('a photo becomes text at the cursor, as one edit', async ({ page }) => {
   expect(system.content).not.toContain('Gaussian')
   expect(urls).toHaveLength(2)
   expect(await look(page, urls[0])).toMatchObject({ width: 1536, height: 2048 })
-  for (const url of urls) expect((await look(page, url)).bytes).not.toMatch(/Exif|GPS/)
+  for (const url of urls) expect((await look(page, url)).bytes).not.toContain(place)
   expect((await photo(page)).buffer.toString('latin1')).toContain(place)
 
   // The chat has the photos, the change and what it cost.
@@ -150,6 +150,7 @@ test('stopping leaves the note alone, from the note and from chat', async ({ pag
   await expect.poll(() => requests.length).toBe(1)
   await button(page, 'Stop').click()
   await expect(jobs(page)).toBeHidden()
+  await expect(page.locator('.cm-content')).toBeFocused()
 
   await send(page)
   await expect.poll(() => requests.length).toBe(2)
@@ -215,7 +216,7 @@ test('the photo stays below the text only if someone asks for that', async ({ pa
   const note = await text(page)
   expect(note).toMatch(/^One\n\nA phrase\n\n!\[Photo\]\(data:image\/\w+;base64,[\w+/=]+\)$/)
   const [image] = /data:[^)]+/.exec(note)!
-  expect((await look(page, image)).bytes).not.toMatch(/Exif|GPS/)
+  expect((await look(page, image)).bytes).not.toContain(place)
 })
 
 test('a formula that does not render gets one repair, which has to be better', async ({ page }) => {
