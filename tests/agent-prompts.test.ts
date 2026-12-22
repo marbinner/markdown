@@ -38,7 +38,7 @@ test('notes in Prompts become commands described by their first sentence', () =>
 
 test('the selection lands in a prompt exactly as written, dollar signs included', () => {
   const math = "$$\n\\int f\\,d\\mu\n$$ and $&, $1, $'"
-  const filled = fillPrompt('Check {{selection}}\nand {{selection}} again.', math)
+  const filled = fillPrompt('Check {{selection}}\nand {{ Selection }} again.', math)
   assert.equal(filled.text, 'Check ' + math + '\nand ' + math + ' again.')
   assert.equal(filled.missing, false)
   assert.equal(filled.caret, filled.text.length)

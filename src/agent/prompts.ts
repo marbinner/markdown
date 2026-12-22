@@ -1,7 +1,7 @@
 import { visibleNotes, type Note } from '../notebook/notebook.ts'
 
 const folder = 'Prompts/'
-const slot = '{{selection}}'
+const slot = /\{\{\s*selection\s*\}\}/gi
 
 export type Prompt = { command: string; label: string; text: string }
 
@@ -30,6 +30,6 @@ export function savedPrompts(notes: ReadonlyMap<string, Note>): Prompt[] {
 /** Put the selected text in a prompt. Without one, `caret` marks the place to type it. */
 export function fillPrompt(prompt: string, selection = '') {
   const text = prompt.replaceAll(slot, () => selection)
-  const missing = !selection && prompt.includes(slot)
-  return { text, missing, caret: missing ? prompt.indexOf(slot) : text.length }
+  const gap = selection ? -1 : prompt.search(slot)
+  return { text, missing: gap >= 0, caret: gap < 0 ? text.length : gap }
 }

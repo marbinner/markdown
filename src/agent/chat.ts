@@ -13,6 +13,7 @@ import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
+import { withoutImages } from './images'
 import { modelLimits } from './models'
 import { fillPrompt, savedPrompts } from './prompts'
 import { questionBox, type Question } from './question'
@@ -37,6 +38,8 @@ export type Host = Notebook & {
   clearActivity: () => void
   position: () => EditorPosition
   context: () => EditorSnapshot
+  /** All selected text. The one in `context` is cut to a modest size. */
+  selection: () => string
   focusEditor: () => void
   openNote: (path: string, line?: number) => void
   trace: () => void
@@ -288,7 +291,7 @@ export async function createChat(host: Host) {
     () => void submit(),
     () => savedPrompts(host.notes),
     (prompt) => {
-      const { text, caret, missing } = fillPrompt(prompt.text, host.context().selection)
+      const { text, caret, missing } = fillPrompt(prompt.text, withoutImages(host.selection()))
       field.value = text
       field.setSelectionRange(caret, caret)
       info(missing ? 'No text is selected. Type or paste it here, or select it in the note first.' : '')

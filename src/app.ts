@@ -106,6 +106,8 @@ export async function start() {
     position: cm.position,
     context: () =>
       editorSnapshot(view.state, cm.position(), activityLog.summary(activePath(), view.state.doc)),
+    selection: () =>
+      view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
     openNote,

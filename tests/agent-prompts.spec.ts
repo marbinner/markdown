@@ -64,3 +64,15 @@ test('without a selection the caret waits at the gap', async ({ page }) => {
   await page.keyboard.type('this')
   await expect(page.getByLabel('Message agent')).toHaveValue('Explain this briefly.')
 })
+
+test('a long selection is never cut short', async ({ page }) => {
+  await router(page, [])
+  const text = 'A long paragraph. '.repeat(1000) + 'The end.'
+  await writeNote(page, 'Prompts/Shorten', 'Shorten this:\n\n{{selection}}')
+  await writeNote(page, 'Long', text)
+  await page.keyboard.type('V')
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/shorten')
+  await expect(page.getByLabel('Message agent')).toHaveValue('Shorten this:\n\n' + text)
+})
