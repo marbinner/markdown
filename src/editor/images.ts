@@ -1,0 +1,236 @@
+import {
+  EditorSelection,
+  EditorState,
+  StateField,
+  type Range,
+  type SelectionRange,
+  type Text,
+} from '@codemirror/state'
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
+import { CodeMirror, getCM } from '@replit/codemirror-vim'
+import { imageSize } from '../render/images'
+import { below, liveBlocks } from './live'
+
+// The data of an embedded image is a wall of letters. Show a short label in its
+// place. The cursor and every edit treat it as one character.
+
+const imageData = /data:image\/([\w.+-]+);base64,([\w+/]{64,}={0,2})/g
+const names: Record<string, string> = { webp: 'WebP', 'svg+xml': 'SVG' }
+
+function describe(type: string, base64: string) {
+  const size = (base64.length * 3) / 4 / 1000
+  const name = names[type] ?? type.toUpperCase()
+  return `${name}, ${size < 1000 ? Math.ceil(size) + ' KB' : (size / 1000).toFixed(1) + ' MB'}`
+}
+
+class Label extends WidgetType {
+  readonly text: string
+  constructor(text: string) {
+    super()
+    this.text = text
+  }
+  override eq(other: Label) {
+    return this.text === other.text
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = 'cm-image-data'
+    el.textContent = this.text
+    return el
+  }
+  override ignoreEvent() {
+    return false
+  }
+}
+
+function labels(doc: Text, from: number, to: number) {
+  const found: Range<Decoration>[] = []
+  let at = from
+  for (const text of doc.iterRange(from, to)) {
+    if (text.length > 64)
+      for (const { index, 0: data, 1: type, 2: base64 } of text.matchAll(imageData)) {
+        const start = at + index
+        const widget = new Label(describe(type, base64))
+        found.push(Decoration.replace({ widget }).range(start, start + data.length))
+      }
+    at += text.length
+  }
+  return found
+}
+
+const images = StateField.define<DecorationSet>({
+  create: ({ doc }) => Decoration.set(labels(doc, 0, doc.length)),
+  update(value, tr) {
+    if (!tr.docChanged) return value
+    const doc = tr.newDoc
+    value = value.map(tr.changes)
+    let done = -1
+    tr.changes.iterChangedRanges((_from, _to, start, end) => {
+      if (end <= done) return
+      const from = doc.lineAt(start).from
+      done = doc.lineAt(end).to
+      value = value.update({
+        filterFrom: from,
+        filterTo: done,
+        filter: () => false,
+        add: labels(doc, from, done),
+      })
+    })
+    return value
+  },
+  provide: (field) => [
+    EditorView.decorations.from(field),
+    EditorView.atomicRanges.of((view) => view.state.field(field)),
+  ],
+})
+
+/** The image with a place somewhere in its data. */
+function around(state: EditorState, pos: number) {
+  let found: { from: number; to: number } | undefined
+  state.field(images).between(pos, pos, (from, to) => {
+    if (from < pos && pos < to) found = { from, to }
+  })
+  return found
+}
+
+/** Move a selection out of the data. Where it goes depends on where it was. */
+function outside(state: EditorState, { anchor, head }: SelectionRange, before: SelectionRange) {
+  const start = around(state, anchor)
+  const end = around(state, head)
+  if (anchor < head) {
+    // Vim adds one to include the character that it is on. If that was the
+    // image already, continue with the next one.
+    const on = !before.empty && before.head === end?.to && head > end.from + 1
+    const next = end && (on ? Math.min(end.to + 1, state.doc.lineAt(end.to).to) : end.to)
+    return EditorSelection.range(start?.from ?? anchor, next ?? head)
+  }
+  const next = end && (before.head === end.from ? end.to : end.from)
+  return EditorSelection.range(anchor === head ? (next ?? head) : (start?.to ?? anchor), next ?? head)
+}
+
+const wholeSelections = EditorState.transactionFilter.of((tr) => {
+  const { startState: state, selection } = tr
+  if (tr.docChanged || !selection || !state.field(images).size) return tr
+  const inside = ({ anchor, head }: SelectionRange) => around(state, anchor) || around(state, head)
+  if (!selection.ranges.some(inside)) return tr
+  const before = state.selection
+  const ranges = selection.ranges.map((range, i) =>
+    inside(range) ? outside(state, range, before.ranges[i] ?? before.main) : range,
+  )
+  return [tr, { selection: EditorSelection.create(ranges, selection.mainIndex) }]
+})
+
+// Vim's cursor is on a character, and its selection ends after that.
+const cursorOf = ({ anchor, head }: SelectionRange) => (anchor < head ? head - 1 : head)
+const imageAt = (state: EditorState, pos: number) => around(state, pos) ?? around(state, pos + 1)
+
+// Vim keeps a selection of its own while it is in visual mode.
+const vimSelection = EditorView.updateListener.of(({ view, state, selectionSet }) => {
+  const cm = selectionSet && state.field(images).size ? getCM(view) : null
+  const vim = cm?.state.vim
+  if (!cm || !vim?.visualMode || vim.visualLine || vim.visualBlock) return
+  const at = cursorOf(state.selection.main)
+  vim.sel.head = cm.posFromIndex(imageAt(state, at)?.from ?? at)
+})
+
+// An operator selects what it is about to change, and then goes on with the
+// range that it asked for. Tell it what it got.
+const { setSelections } = CodeMirror.prototype
+CodeMirror.prototype.setSelections = function (ranges, main) {
+  setSelections.call(this, ranges, main)
+  const { state } = this.cm6
+  if (!state.field(images, false)?.size) return
+  state.selection.ranges.forEach(({ anchor, head }, i) => {
+    if (ranges[i])
+      Object.assign(ranges[i], { anchor: this.posFromIndex(anchor), head: this.posFromIndex(head) })
+  })
+}
+
+const underCursor = Decoration.mark({ class: 'cm-on-image', inclusive: true })
+const highlight = EditorView.decorations.compute([images, 'selection'], (state) =>
+  Decoration.set(
+    state.selection.ranges.flatMap((range) => {
+      const image = imageAt(state, cursorOf(range))
+      return image ? underCursor.range(image.from, image.to) : []
+    }),
+  ),
+)
+
+// Vim's r or a replacement for every match would break the image without a trace.
+const wholeEdits = EditorState.changeFilter.of((tr) => {
+  const value = tr.startState.field(images)
+  if (!value.size || !(tr.isUserEvent('input') || tr.isUserEvent('delete'))) return true
+  const kept: number[] = []
+  tr.changes.iterChangedRanges((from, to) =>
+    value.between(from, to, (start, end) => {
+      const partly = from < end && to > start && (from > start || to < end)
+      if (partly && kept.at(-1) !== end) kept.push(start, end)
+    }),
+  )
+  return kept.length ? kept : true
+})
+
+const theme = EditorView.baseTheme({
+  '.cm-image-data': {
+    padding: '1px 6px',
+    borderRadius: '4px',
+    background: 'var(--soft)',
+    color: 'var(--muted)',
+    fontSize: '0.86em',
+    whiteSpace: 'nowrap',
+  },
+  // Vim draws its cursor on a single letter.
+  '&.cm-focused:has(.cm-on-image) .cm-fat-cursor.cm-cursor-primary': { display: 'none' },
+  '&.cm-focused:has(.cm-fat-cursor) .cm-on-image .cm-image-data': {
+    background: 'var(--accent)',
+    color: 'var(--bg)',
+  },
+})
+
+/** Labels for the data of embedded images. */
+export const imageLabels = [images, wholeSelections, wholeEdits, vimSelection, highlight, theme]
+
+class Picture extends WidgetType {
+  readonly src: string
+  readonly width?: number
+  constructor(src: string, width?: number) {
+    super()
+    this.src = src
+    this.width = width
+  }
+  override eq(other: Picture) {
+    return this.width === other.width && this.src === other.src
+  }
+  toDOM(view: EditorView) {
+    const el = document.createElement('div')
+    el.className = 'live-block image-preview'
+    const img = document.createElement('img')
+    img.alt = ''
+    img.draggable = false
+    if (this.width) img.width = this.width
+    img.onload = () => view.requestMeasure()
+    img.src = this.src
+    el.append(img)
+    return el
+  }
+}
+
+/** Show the images of a paragraph below it while it is edited. */
+export const imagePreviews = EditorView.decorations.compute([liveBlocks, images], (state) => {
+  const { enabled, visible } = state.field(liveBlocks)
+  const { doc } = state
+  const found: Range<Decoration>[] = []
+  if (enabled)
+    state.field(images).between(0, doc.length, (from, to) => {
+      let rendered = false
+      visible.between(from, to, () => !(rendered = true))
+      if (rendered) return
+      const line = doc.lineAt(from)
+      const [, text] = /!\[([^\]]*)\]\($/.exec(line.text.slice(0, from - line.from)) ?? []
+      if (text === undefined) return
+      const widget = new Picture(doc.sliceString(from, to), imageSize(text).width)
+      const { at, side } = below(doc, line.to)
+      found.push(Decoration.widget({ block: true, side, widget }).range(at))
+    })
+  return Decoration.set(found, true)
+})
