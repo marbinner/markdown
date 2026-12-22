@@ -144,14 +144,18 @@ function drawing(
     const plain = numberEquation(result.html, content).html
     return anchors + finished({ ...result, html: plain }, content)
   }
-  // An equation without its closing marks is an ordinary paragraph so far.
+  // An equation without its closing marks is an ordinary paragraph so far. It
+  // can start below other text, as it often does in a quote or a theorem.
   function unclosed({ content, map }: Token, env: RenderEnvironment) {
-    const body = /^\s*\$\$(?![^]*\$\$)([^]*)$/.exec(content)?.[1]
-    if (body === undefined || !map) return
+    const at = content.lastIndexOf('$$')
+    if (at < 0 || !map) return
+    const above = content.slice(0, at)
+    if (/\S[ \t]*$/.test(above) || above.split('$$').length % 2 === 0) return
+    const body = content.slice(at + 2)
     const { html, error } = draft(body, true)
     const preview = numberEquation(html, body).html
     env.equations.push({
-      line: map[0] - env.line,
+      line: map[0] + above.split('\n').length - 1 - env.line,
       endLine: map[1] - env.line,
       open: true,
       preview,

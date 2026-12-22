@@ -54,7 +54,7 @@ export function findLabels(source: string) {
 export type Labels = Map<string, string | undefined>
 
 const link = /<(a|mtext)(?: class="[^"]*")? href="#(ref|eqref):([^"]+)">.*?<\/\1>/g
-const title = ' title="No equation in this note has this label"'
+const title = ' title="Nothing in this note has this label"'
 
 /** Put the numbers into the references of a block, once all are known. */
 export function fillReferences(block: Block, labels: Labels) {

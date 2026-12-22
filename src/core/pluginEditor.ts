@@ -68,14 +68,17 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
         })
         view.focus()
       },
-      /** Insert Markdown that needs lines of its own, such as a code block. */
-      insertBlock(markdown: string) {
+      /**
+       * Insert Markdown that needs lines of its own, such as a code block. The
+       * cursor goes to an offset in it, or to the line below.
+       */
+      insertBlock(markdown: string, cursor = markdown.length + 1) {
         const { from, to } = view.state.selection.main
         const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
         const insert = prefix + markdown + '\n'
         view.dispatch({
           changes: { from, to, insert },
-          selection: { anchor: from + insert.length },
+          selection: { anchor: from + prefix.length + cursor },
           scrollIntoView: true,
           userEvent: 'input',
         })
