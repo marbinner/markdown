@@ -11,8 +11,8 @@ import {
   noteName,
   type Note,
   type Remote,
-} from '../src/notebook.ts'
-import { GitHub, repositories } from '../src/github.ts'
+} from '../src/notebook/notebook.ts'
+import { GitHub, repositories } from '../src/sync/github.ts'
 import worker from '../worker/index.ts'
 import { callbackUrl, clientId } from '../worker/public.ts'
 

@@ -1,0 +1,284 @@
+import { editorEvents } from '../core/events'
+import { availableName, visible, type Note } from './notebook'
+import type { Change, Undo } from '../agent/notebook'
+import type { openDatabase } from './store'
+import { expired, type Kept } from './retention'
+import { handedOff } from './unload'
+
+export type Snapshot = { path: string; text: string; time: number; deleted: boolean }
+export type Pending = { entry?: Change | Undo; notes: Note[]; before: (Note | undefined)[] }
+type Database = Awaited<ReturnType<typeof openDatabase>>
+
+// Cursor movement is local to each editor. A delayed cursor save must never
+// replace text or sync metadata written by a different editor.
+function same(a?: Note, b?: Note) {
+  return (
+    a?.text === b?.text &&
+    a?.base === b?.base &&
+    !!a?.dirty === !!b?.dirty &&
+    !!a?.deleted === !!b?.deleted &&
+    !!a?.conflict === !!b?.conflict &&
+    !!a?.example === !!b?.example
+  )
+}
+function put(map: Map<string, Note>, path: string, note?: Note) {
+  if (!note || (note.deleted && !note.dirty)) map.delete(path)
+  else map.set(path, note)
+}
+
+export function persistence(db: Database, notes: Map<string, Note>) {
+  const saved = new Map([...notes].map(([path, n]) => [path, { ...n }]))
+  const checkpoints = new Map<string, number>()
+  const channel =
+    typeof BroadcastChannel === 'function' ? new BroadcastChannel(db.name + ':notes') : undefined
+  let changed: ((paths: string[]) => void) | undefined
+  const latest = new Map<string, Note>()
+  const unconfirmed = new Map<string, Pending>()
+  // Only paths travel on this channel. Re-read the published version and
+  // leave unsaved local drafts for the atomic comparison in writeBatch.
+  async function refresh(paths: string[]) {
+    if (!paths.length) return
+    const tx = db.transaction('notes')
+    const records = await Promise.all(paths.map((path) => tx.store.get(path)))
+    const updates: string[] = []
+    paths.forEach((path, i) => {
+      const local = notes.get(path)
+      const before = saved.get(path)
+      const next = records[i]
+      if (latest.has(path) || !same(local, before) || same(before, next)) return
+      put(saved, path, next)
+      put(notes, path, next && { ...next, cursor: local?.cursor ?? next.cursor })
+      updates.push(path)
+    })
+    if (updates.length) changed?.(updates)
+  }
+  channel?.addEventListener('message', (e) => {
+    if (Array.isArray(e.data)) void refresh(e.data).catch(console.error)
+  })
+
+  // Queue a durable intent without waiting for any reads. A navigation can
+  // interrupt the comparison transaction even after beforeunload has fired.
+  // Commit the receipt alongside the note. Keep the journal independent
+  // so a read/compare/write cannot hold up the next unload-time save.
+  const writer = crypto.getRandomValues(new Uint32Array(2)).join('-')
+  let sequence = 0
+  async function writeBatch(entry: Change | Undo | undefined, changes: Note[]) {
+    const batch = changes.map((n) => ({ ...n }))
+    const intent = {
+      entry,
+      notes: batch,
+      before: batch.map((n) => latest.get(n.path) ?? saved.get(n.path)),
+    }
+    const key = Date.now() + '-' + writer + '-' + String(++sequence).padStart(12, '0')
+    unconfirmed.set(key, intent)
+    const journal = db.transaction('pending', 'readwrite')
+    const request = journal.store.add(intent, key)
+    journal.commit?.()
+    for (const note of batch) latest.set(note.path, note)
+    try {
+      const [, , { savedNow, published, refreshAfter }] = await Promise.all([
+        request,
+        journal.done,
+        applyBatch(db, key, intent, checkpoints),
+      ])
+      void db
+        .delete('pending', key)
+        .then(() => db.delete('applied', key))
+        .catch(console.error)
+      for (const note of savedNow) {
+        put(saved, note.path, note)
+        const local = notes.get(note.path)
+        if (local && changes.includes(local)) {
+          local.base = note.base
+          if (note.conflict) local.conflict = true
+          if (local.text === note.text) local.dirty = note.dirty
+        }
+      }
+      if (published.length) {
+        channel?.postMessage(published)
+        const changed = new Set(published)
+        for (const { path, dirty, deleted } of savedNow)
+          if (changed.has(path))
+            editorEvents.publish({ type: 'note.persisted', path, dirty: !!dirty, deleted: !!deleted })
+      }
+      if (refreshAfter.length) void refresh(refreshAfter).catch(console.error)
+    } catch (error) {
+      await db.delete('pending', key).catch(() => {})
+      throw error
+    } finally {
+      unconfirmed.delete(key)
+      for (const note of batch) if (latest.get(note.path) === note) latest.delete(note.path)
+    }
+  }
+  return {
+    writeBatch,
+    writer,
+    unconfirmed: () => [...unconfirmed],
+    watch(fn: (paths: string[]) => void) {
+      changed = fn
+    },
+  }
+}
+
+// What each recovery snapshot holds, without keeping its text in memory.
+const snapshots = new Map<number, Kept>()
+
+async function applyBatch(
+  db: Database,
+  key: string,
+  intent: Pending,
+  checkpoints: Map<string, number>,
+  replay = false,
+) {
+  const { notes: batch, entry } = intent
+  const stores: ('notes' | 'chat' | 'recovery' | 'applied' | 'pending')[] = [
+    'notes',
+    'recovery',
+    'applied',
+  ]
+  if (entry) stores.push('chat')
+  if (replay) stores.push('pending')
+  const tx = db.transaction(stores, 'readwrite')
+  const files = tx.objectStore('notes')
+  const recovery = tx.objectStore('recovery')
+  const savedNow: Note[] = []
+  const refreshAfter: string[] = []
+  const published: string[] = []
+  const now = Date.now()
+  const archived: string[] = []
+  try {
+    const applied = tx.objectStore('applied')
+    if (replay) {
+      const pending = tx.objectStore('pending')
+      const outstanding = await pending.count(key)
+      await pending.delete(key)
+      if (!outstanding || (await applied.count(key))) {
+        await applied.delete(key)
+        await tx.done
+        return { savedNow, published, refreshAfter }
+      }
+    }
+    if (entry) await tx.objectStore('chat').add(entry)
+    for (const [i, note] of batch.entries()) {
+      const { path } = note
+      const disk = await files.get(path)
+      const prior = intent.before[i]
+      if (!same(prior, disk)) {
+        if (same(note, prior)) {
+          refreshAfter.push(path)
+          continue
+        }
+        // Two independent edits of the same original. Preserve the other
+        // writer's text under an unused name in this very transaction.
+        if (
+          visible(disk)?.text !== visible(prior)?.text &&
+          visible(disk)?.text !== visible(note)?.text
+        ) {
+          if (disk && !disk.deleted) {
+            const used = new Set([...(await files.getAllKeys()), ...batch.map((n) => n.path)])
+            const copy = availableName(path, used, 'local conflict')
+            await files.put({
+              path: copy,
+              text: disk.text,
+              cursor: disk.cursor,
+              dirty: true,
+              conflict: true,
+            })
+            published.push(copy)
+            refreshAfter.push(copy)
+          } else if (!note.deleted) note.conflict = true
+        }
+        if (note.base === prior?.base) {
+          note.base = disk?.base
+          note.dirty = !!note.base || !note.deleted
+        }
+      }
+      // Store a bounded recovery history in the same transaction as the
+      // overwrite. Always checkpoint deletions, bulk edits and agent writes.
+      const previous = note.deleted && note.text ? note.text : visible(disk)?.text
+      if (
+        previous &&
+        (note.deleted || previous !== note.text) &&
+        (note.deleted ||
+          entry ||
+          now - (checkpoints.get(path) ?? 0) > 60000 ||
+          Math.abs(previous.length - note.text.length) > Math.max(8, previous.length / 3))
+      ) {
+        const deleted = !!note.deleted
+        const key = await recovery.add({ path, text: previous, time: now, deleted })
+        snapshots.set(key, { key, path, deleted })
+        archived.push(path)
+      }
+      if (note.deleted && !note.dirty) await files.delete(path)
+      else await files.put(note)
+      savedNow.push(note)
+      if (!same(disk, note)) published.push(path)
+    }
+    if (archived.length) {
+      const kept: Kept[] = []
+      for (const key of await recovery.getAllKeys()) {
+        // Snapshots never change. Read an older one once to learn what it is.
+        let known = snapshots.get(key)
+        if (!known) {
+          const { path, deleted } = (await recovery.get(key))!
+          known = { key, path, deleted }
+          snapshots.set(key, known)
+        }
+        kept.push(known)
+      }
+      for (const key of expired(kept)) {
+        await recovery.delete(key)
+        snapshots.delete(key)
+      }
+    }
+    if (!replay) await applied.put(now, key)
+    await tx.done
+    for (const path of archived) checkpoints.set(path, now)
+    return { savedNow, published, refreshAfter }
+  } catch (error) {
+    // An aborted transaction gives its snapshot keys back to be used again.
+    snapshots.clear()
+    try {
+      tx.abort()
+    } catch {
+      /* already aborted */
+    }
+    await tx.done.catch(() => {})
+    throw error
+  }
+}
+
+// Finish interrupted transactions before reading the initial notebook.
+export async function resume(db: Database) {
+  for (const { handoff, done } of handedOff(db.name)) {
+    const tx = db.transaction(['pending', 'applied', 'meta'], 'readwrite')
+    const pending = tx.objectStore('pending')
+    // Skip whatever IndexedDB managed to commit after all.
+    for (const [key, intent] of handoff.intents)
+      if (!(await tx.objectStore('applied').count(key))) await pending.put(intent, key)
+    if (handoff.recent) await tx.objectStore('meta').put(handoff.recent, 'recent')
+    await tx.done
+    done()
+  }
+  // Drop orphan receipts from a window closed during journal cleanup.
+  const cleanup = db.transaction(['pending', 'applied'], 'readwrite')
+  const active = new Set(await cleanup.objectStore('pending').getAllKeys())
+  for (const key of await cleanup.objectStore('applied').getAllKeys())
+    if (!active.has(key)) await cleanup.objectStore('applied').delete(key)
+  await cleanup.done
+  const keys = [...active]
+  const channel =
+    keys.length && typeof BroadcastChannel === 'function'
+      ? new BroadcastChannel(db.name + ':notes')
+      : undefined
+  try {
+    for (const key of keys) {
+      const intent = await db.get('pending', key)
+      if (!intent) continue
+      const { published } = await applyBatch(db, key, intent, new Map(), true)
+      if (published.length) channel?.postMessage(published)
+    }
+  } finally {
+    channel?.close()
+  }
+}

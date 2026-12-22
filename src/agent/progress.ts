@@ -1,4 +1,4 @@
-import { icon } from '../ui'
+import { icon } from '../ui/ui'
 
 export function createProgress(root: HTMLElement, preserve: (change: () => void) => void) {
   const button = root.querySelector<HTMLButtonElement>('#chat-progress')!

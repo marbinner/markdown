@@ -1,7 +1,7 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
-import { isNote, lineFeeds, visible } from '../notebook.ts'
+import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
 import type { Notebook, Change } from './notebook.ts'
 
 const path = str({ description: 'Markdown path relative to the notebook root, including .md' })

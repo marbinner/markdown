@@ -1,10 +1,10 @@
-import type { editor } from '../editor'
-import { editorEvents } from '../events'
-import type { notebookSession } from '../notebookSession'
-import { visible, type Note } from '../notebook'
-import { picker } from '../picker'
-import type { Store } from '../store'
-import { $, dialog, notify } from '../ui'
+import type { editor } from '../editor/editor'
+import { editorEvents } from './events'
+import type { notebookSession } from '../notebook/notebookSession'
+import { visible, type Note } from '../notebook/notebook'
+import { picker } from '../search/picker'
+import type { Store } from '../notebook/store'
+import { $, dialog, notify } from '../ui/ui'
 
 type NoteText = Readonly<Pick<Note, 'path' | 'text'>>
 

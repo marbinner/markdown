@@ -1290,7 +1290,7 @@ test('local editor events follow typing, undo, agent edits, saves and settings w
     'Done.',
   ])
   const events = await page.evaluateHandle(() => {
-    const seen: import('../src/events').EditorEvent[] = []
+    const seen: import('../src/core/events').EditorEvent[] = []
     window.markdownEditor.subscribe((event) => seen.push(event))
     return seen
   })

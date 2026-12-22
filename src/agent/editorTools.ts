@@ -1,7 +1,7 @@
 import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
-import { settings } from '../config'
-import { readGuide, topics } from '../guide'
-import { fontRange, parseSettings, widthRange, type Settings } from '../settings'
+import { settings } from '../core/config'
+import { readGuide, topics } from '../ui/guide'
+import { fontRange, parseSettings, widthRange, type Settings } from '../core/settings'
 import { tool } from './tool'
 
 const patch = obj({

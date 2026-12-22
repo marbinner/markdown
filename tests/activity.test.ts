@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorState } from '@codemirror/state'
-import { activity, cursorContext } from '../src/activity.ts'
+import { activity, cursorContext } from '../src/editor/activity.ts'
 import { latestEditorContext } from '../src/agent/context.ts'
 import type { UserMessage } from '@earendil-works/pi-ai'
 

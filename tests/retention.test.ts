@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { expired } from '../src/retention.ts'
+import { expired } from '../src/notebook/retention.ts'
 
 const list = (count: number, path: string, first: number, deleted = false) =>
   Array.from({ length: count }, (_, i) => ({ key: first + i, path, deleted }))

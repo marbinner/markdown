@@ -1,4 +1,4 @@
-import { $, dialog, message, notify } from '../ui'
+import { $, dialog, message, notify } from '../ui/ui'
 import type { Host } from './chat'
 
 type EditorHost = Omit<Host, 'notes' | 'trace'>

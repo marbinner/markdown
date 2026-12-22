@@ -1,5 +1,5 @@
-import type { Store } from '../store'
-import { encrypt, decrypt } from '../session'
+import type { Store } from '../notebook/store'
+import { encrypt, decrypt } from '../sync/session'
 
 const context = 'openrouter:' + import.meta.env.BASE_URL
 export type RepoKey = () => Promise<string | undefined>

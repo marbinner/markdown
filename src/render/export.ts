@@ -1,0 +1,88 @@
+import type { Note } from '../notebook/notebook'
+
+export function download(binary: Blob, name: string) {
+  const a = document.createElement('a')
+  a.download = name
+  a.href = URL.createObjectURL(binary)
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
+}
+
+export function dataUrl(file: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+async function embed(url: string) {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error('Export could not load ' + url)
+  return dataUrl(await res.blob())
+}
+async function inlineStyles() {
+  const [{ default: mathCss }, { default: documentCss }] = await Promise.all([
+    import('katex/dist/katex.min.css?inline'),
+    import('./document.css?inline'),
+  ])
+  let css = mathCss + '\n' + documentCss
+  // Keep the WOFF2 source only. The app precaches it for offline export.
+  css = css.replace(/,\s*url\([^)]*\)\s*format\(["']?(?:woff|truetype)["']?\)/g, '')
+  const urls = [...css.matchAll(/url\(["']?([^"')]+)["']?\)/g)]
+  const fonts = new Map<string, string>()
+  await Promise.all(
+    urls.map(async ([full, url]) => {
+      if (!url.startsWith('data:')) fonts.set(full, 'url("' + (await embed(url)) + '")')
+    }),
+  )
+  for (const [key, value] of fonts) css = css.replaceAll(key, value)
+  return css
+}
+
+export async function exportNote(
+  format: string,
+  note: Note,
+  notes: Note[],
+  render: () => Promise<string>,
+) {
+  const filename = note.path.split('/').pop()!
+  if (format === 'md') return download(new Blob([note.text], { type: 'text/markdown' }), filename)
+  if (format === 'zip') {
+    const { strToU8, zipSync } = await import('fflate')
+    const files: Record<string, Uint8Array> = Object.create(null)
+    for (const n of notes) {
+      files[n.path] = strToU8(n.text)
+      if (n.text.includes('](gaussian.svg)')) {
+        files[n.path.replace(/[^/]+$/, 'gaussian.svg')] = new Uint8Array(
+          await (await fetch('gaussian.svg')).arrayBuffer(),
+        )
+      }
+    }
+    return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
+  }
+  if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
+  const html = await render()
+  if (format === 'pdf') {
+    await document.fonts.ready
+    window.print()
+    return
+  }
+  const doc = document.implementation.createHTMLDocument(filename.replace(/\.md$/i, ''))
+  doc.head.insertAdjacentHTML(
+    'afterbegin',
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+  )
+  const style = doc.createElement('style')
+  style.textContent = (await inlineStyles()) + '\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
+  doc.head.append(style)
+  const copy = doc.createElement('article')
+  copy.innerHTML = html
+  for (const img of copy.querySelectorAll('img[src="gaussian.svg"]'))
+    img.setAttribute('src', await embed('gaussian.svg'))
+  doc.body.append(copy)
+  download(
+    new Blob(['<!doctype html>\n', doc.documentElement.outerHTML], { type: 'text/html' }),
+    filename.replace(/\.md$/i, '.html'),
+  )
+}

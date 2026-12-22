@@ -1,0 +1,223 @@
+import { EditorView } from '@codemirror/view'
+import type { Change, Undo } from '../agent/notebook'
+import type { autosave } from './autosave'
+import type { editor } from '../editor/editor'
+import type { files } from '../ui/files'
+import { availableName, lineFeeds, visible, visibleNotes, type Note } from './notebook'
+import { editorEvents } from '../core/events'
+import { navigation } from './navigation'
+import type { Store } from './store'
+import type { Sync } from '../sync/sync'
+import { $, dialog, notify } from '../ui/ui'
+
+type SessionUI = {
+  cm: ReturnType<typeof editor>
+  tree: ReturnType<typeof files>
+  sync: Sync
+  local: ReturnType<typeof autosave>
+  status: () => void
+  failSave: (error: unknown) => void
+}
+
+// Each window has one writing position, editor and navigation history.
+// All sources of notebook mutations use the same selection and save rules.
+export function notebookSession(store: Store) {
+  const { notes } = store
+  const list = () => visibleNotes(notes)
+  function firstNote() {
+    for (const note of notes.values()) if (!note.deleted) return note.path
+    const path = availableName('Untitled.md', notes)
+    notes.set(path, { path, cursor: 0, text: '', example: true })
+    return path
+  }
+  const last = store.recent[0]
+  let selected = visible(notes.get(last))?.path ?? firstNote()
+  const current = () => notes.get(selected)!
+  const history = navigation()
+
+  function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
+    const { view } = cm
+    const locationHere = () => ({ path: selected, offset: view.state.selection.main.head })
+    store.watch((paths) => {
+      for (const path of paths) {
+        if (!visible(notes.get(path))) {
+          history.move(path)
+          cm.forget(path)
+        } else if (notes.get(path)?.conflict) notify('Both edits kept. Review ' + path)
+      }
+      if (!visible(current())) {
+        local.cancel()
+        load(firstNote())
+      } else if (paths.includes(selected) && view.state.doc.toString() !== lineFeeds(current().text)) {
+        cm.replaceText(current().text, 'external')
+      }
+      tree.draw()
+      if (dialog.open) dialog.querySelector('#picker input')?.dispatchEvent(new Event('input'))
+      status()
+    })
+    function title() {
+      $('#filename').textContent = selected
+      $('#file').title = selected + ' · Note actions'
+      document.title = selected
+      editorEvents.publish({ type: 'note.opened', ...cm.position() })
+      void store.opened(selected).catch(() => notify('Could not save recent files in this browser.'))
+      tree.draw()
+    }
+    function load(path: string) {
+      selected = path
+      cm.load(current())
+      title()
+      status()
+    }
+    function travel(direction: -1 | 1) {
+      const target = history.jump(direction, locationHere(), (p) => !!visible(notes.get(p)))
+      if (!target) return
+      openNote(target.path, undefined, 0, true)
+      const anchor = Math.min(target.offset, view.state.doc.length)
+      if (view.state.selection.main.head !== anchor)
+        view.dispatch({ selection: { anchor }, scrollIntoView: true })
+    }
+    function openNote(path: string, line?: number, column = 0, restoring = false) {
+      if (!visible(notes.get(path))) return notify('Note no longer available')
+      if (!restoring && (path !== selected || line)) history.leave(locationHere())
+      if (path !== selected) {
+        cm.remember(selected)
+        void local.flush()
+        load(path)
+        if (sync.dirty) void sync.run()
+      }
+      if (tree.overlaysEditor()) tree.show(false)
+      if (line) {
+        const target = view.state.doc.line(Math.min(line, view.state.doc.lines))
+        const anchor = Math.min(target.from + column, target.to)
+        view.dispatch({
+          selection: { anchor },
+          effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
+        })
+      }
+      view.focus()
+    }
+    async function changed(...changes: Note[]) {
+      const old = current()
+      const conflict = changes.find((n) => n.conflict && !n.deleted && !notes.get(n.path)?.conflict)
+      const replaced = changes.some((n) => n.path === selected)
+      const action = store.apply(...changes)
+      if (replaced && conflict?.dirty && conflict.path !== selected && old.dirty) {
+        // Reconciliation moved our draft to a new path. Keep the editor,
+        // selection and undo stack attached to it, even after a remote deletion.
+        local.cancel()
+        selected = conflict.path
+        title()
+      } else if (!current() || current().deleted) load(firstNote())
+      else {
+        if (current().text !== old.text) {
+          // Map the writing position through incoming edits just as we do for
+          // another tab. Reloading the buffer loses selection and undo history.
+          cm.replaceText(current().text, 'external')
+        }
+        tree.draw()
+      }
+      if (conflict) notify('Sync conflict. Review ' + conflict.path)
+      try {
+        await action
+      } catch (e) {
+        failSave(e)
+        throw e
+      }
+    }
+    // Atomically persist the snapshot with each direct edit. Update the open
+    // editor in-place so normal Vim undo, selection and scroll position survive.
+    async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
+      if (entry.kind === 'undo' && sync.busy)
+        throw new Error('Wait for sync to finish and try /undo again.')
+      if (store.needsRetry) throw new Error('Resolve the local save failure before editing.')
+      const active = changes.find((n) => n.path === selected)
+      const action = store.commit(entry, ...changes)
+      if (active?.deleted) {
+        local.cancel()
+        load(firstNote())
+      } else if (active) {
+        cm.replaceText(active.text)
+      }
+      tree.draw()
+      sync.edit()
+      status()
+      try {
+        await action
+      } catch (e) {
+        failSave(e)
+        throw e
+      }
+    }
+
+    function add(path: string, text: string) {
+      const n = { path, text: lineFeeds(text), cursor: 0, dirty: true }
+      void store.apply(n).catch(failSave)
+      sync.edit()
+      openNote(path)
+    }
+    // A rename and a deletion both retire the old path. Write the new copy
+    // in the same local transaction and keep the original until it can sync.
+    async function moveOrDelete(note: Note, destination?: string) {
+      if (destination === note.path) return
+      const active = current() === note
+      if (sync.busy || visible(notes.get(note.path)) !== note || (destination && !active))
+        throw new Error('Sync in progress or note changed. Try again.')
+      if (destination && notes.has(destination))
+        throw new Error('That file already exists or has a pending deletion.')
+      // A picker deletion can target a different note. Leave the active
+      // buffer and its pending autosave alone in that case.
+      if (active) local.cancel()
+      const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
+      if (destination)
+        changes.unshift({ ...note, path: destination, dirty: true, base: undefined, example: false })
+      const saved = store.apply(...changes).catch(failSave)
+      sync.edit()
+      history.move(note.path, destination)
+      if (destination) cm.remember(destination)
+      else cm.forget(note.path)
+      if (active) load(destination ?? firstNote())
+      else {
+        tree.draw()
+        status()
+      }
+      // Keep the confirmation open until the local transaction settles.
+      await saved
+    }
+    async function save() {
+      const path = selected
+      if (current().example) {
+        Object.assign(current(), { example: false, dirty: true })
+      }
+      local.schedule(path)
+      await local.flush(true)
+      if (!sync.api && !store.needsRetry) notify('Saved on this device')
+      await sync.run(true, path)
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        void local.flush()
+        if (sync.dirty) void sync.run()
+      }
+    })
+
+    function previous() {
+      const path = store.recent.find((p) => p !== selected && visible(notes.get(p)))
+      if (!path) return notify('No previous note')
+      openNote(path)
+    }
+    return {
+      openNote,
+      title,
+      changed,
+      agentCommit,
+      add,
+      moveOrDelete,
+      save,
+      previous,
+      back: () => travel(-1),
+      forward: () => travel(1),
+    }
+  }
+  return { list, current, path: () => selected, attach }
+}

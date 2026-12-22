@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaults, migrate, parseSettings } from '../src/settings.ts'
-import { findFiles, grep, noteIndex } from '../src/search.ts'
-import { commandSearch } from '../src/commands.ts'
+import { defaults, migrate, parseSettings } from '../src/core/settings.ts'
+import { findFiles, grep, noteIndex } from '../src/search/search.ts'
+import { commandSearch } from '../src/core/commands.ts'
 
 test('existing preferences migrate without including credentials or app state', () => {
   const storage: Record<string, string> = {

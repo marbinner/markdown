@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { navigation } from '../src/navigation.ts'
+import { navigation } from '../src/notebook/navigation.ts'
 
 test('a new jump discards the forward branch, skips missing notes and follows renames', () => {
   const history = navigation()

@@ -1,6 +1,6 @@
 import type { AssistantMessage, Message, UserMessage } from '@earendil-works/pi-ai'
 import { estimateMessageTokens } from '@earendil-works/pi-ai/utils/estimate'
-import type { EditorSnapshot } from '../editorContext.ts'
+import type { EditorSnapshot } from '../core/editorContext.ts'
 import type { Entry, Summary } from './notebook.ts'
 
 export function user(content: string): UserMessage {

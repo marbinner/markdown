@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { EditorSelection, EditorState } from '@codemirror/state'
-import { editorPosition, editorSnapshot } from '../src/editorContext.ts'
-import { documentChange, touches } from '../src/changes.ts'
-import { createEventStream, type EditorEvent } from '../src/events.ts'
+import { editorPosition, editorSnapshot } from '../src/core/editorContext.ts'
+import { documentChange, touches } from '../src/core/changes.ts'
+import { createEventStream, type EditorEvent } from '../src/core/events.ts'
 import { editorPrompt, readEditorContext } from '../src/agent/context.ts'
 
 test('events are immutable JSON metadata, isolate listener errors and unsubscribe', (t) => {

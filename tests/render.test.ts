@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { documentRenderer, renderer } from '../src/render.ts'
-import { sample } from '../src/sample.ts'
+import { documentRenderer, renderer } from '../src/render/render.ts'
+import { sample } from '../src/notebook/sample.ts'
 
 const render = renderer('\\R = \\mathbb{R}')
 const html = (s: string) =>

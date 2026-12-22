@@ -6,9 +6,9 @@ import { requestHistory } from '../src/agent/requests.ts'
 import { notebookTools, replaceExact } from '../src/agent/tools.ts'
 import { undoRun, type Entry } from '../src/agent/notebook.ts'
 import { compactionCut, history, plain, reasoning, user } from '../src/agent/context.ts'
-import { openRouterKey } from '../src/github.ts'
-import { parseSettings } from '../src/settings.ts'
-import type { Note } from '../src/notebook.ts'
+import { openRouterKey } from '../src/sync/github.ts'
+import { parseSettings } from '../src/core/settings.ts'
+import type { Note } from '../src/notebook/notebook.ts'
 
 test('only shared reasoning text is displayable, never redacted blocks or replay signatures', () => {
   assert.equal(

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { bindings, commandSearch, definitions, exNames, type CommandId } from '../src/commands.ts'
+import { bindings, commandSearch, definitions, exNames, type CommandId } from '../src/core/commands.ts'
 
 const search = commandSearch(bindings)
 

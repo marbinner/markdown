@@ -1,4 +1,4 @@
-import { visible } from '../notebook'
+import { visible } from '../notebook/notebook'
 import type { Notebook } from './notebook'
 
 const base = `You are a writing and research agent working in one Markdown notebook. Use the provided tools on relative .md paths. You can search and edit across all notes.

@@ -1,5 +1,5 @@
-import type { EditorSnapshot } from '../editorContext'
-import { $, modal } from '../ui'
+import type { EditorSnapshot } from '../core/editorContext'
+import { $, modal } from '../ui/ui'
 
 export function showContext(snapshot: EditorSnapshot) {
   modal('Editor context', '<div id="agent-context"></div>')

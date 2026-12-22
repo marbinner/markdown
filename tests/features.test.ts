@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { EditorState } from '@codemirror/state'
-import { documentChange } from '../src/changes.ts'
-import { commandSearch, bindings, exNames, normalKeys } from '../src/commands.ts'
-import { editorPosition } from '../src/editorContext.ts'
-import { createEventStream } from '../src/events.ts'
-import { wordCount } from '../src/features/word-count/index.ts'
+import { documentChange } from '../src/core/changes.ts'
+import { commandSearch, bindings, exNames, normalKeys } from '../src/core/commands.ts'
+import { editorPosition } from '../src/core/editorContext.ts'
+import { createEventStream } from '../src/core/events.ts'
+import { wordCount } from '../src/plugins/word-count/index.ts'
 
 test('feature commands keep their palette hints, Vim names and normal-mode keys together', () => {
   const search = commandSearch(bindings)

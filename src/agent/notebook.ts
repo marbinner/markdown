@@ -1,6 +1,6 @@
 import type { RequestEntry } from './requests'
 import type { Message, Usage } from '@earendil-works/pi-ai'
-import { visible, type Note } from '../notebook.ts'
+import { visible, type Note } from '../notebook/notebook.ts'
 
 export type Change = {
   kind: 'change'

@@ -1,4 +1,4 @@
-import { openDatabase, traceChannel } from '../store'
+import { openDatabase, traceChannel } from '../notebook/store'
 import type { Entry } from './notebook'
 import { plain, readEditorContext } from './context'
 import { requestHistory } from './requests'
