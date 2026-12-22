@@ -4,13 +4,17 @@
   margin: 1.25em 0;
   padding-left: 1.1em;
   border-left: 1px solid var(--border, #d7dadd);
-  font-style: normal;
 }
-.callout > :nth-child(1) {
+.callout > :first-child {
   margin-top: 0;
 }
-.callout > :nth-last-child(1) {
+.callout > :last-child {
   margin-bottom: 0;
+}
+.callout,
+.callout-name {
+  --emphasis: italic;
+  font-style: normal;
 }
 /* What a theorem states is in italics. Its name and definitions are not. */
 .callout:is(
@@ -21,10 +25,11 @@
   [data-kind='conjecture'],
   [data-kind='axiom']
 ) {
+  --emphasis: normal;
   font-style: italic;
 }
-.callout-name {
-  font-style: normal;
+.callout em {
+  font-style: var(--emphasis);
 }
 .callout-name strong {
   color: var(--heading, #182329);

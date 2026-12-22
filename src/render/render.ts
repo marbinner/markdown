@@ -79,6 +79,7 @@ export function documentRenderer() {
 
 /** Draws notes with the given macros and the rules of the given plugins. */
 export function renderer(macros: string, plugins: string[] = [], math = mathRenderer(macros)) {
+  // One parser for each set of plugins. A second one is only needed after a rule threw.
   const drawings = new Map<string, ReturnType<typeof drawing>>()
   return (...note: Parameters<ReturnType<typeof drawing>>) =>
     withPlugins(plugins, (ids) => {

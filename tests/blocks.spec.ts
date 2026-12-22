@@ -275,6 +275,28 @@ test('a command inserts a theorem with the cursor in it', async ({ page }) => {
   await expect(page.locator('.cm-activeLine')).toHaveText('After')
 })
 
+test('an inserted block does not join the one above it', async ({ page }) => {
+  await start(page, '> [!theorem] First\n> Text\n')
+  await page.keyboard.type('G')
+  await run(page, 'theorem proof')
+  await page.keyboard.type('AClear')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('G')
+  await expect(names(page)).toHaveText(['Theorem 1 (First). ', 'Proof. '])
+})
+
+test('emphasis stands out in the italics of a theorem, too', async ({ page }) => {
+  await start(
+    page,
+    'Top\n\n> [!theorem] The *name*\n> Some *words*\n>\n> > [!definition]\n> > An *idea*\n\n*End*',
+  )
+  const style = (text: string) => page.locator('.live-block em', { hasText: text })
+  await expect(style('name')).toHaveCSS('font-style', 'italic')
+  await expect(style('words')).toHaveCSS('font-style', 'normal')
+  await expect(style('idea')).toHaveCSS('font-style', 'italic')
+  await expect(style('End')).toHaveCSS('font-style', 'italic')
+})
+
 test('chat replies use the same blocks, and boxes in them are only a picture', async ({ page }) => {
   const { errors } = await router(page, ['> [!lemma] Zorn\n> Text\n\n- [x] Done'])
   await writeNote(page, 'Math', 'Text')

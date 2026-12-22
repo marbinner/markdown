@@ -83,8 +83,12 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
        * cursor goes to an offset in it, or to the line below.
        */
       insertBlock(markdown: string, cursor = markdown.length + 1) {
-        const { from, to } = view.state.selection.main
-        const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
+        const { doc, selection } = view.state
+        const { from, to } = selection.main
+        // Leave a blank line above. Quotes and lists that touch become one.
+        let prefix = ''
+        if (doc.lineAt(from).from < from) prefix = '\n\n'
+        else if (from && doc.lineAt(from - 1).text.trim()) prefix = '\n'
         const insert = prefix + markdown + '\n'
         view.dispatch({
           changes: { from, to, insert },

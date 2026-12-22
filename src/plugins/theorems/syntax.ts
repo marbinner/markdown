@@ -26,16 +26,13 @@ export const theorems: Syntax = (md) => {
 
     // "Theorem 1 (Fatou)." runs into the first words, as it does in books.
     function heading(text: Token, title: string) {
-      const [start, name, end] = [
-        new Token('callout_name', 'span', 1),
-        new Token('inline', '', 0),
-        new Token('callout_name', 'span', -1),
-      ]
-      start.attrs = [['class', 'callout-name']]
-      name.map = [text.map![0], text.map![0] + 1]
-      name.children = []
-      name.content = title + '. '
-      start.level = name.level = end.level = text.level
+      const start = new Token('callout_name', 'span', 1)
+      const name = new Token('inline', '', 0)
+      const end = new Token('callout_name', 'span', -1)
+      const [line] = text.map!
+      start.attrSet('class', 'callout-name')
+      Object.assign(name, { content: title + '. ', map: [line, line + 1], children: [] })
+      for (const token of [start, name, end]) token.level = text.level
       return [start, name, end]
     }
     for (let i = 0; i < tokens.length; i++) {
@@ -62,18 +59,16 @@ export const theorems: Syntax = (md) => {
       const id = label.exec(rest)?.[1]
       open.push({ level: token.level, kind })
       token.tag = 'div'
-      token.attrs = [
-        ['class', 'callout'],
-        ['data-kind', kind],
-      ]
+      token.attrSet('class', 'callout')
+      token.attrSet('data-kind', kind)
       if (id && !labels.has(id)) {
         labels.set(id, number)
         token.attrSet('id', equationAddress(id))
       }
       let title = `**${kind[0].toUpperCase() + kind.slice(1)}${number ? ' ' + number : ''}**`
       const name = rest.replace(label, '').trim()
-      // A proof can be "of Lemma 2" instead of having a name.
-      if (name) title += /^of\s/i.test(name) ? ' ' + name : ` (${name})`
+      // Keep "of Lemma 2" after a proof as it is, and parentheses that are there.
+      if (name) title += /^(?:of\s|\(.*\)$)/i.test(name) ? ' ' + name : ` (${name})`
 
       // Without more text in the first paragraph, continue with the next one.
       const more = line.length < text.content.length

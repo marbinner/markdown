@@ -5,7 +5,7 @@ export const theorems: Plugin = {
   id: 'theorems',
   label: 'Theorems and notes',
   description:
-    'Shows a quote that starts with [!theorem], [!proof], [!note] or a similar word as a block.',
+    'Shows a quote that starts with [!theorem], [!proof], [!note] or another word as in a textbook, with its name and number.',
   style,
   commands: {
     theorem: {

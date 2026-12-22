@@ -23,6 +23,7 @@ test('theorems share one count, while proofs, remarks and notes only have a name
     '> > [!definition] *Nested*\n> > Text',
     '- > [!axiom]\n  > Text',
     '> [!open question]- Sharp?\n> Text',
+    '> [!lemma] (Zorn)\n> Text',
   ].join('\n\n')
   assert.deepEqual(names(text), [
     'Theorem 1 (Fatou).',
@@ -32,6 +33,7 @@ test('theorems share one count, while proofs, remarks and notes only have a name
     'Definition 3 (Nested).',
     'Axiom 4.',
     'Open question (Sharp?).',
+    'Lemma 5 (Zorn).',
   ])
   assert.deepEqual(names(text, false).slice(0, 3), ['Theorem (Fatou).', 'Lemma.', 'Proof.'])
   assert.ok(draw(text).every(({ heading }) => !heading))
