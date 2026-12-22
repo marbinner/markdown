@@ -5,7 +5,7 @@ import type { Pending } from './persistence'
 // localStorage, which is written before the page is gone.
 export type Handoff = {
   intents: [key: string, intent: Pending][]
-  /** Failed saves that newer ones replace. */
+  /** Journal entries of failed saves, which must not run again. */
   discarded?: string[]
   recent?: string[]
 }
