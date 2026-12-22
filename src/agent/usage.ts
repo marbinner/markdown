@@ -2,7 +2,7 @@ import type { Usage } from '@earendil-works/pi-ai'
 import type { Entry } from './notebook'
 
 /** What the provider reported for each call behind an entry. */
-function callsOf(entry: Entry): (Usage | undefined)[] {
+export function callsOf(entry: Entry): (Usage | undefined)[] {
   switch (entry.kind) {
     case 'message':
       return entry.message.role === 'assistant' ? [entry.message.usage] : []

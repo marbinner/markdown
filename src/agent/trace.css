@@ -77,6 +77,17 @@
   color: var(--muted);
   font-size: 12px;
 }
+#trace .chat-pictures:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 7px;
+}
+#trace .chat-pictures img {
+  height: 160px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
 #trace details pre {
   max-height: 52vh;
   overflow: auto;

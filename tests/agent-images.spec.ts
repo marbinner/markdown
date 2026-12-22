@@ -1,25 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { ask, enterKey, model, modelsUrl, open, router } from './agentMock'
-import { give, look, photo, place } from './photos'
+import { ask, enterKey, model, open, router } from './agentMock'
+import { blind, give, listModels, look, photo, place, seeing } from './photos'
 
-const entry = (id: string, name: string, ...inputs: string[]) => ({
-  id,
-  name,
-  context_length: 200000,
-  pricing: { prompt: '0.000001', completion: '0.000003' },
-  supported_parameters: ['tools'],
-  architecture: { input_modalities: ['text', ...inputs] },
-})
-const blind = [entry(model, 'Plain'), entry('demo/eyes', 'Eyes', 'image')]
-const seeing = [entry(model, 'Plain', 'image'), blind[1]]
-
-/** Answer with this list of models, which the pages of the agent otherwise lack. */
-async function list(page: Page, data: object[]) {
-  await page.unroute(modelsUrl)
-  await page.route(modelsUrl, (route) =>
-    route.fulfill({ json: { data }, headers: { 'Access-Control-Allow-Origin': '*' } }),
-  )
-}
 type Part = {
   type: string
   text?: string
@@ -39,7 +21,7 @@ const reply = (page: Page, text: string) =>
 
 test('a message goes out with its images, smaller and without their location', async ({ page }) => {
   const { requests, errors } = await router(page, ['It is right.', 'Line two.'])
-  await list(page, seeing)
+  await listModels(page, seeing)
   await open(page)
   await expect(page.locator('#chat-key')).toContainText('Images that you add are shared, too')
   await enterKey(page)
@@ -102,7 +84,7 @@ test('a model that cannot read images gets none, and another one only those mess
   page,
 }) => {
   const { requests } = await router(page, ['I see.', 'No images here.'])
-  await list(page, blind)
+  await listModels(page, blind)
   await open(page)
   await enterKey(page)
   await give(chat(page), 'paste', await photo(page))
@@ -170,7 +152,7 @@ test('files that are no image say so, and a message takes eight images at most',
 
 test('the notebook keeps only the latest images at full size', async ({ page }) => {
   const { requests } = await router(page, ['One.', 'Two.'])
-  await list(page, seeing)
+  await listModels(page, seeing)
   await open(page)
   await enterKey(page)
   const one = await photo(page, 'a.jpg', 300, 400)
@@ -204,4 +186,71 @@ test('the notebook keeps only the latest images at full size', async ({ page }) 
     })
   await expect.poll(sizes).toEqual([Array(2).fill([false, true]), Array(8).fill([true, true])])
   await expect(mine(page).first().locator('img')).toHaveCount(2)
+})
+
+test('images can join a running answer and come back if it stops first', async ({ page }) => {
+  let answer!: (text: string) => void
+  await router(page, [new Promise<string>((resolve) => (answer = resolve))])
+  await listModels(page, seeing)
+  await open(page)
+  await enterKey(page)
+  await give(chat(page), 'paste', await photo(page))
+  await expect(previews(page)).toHaveCount(1)
+  await ask(page, '/context')
+  await expect(page.locator('#agent-context')).toContainText('It goes along with your text and 1 image.')
+  await page.keyboard.press('Escape')
+  await ask(page, 'First')
+  await expect(page.locator('#chat-state')).toHaveText('Thinking')
+  await give(chat(page), 'paste', await photo(page))
+  await expect(previews(page)).toHaveCount(1)
+  await ask(page, 'Second')
+  await expect(page.locator('#chat-queue')).toHaveText('Queued · 1 image · Second')
+  await expect(page.locator('#chat-images')).toBeHidden()
+  await page.getByRole('button', { name: 'Stop agent' }).click()
+  await expect(page.locator('#chat-progress')).toBeHidden()
+  await expect(page.getByLabel('Message agent')).toHaveValue('Second')
+  await expect(previews(page)).toHaveCount(1)
+  answer('Too late.')
+})
+
+test('images for another model wait until this answer is done', async ({ page }) => {
+  let answer!: (text: string) => void
+  const { requests } = await router(page, [
+    new Promise<string>((resolve) => (answer = resolve)),
+    'Seen.',
+  ])
+  await listModels(page, blind)
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/image-model')
+  await page.getByRole('option', { name: 'Eyes' }).click()
+  await ask(page, 'No image')
+  await expect.poll(() => requests.length).toBe(1)
+  await give(chat(page), 'paste', await photo(page))
+  await expect(about(page)).toContainText('Sent to demo/eyes')
+  await expect(previews(page)).toHaveCount(1)
+  await ask(page, 'Look')
+  await expect(page.locator('#chat-alert')).toHaveText(
+    'Images go to another model than this answer. Send them when it is done.',
+  )
+  await expect(page.getByLabel('Message agent')).toHaveValue('Look')
+  answer('Done.')
+  await reply(page, 'Done.')
+  await page.keyboard.press('Enter')
+  await reply(page, 'Seen.')
+  expect(requests.map((request) => request.model)).toEqual([model, 'demo/eyes'])
+})
+
+test('the trace shows small images and leaves their data out of the requests', async ({ page }) => {
+  await router(page, ['Seen.'])
+  await listModels(page, seeing)
+  await open(page)
+  await enterKey(page)
+  await give(chat(page), 'paste', await photo(page))
+  await ask(page, 'Look')
+  await reply(page, 'Seen.')
+  await page.goto('./?trace')
+  await expect(page.locator('#trace .chat-pictures img')).toHaveCount(1)
+  await page.getByText(/^Request body/).click()
+  await expect(page.locator('#trace details[open] pre')).toContainText('[image data omitted]')
 })

@@ -1,4 +1,6 @@
 #touch-keys {
+  /* Next to the keyboard, below any other bar. */
+  order: 1;
   display: flex;
   overflow-x: auto;
   overscroll-behavior-x: contain;

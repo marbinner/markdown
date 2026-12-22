@@ -1,7 +1,9 @@
 import { isolateHistory } from '@codemirror/commands'
 import { EditorSelection } from '@codemirror/state'
+import type { connectAgent } from '../agent/bridge'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
+import { formulaAt } from '../editor/math'
 import type { preview } from '../editor/preview'
 import { labelsOutside } from '../notebook/labels'
 import { noteName, visible, type Note } from '../notebook/notebook'
@@ -24,17 +26,27 @@ function noteText({ path, text }: Note): NoteText {
 
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
-  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack' | 'addPlace'>
   store: Pick<Store, 'notes' | 'recent'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
   command: (name: string, arg?: string) => void
+  transcribe: ReturnType<typeof connectAgent>['transcribe']
 }
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, live, openNote, addNote, command }: Host) {
+export function pluginEditors({
+  cm,
+  session,
+  store,
+  live,
+  openNote,
+  addNote,
+  command,
+  transcribe,
+}: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
@@ -153,6 +165,27 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         })
         view.focus()
       },
+      /**
+       * Remember where something should go that takes a while. The place holds
+       * while people write on, rename the note or open another one.
+       */
+      place() {
+        if (locked()) return
+        const { doc, selection } = view.state
+        const line = doc.lineAt(selection.main.to)
+        // Vim's cursor is on a character, not between two.
+        const beside = cm.position().mode === 'normal' ? 1 : 0
+        const at = Math.min(selection.main.to + beside, line.to)
+        const formula = formulaAt(view.state, at)
+        const place = session.addPlace(session.current().path, doc.toString(), formula?.to ?? at)
+        scope(place.release)
+        return place
+      },
+      /**
+       * Let the model for images write down in a note what photos say, as one
+       * edit. Rejects with a reason for the person who waits.
+       */
+      transcribe,
 
       // Show
       notify,

@@ -8,6 +8,7 @@ import { macros } from './macros'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
+import { photo } from './photo'
 import { reading } from './reading'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
@@ -30,6 +31,7 @@ export const plugins: Plugin[] = [
   links,
   linkPreviews,
   paste,
+  photo,
   templates,
   daily,
   diagrams,

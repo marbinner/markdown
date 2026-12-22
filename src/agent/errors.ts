@@ -1,5 +1,5 @@
 const aboutImages = /\bimages?\b|image_url|\bvision\b|multimodal/i
-const imageAdvice = 'Choose a model for images with /image-model.'
+const imageAdvice = 'Choose a model for images with /image-model in chat.'
 const advice: Record<string, string> = {
   401: 'Enter another key with /key.',
   402: 'Add credits at OpenRouter, or choose another model with /model.',

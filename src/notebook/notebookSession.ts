@@ -8,6 +8,7 @@ import { moved, restored, type Moves } from './moves'
 import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
+import { places } from './places'
 import type { Store } from './store'
 import type { Sync } from '../sync/sync'
 import { protectStorage } from './unload'
@@ -49,6 +50,7 @@ export function notebookSession(store: Store) {
   let selected = latestNote()
   const current = () => notes.get(selected)!
   const history = navigation()
+  const { add: addPlace, move: movePlaces } = places()
 
   function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
     const { view } = cm
@@ -178,6 +180,9 @@ export function notebookSession(store: Store) {
       } else if (active) {
         cm.replaceText(active.text)
       }
+      for (const { path, text, deleted } of changes)
+        if (path !== selected && !deleted && entry.kind === 'change')
+          cm.replaceKept(path, entry.before?.text, text)
       tree.draw()
       sync.edit()
       status()
@@ -240,6 +245,7 @@ export function notebookSession(store: Store) {
         history.move(from, to)
         cm.move(from, to)
       }
+      movePlaces(moves)
       store.recent.forEach((path, i) => (store.recent[i] = moves.get(path) ?? path))
       tree.follow(moves)
       selected = moves.get(selected) ?? selected
@@ -380,5 +386,5 @@ export function notebookSession(store: Store) {
       forward: () => travel(1),
     }
   }
-  return { list, current, path: () => selected, canGoBack: history.canGoBack, attach }
+  return { list, current, path: () => selected, canGoBack: history.canGoBack, addPlace, attach }
 }

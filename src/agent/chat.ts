@@ -17,7 +17,9 @@ import { changedLines } from './changeCard'
 import { changedLine } from './diff'
 import { picturesOf, withoutImages } from './images'
 import { imageModel, modelLimits } from './models'
+import { readPhotos, writeText, type PhotoJob } from './photoText'
 import { shrinkPictures } from './pictures'
+import { callsOf } from './usage'
 import { fillPrompt, savedPrompts } from './prompts'
 import { explain } from './errors'
 import { questionBox, type Question } from './question'
@@ -71,6 +73,8 @@ export async function createChat(host: Host) {
   const keys = await credentials(store, host.repositoryKey)
   let activity = ''
   let run: ReturnType<typeof createRun> | undefined
+  /** What stops the photos that are being read. */
+  let reading: AbortController | undefined
   const root = document.createElement('section')
   root.id = 'chat'
   root.setAttribute('role', 'complementary')
@@ -114,7 +118,7 @@ export async function createChat(host: Host) {
     </button>
     <div id="chat-compose">
       <div id="chat-note"></div>
-      <div id="chat-images" hidden><p><span role="status"></span> <button type="button"></button></p></div>
+      <div id="chat-images" hidden></div>
       <div class="chat-entry">
         <button id="chat-attach" title="Add images" aria-label="Add images"></button>
         <textarea rows="1" aria-label="Message agent" placeholder="Ask or edit…" spellcheck="true"></textarea>
@@ -160,7 +164,7 @@ export async function createChat(host: Host) {
     statusButton.hidden = !state || root.isConnected
     progress.status(state)
     stop.hidden = !state
-    field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
+    field.placeholder = state && !reading ? 'Add an instruction…' : 'Ask or edit…'
   }
 
   // Hold the run until the person has seen a change that deserves a second look.
@@ -233,12 +237,7 @@ export async function createChat(host: Host) {
     recorded(e)
     if (e.kind === 'message' && picturesOf(e.message).length)
       void shrinkPictures(store).catch((error) => logProblem('Shrinking old images failed', error))
-    if (
-      e.kind === 'summary' ||
-      e.kind === 'failedSummary' ||
-      (e.kind === 'message' && e.message.role === 'assistant')
-    )
-      panels.refresh()
+    if (callsOf(e).length) panels.refresh()
   }
   const book: Notebook = {
     notes: host.notes,
@@ -528,10 +527,50 @@ export async function createChat(host: Host) {
       update()
     }
   }
+
+  /** Write down in a note what photos say. This is no part of the conversation. */
+  async function transcribe(job: PhotoJob) {
+    await keys.refresh(() => {})
+    const apiKey = keys.current()
+    if (!apiKey) {
+      open()
+      throw new Error('Enter your OpenRouter key in chat, then try again.')
+    }
+    const limits = await modelLimits(imageModel(), true)
+    if (limits.images === false) {
+      open({ panel: 'image-model' })
+      throw new Error(limits.id + ' cannot read images. Choose a model that can, then try again.')
+    }
+    const { signal } = job.stop
+    const read = async () => {
+      if (store.agentBusy) throw new Error('The agent is busy. Try again when it is done.')
+      store.agentBusy = true
+      reading = job.stop
+      try {
+        job.progress('')
+        await refreshLog()
+        const { thinking } = progress
+        status('Reading photo')
+        job.result ??= await readPhotos(job, limits, apiKey, { capture, record, thinking, update })
+        return await writeText(job.result, job, book, store)
+      } finally {
+        store.agentBusy = false
+        reading = undefined
+        status('')
+        update()
+      }
+    }
+    if (!navigator.locks) return read()
+    // The agent may be at work, also in another window.
+    if (store.agentBusy) job.progress('Waiting for the agent…')
+    return navigator.locks.request(store.db.name + ':agent', { signal }, read)
+  }
+
   stop.append(icon('Square'))
   stop.onclick = () => {
     status('Stopping')
     run?.stop()
+    reading?.abort()
     question.cancel()
   }
   get('#chat-attach').append(icon('ImagePlus'))
@@ -621,5 +660,5 @@ export async function createChat(host: Host) {
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, refreshAccess, configure }
+  return { open, close, refreshAccess, configure, transcribe }
 }

@@ -272,16 +272,9 @@
   margin: 0 3px 6px;
   font-size: 11px;
   color: var(--muted);
-  overflow-wrap: anywhere;
 }
-#chat-images p button {
-  display: inline;
+#chat .image-reader button {
   padding: 0;
-  font-size: inherit;
-  color: var(--accent);
-}
-#chat-images.blocked p span {
-  color: var(--danger);
 }
 #chat-images .chat-pictures {
   margin: 0 3px 6px;

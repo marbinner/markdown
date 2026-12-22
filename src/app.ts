@@ -101,6 +101,7 @@ export async function start() {
     openNote: (...args) => openNote(...args),
     addNote: (...args) => add(...args),
     command,
+    transcribe: (job) => agent!.transcribe(job),
   })
   const host = pluginHost({
     plugins,
@@ -258,7 +259,7 @@ export async function start() {
     instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
     usage: () => agent?.open({ panel: 'usage' }),
-    model: () => agent?.open({ panel: 'model' }),
+    model: (arg) => agent?.open({ panel: arg === 'images' ? 'image-model' : 'model' }),
     agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,

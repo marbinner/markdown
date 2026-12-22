@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
+import { model, modelsUrl } from './agentMock'
 
 export type Photo = { name: string; mimeType: string; buffer: Buffer }
 
@@ -61,4 +62,24 @@ export async function look(page: Page, url: string) {
     return { width: img.naturalWidth, height: img.naturalHeight }
   }, url)
   return { ...size, bytes: Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').toString('latin1') }
+}
+
+const entry = (id: string, name: string, ...inputs: string[]) => ({
+  id,
+  name,
+  context_length: 200000,
+  pricing: { prompt: '0.000001', completion: '0.000003' },
+  supported_parameters: ['tools'],
+  architecture: { input_modalities: ['text', ...inputs] },
+})
+/** The usual model cannot read images here, and there it can. */
+export const blind = [entry(model, 'Plain'), entry('demo/eyes', 'Eyes', 'image')]
+export const seeing = [entry(model, 'Plain', 'image'), blind[1]]
+
+/** Answer with this list of models, which the pages of the agent otherwise lack. */
+export async function listModels(page: Page, data: object[]) {
+  await page.unroute(modelsUrl)
+  await page.route(modelsUrl, (route) =>
+    route.fulfill({ json: { data }, headers: { 'Access-Control-Allow-Origin': '*' } }),
+  )
 }

@@ -5,13 +5,13 @@ type Row = { command: string; label: string; shortcut?: string; prompt?: Prompt 
 // The ones that people need most come first.
 const commands = [
   ['/model', 'Choose a model'],
-  ['/image-model', 'Choose a model for images'],
   ['/instructions', 'Agent instructions'],
   ['/undo', 'Undo note edits'],
   ['/undo-settings', 'Undo settings'],
   ['/context', 'See what is shared'],
   ['/search', 'Search chat', 'Ctrl F'],
   ['/usage', 'Tokens and cost'],
+  ['/image-model', 'Choose a model for images'],
   ['/compact', 'Summarize history'],
   ['/clear', 'Clear chat'],
   ['/key', 'Change API key'],

@@ -1,0 +1,56 @@
+#photo-to-text > .item {
+  margin-bottom: 2px;
+}
+#photo-to-text .check {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0;
+}
+#photo-to-text .image-reader {
+  margin: 0;
+  font-size: 12px;
+}
+#photo-jobs > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px;
+  font-size: 13px;
+}
+#photo-jobs span {
+  flex: none;
+}
+#photo-jobs span + span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+#photo-jobs .error {
+  flex-wrap: wrap;
+}
+#photo-jobs .error span + span {
+  flex: 1 1 260px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+#photo-jobs .error button:first-of-type {
+  margin-left: auto;
+}
+#photo-jobs button {
+  color: var(--accent);
+}
+@media (max-width: 480px) {
+  #photo-jobs .error span + span {
+    flex-basis: 100%;
+  }
+}
+@media (pointer: coarse) {
+  #photo-jobs button {
+    min-height: 44px;
+  }
+}

@@ -1,5 +1,5 @@
 import { openDatabase, traceChannel } from '../notebook/store'
-import type { Picture } from './images'
+import { picturesOf } from './images'
 import type { Entry } from './notebook'
 import { plain, readEditorContext } from './context'
 import { drawPictures } from './pictures'
@@ -89,7 +89,8 @@ function traceRow(event: Entry, number: number, requests: Requests) {
               const context = b === m.content[0] && readEditorContext(b.text)
               if (context) extra('Editor context', context)
               else text(b.text)
-            } else row.append(drawPictures([(b as Picture).thumb]))
+            }
+        row.append(drawPictures(picturesOf(m).map(({ thumb }) => thumb)))
         break
       case 'assistant':
         label.textContent = 'Agent'

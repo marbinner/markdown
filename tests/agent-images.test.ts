@@ -66,7 +66,7 @@ test('an error about images leads to the model for images', () => {
   const error = (message: string) => '404: ' + JSON.stringify({ error: { message, code: 404 } })
   assert.equal(
     explain(error('No endpoints found that support image input')),
-    'OpenRouter: No endpoints found that support image input (404). Choose a model for images with /image-model.',
+    'OpenRouter: No endpoints found that support image input (404). Choose a model for images with /image-model in chat.',
   )
   assert.equal(explain(error('No such model')), 'OpenRouter: No such model (404).')
 })

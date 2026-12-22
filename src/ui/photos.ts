@@ -101,7 +101,7 @@ export const imagesIn = (data: DataTransfer | null) => pictures(data?.files)
 
 /** Take the images that someone pastes or drops on an element. */
 export function receiveImages(
-  target: HTMLElement,
+  target: GlobalEventHandlers,
   receive: (images: File[]) => void,
   signal?: AbortSignal,
 ) {
@@ -132,7 +132,8 @@ export function chooseImages(receive: (images: File[]) => void) {
     receive([...input.files!])
   }
   input.oncancel = () => input.remove()
-  // Safari forgets a field that is not on the page.
-  document.body.append(input)
+  // Safari forgets a field that is not on the page. A dialog blocks the rest of it.
+  const { body } = document
+  ;(document.querySelector('dialog[open]') ?? body).append(input)
   input.click()
 }

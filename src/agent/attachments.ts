@@ -2,8 +2,8 @@ import { touch } from '../core/config'
 import { icon } from '../ui/icons'
 import { chooseImages, receiveImages } from '../ui/photos'
 import { maxPictures, type Picture } from './images'
-import { imageModel, modelLimits, type Limits } from './models'
 import { drawPictures, picture } from './pictures'
+import { imageReader } from './reader'
 
 type Item = { el: HTMLElement; picture?: Picture }
 type Actions = {
@@ -16,12 +16,11 @@ type Actions = {
 /** The images that wait next to the message box, and what will read them. */
 export function attachments(root: HTMLElement, { changed, chooseModel, info }: Actions) {
   const box = root.querySelector<HTMLElement>('#chat-images')!
-  const [label, choose] = box.querySelectorAll<HTMLElement>('span, button')
   const field = root.querySelector('textarea')!
   const row = drawPictures([])
-  box.append(row)
+  const reader = imageReader(chooseModel)
+  box.append(reader.line, row)
   let items: Item[] = []
-  let reader: Limits | undefined
   const work = new Set<Promise<void>>()
 
   function draw() {
@@ -33,7 +32,7 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
     }
     changed()
   }
-  function remove(item = items.at(-1)) {
+  function remove(item: Item) {
     items = items.filter((other) => other !== item)
     draw()
     field.focus()
@@ -64,27 +63,6 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
       info('This browser cannot read ' + (file.name || 'that image') + '. Try a JPEG or PNG file.')
     }
   }
-  /** Look up the model first, so that nobody sends images to one that cannot read them. */
-  async function check() {
-    const id = imageModel()
-    if (reader?.id === id && reader.images !== undefined) return
-    reader = undefined
-    label.textContent = 'Looking up ' + id + '…'
-    choose.hidden = true
-    const found = await modelLimits(id, true)
-    // Someone may have chosen another one meanwhile.
-    if (id !== imageModel()) return
-    reader = found
-    const { images } = found
-    label.textContent = images
-      ? `Sent to ${id}, without location data.`
-      : images === false
-        ? id + ' cannot read images.'
-        : 'Nobody could say whether ' + id + ' reads images.'
-    choose.textContent = images ? 'Change' : 'Choose a model for images'
-    choose.hidden = false
-    box.classList.toggle('blocked', images === false)
-  }
   function wait(job: Promise<void>) {
     work.add(job)
     void job.finally(() => work.delete(job))
@@ -96,16 +74,14 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
     const added = files.slice(0, room).map((file) => ({ item: tile(), file }))
     items.push(...added.map(({ item }) => item))
     for (const { item, file } of added) wait(prepare(item, file))
-    if (items.length) wait(check())
+    if (items.length) wait(reader.check())
     draw()
     if (!touch()) field.focus()
   }
-  choose.onclick = chooseModel
   receiveImages(root, add)
 
   return {
     choose: () => chooseImages(add),
-    remove,
     get count() {
       return items.length
     },
@@ -115,16 +91,16 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
     },
     settled: () => Promise.all(work),
     get blocked() {
-      return reader?.images === false
+      return reader.blocked
     },
     /** Lead to the one way on. */
     refuse() {
       info('Choose a model that reads images, or remove them.')
-      choose.focus()
+      reader.focus()
     },
     /** Another model may have been chosen. */
     refresh() {
-      if (items.length) wait(check())
+      if (items.length) wait(reader.check())
     },
     /** Put images back that were not sent after all. */
     put(pictures: Picture[]) {
@@ -134,7 +110,7 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
         return item
       })
       items = [...back, ...items].slice(0, maxPictures)
-      if (items.length) wait(check())
+      if (items.length) wait(reader.check())
       draw()
     },
     take() {

@@ -15,6 +15,8 @@ type Key = {
   press(view: EditorView, editor: PluginEditor): unknown
   /** Whether it can do something now. */
   ready?(view: EditorView): boolean
+  /** The plugin that it needs. */
+  plugin?: string
 }
 
 /** Set a formula on lines of its own, below the one that is being written. */
@@ -44,6 +46,12 @@ const keys: Key[] = [
   { name: 'List', face: { icon: 'List' }, press: list },
   { name: 'Link', face: { icon: 'Link' }, press: link },
   { name: 'Photo', face: { icon: 'Camera' }, press: (_view, editor) => editor.run('image') },
+  {
+    name: 'Transcribe a photo',
+    face: { icon: 'ScanText' },
+    press: (_view, editor) => editor.run('transcribe'),
+    plugin: 'photo',
+  },
   { name: 'Hide keyboard', face: { icon: 'KeyboardOff' }, press: (view) => view.contentDOM.blur() },
 ]
 
@@ -80,7 +88,8 @@ function keyRow(editor: PluginEditor) {
   function draw(view: EditorView) {
     bar.hidden = !view.hasFocus || view.state.readOnly
     if (bar.hidden) return
-    keys.forEach(({ ready }, i) => {
+    keys.forEach(({ ready, plugin }, i) => {
+      buttons[i].hidden = !!plugin && !editor.settings.plugins[plugin]
       // A disabled button would let go of the focus.
       if (ready) buttons[i].setAttribute('aria-disabled', String(!ready(view)))
     })
