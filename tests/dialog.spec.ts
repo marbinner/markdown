@@ -18,3 +18,10 @@ test('a click beside a dialog closes it, but a selection that ends there does no
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.cm-content')).toBeFocused()
 })
+
+test('the file menu is as wide as its longest entry', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.locator('#file').click()
+  expect((await page.locator('#menu').boundingBox())!.width).toBeLessThan(320)
+})

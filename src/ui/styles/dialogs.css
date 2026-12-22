@@ -16,6 +16,7 @@ dialog {
 }
 #menu button,
 .item {
+  display: flex;
   width: 100%;
   justify-content: start;
   padding: 9px 11px;
