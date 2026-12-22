@@ -6,7 +6,19 @@ import { liveBlocks, pressed } from './live'
 
 export type Point = { x: number; y: number }
 export type Place = { pos: number; assoc: -1 | 1; inside?: number }
-type RenderedBlock = { from: number; to: number; text: BlockText }
+type RenderedBlock = { from: number; to: number; el: Element; text: BlockText }
+
+/** The rendered block that contains a part of the note. */
+export function blockAround(view: EditorView, from: number, to = from) {
+  let found: RenderedBlock | undefined
+  view.state.field(liveBlocks).visible.between(from, to, (start, end) => {
+    const { node, offset } = view.domAtPos(start)
+    const el = node.childNodes[offset]
+    if (start <= from && end >= to && el instanceof Element)
+      found = { from: start, to: end, el, text: blockText(el, view.state.sliceDoc(start, end)) }
+  })
+  return found
+}
 
 const highlight = 'rendered-selection'
 const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
@@ -52,20 +64,9 @@ class Pointer {
 
   private blockAt(x: number, y: number) {
     const el = document.elementFromPoint(x, y)?.closest('.rendered-block')
-    return el && this.view.contentDOM.contains(el) ? this.blockAround(this.view.posAtDOM(el)) : undefined
-  }
-
-  /** The rendered block that contains a part of the note. */
-  private blockAround(from: number, to = from) {
-    const { view } = this
-    let found: RenderedBlock | undefined
-    view.state.field(liveBlocks).visible.between(from, to, (start, end) => {
-      const { node, offset } = view.domAtPos(start)
-      const el = node.childNodes[offset]
-      if (start <= from && end >= to && el instanceof Element)
-        found = { from: start, to: end, text: blockText(el, view.state.sliceDoc(start, end)) }
-    })
-    return found
+    return el && this.view.contentDOM.contains(el)
+      ? blockAround(this.view, this.view.posAtDOM(el))
+      : undefined
   }
 
   /** Returns true to keep CodeMirror out of it. */
@@ -109,7 +110,7 @@ class Pointer {
     if (!selection.main.empty || !native?.rangeCount || native.isCollapsed) return false
     const range = native.getRangeAt(0)
     const places = [...contentDOM.querySelectorAll('.rendered-block')].flatMap((el) => {
-      const block = range.intersectsNode(el) && this.blockAround(view.posAtDOM(el))
+      const block = range.intersectsNode(el) && blockAround(view, view.posAtDOM(el))
       if (!block) return []
       const { from, to } = sourceOf(block.text, range)
       return [block.from + from, block.from + to]
@@ -184,7 +185,7 @@ class Pointer {
   /** Whether any text is on the page between two places. */
   private shows(from: number, to: number) {
     if (from >= to) return false
-    const block = this.blockAround(from, to)
+    const block = blockAround(this.view, from, to)
     return !block || showsText(block.text, from - block.from, to - block.from)
   }
 
@@ -212,7 +213,7 @@ class Pointer {
     const { from, to, empty } = state.selection.main
     if (empty || !onRendered(state)) return
     const [start, end] = [from, to].map((pos) => {
-      const block = this.blockAround(pos)
+      const block = blockAround(this.view, pos)
       return block ? placeOf(block.text, pos - block.from) : this.view.domAtPos(pos)
     })
     const range = document.createRange()

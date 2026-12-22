@@ -1,0 +1,384 @@
+import { invertedEffects, isolateHistory } from '@codemirror/commands'
+import { Annotation, StateEffect } from '@codemirror/state'
+import { EditorView, type ViewUpdate } from '@codemirror/view'
+import type { PluginEditor } from '../../core/pluginEditor'
+import { finishWord } from '../../editor/composing'
+import { liveBlocks } from '../../editor/live'
+import { formulaAt } from '../../editor/math'
+import { endOf, type Comment } from '../../notebook/comments'
+import { commentCard, type CommentCard } from './card'
+import { linesOf, type Box } from './marks'
+import { stack } from './stack'
+
+/** Cards need this much room beside the text. With less, one opens at a time. */
+const enough = 200
+/** Between a card and the text, and between the last line of a passage and its card. */
+const gap = 8
+/** Puts the name on a card level with the text. */
+const rise = 7
+
+/** The cursor goes to a comment because someone opened it. */
+const visit = Annotation.define<boolean>()
+/** Someone accepted a comment. An undo brings it back together with the text. */
+const accepted = StateEffect.define<{ comment: Comment; gone: boolean }>({
+  map: ({ comment, gone }, changes) => ({
+    comment: { ...comment, from: changes.mapPos(comment.from) },
+    gone,
+  }),
+})
+export const undoAccept = invertedEffects.of(({ effects }) =>
+  effects.flatMap((effect) =>
+    effect.is(accepted) ? accepted.of({ ...effect.value, gone: !effect.value.gone }) : [],
+  ),
+)
+
+function element(className: string, parent: Element) {
+  const el = document.createElement('div')
+  el.className = className
+  parent.append(el)
+  return el
+}
+
+/** Underlines the passages with comments and shows the cards next to them. */
+export function commentCards(view: EditorView, editor: PluginEditor) {
+  const { scrollDOM } = view
+  const source = view.dom.closest('#source')!
+  const layer = element('comments over-text', scrollDOM)
+  layer.role = 'region'
+  layer.setAttribute('aria-label', 'Comments')
+  const marks = element('comment-marks', layer)
+  const cards = new Map<string, CommentCard>()
+  let list: Comment[] = []
+  /** The card that is open, and the last one while the cursor stays there. */
+  let open: string | undefined
+  let last: string | undefined
+  /** Cards stand beside the text. */
+  let beside = false
+  /** Bring this card into view as soon as it has its text, and maybe the keyboard to it. */
+  let reveal: string | undefined
+  let focusing = false
+
+  const path = () => editor.position().path
+  const find = (id?: string) => list.find((comment) => comment.id === id)
+  const measure = () => view.requestMeasure({ key: layer, read, write })
+  const sizes = new ResizeObserver((entries) => {
+    // An on-screen keyboard can cover the card that made it open.
+    if (entries.some(({ target }) => target === scrollDOM)) reveal = open
+    measure()
+  })
+  sizes.observe(scrollDOM)
+
+  function read() {
+    const page = scrollDOM.getBoundingClientRect()
+    const text = view.contentDOM.getBoundingClientRect()
+    const x = text.left
+    const y = page.top - scrollDOM.scrollTop
+    const { viewport, documentTop } = view
+    return {
+      left: x - page.left + scrollDOM.scrollLeft,
+      width: text.width,
+      room: parseFloat(getComputedStyle(scrollDOM).paddingRight),
+      rows: list.map((comment) => {
+        const near = comment.from < viewport.to && endOf(comment) > viewport.from
+        const lines = near ? linesOf(view, comment.from, endOf(comment)) : []
+        // Farther away, an estimate has to do.
+        const at = documentTop + view.lineBlockAt(comment.from).top
+        const { top, bottom, left } = lines[0] ?? { top: at, bottom: at, left: x }
+        return {
+          comment,
+          lines: lines.map((box) => shift(box, x, y)),
+          left: left - x,
+          top: top - y - rise,
+          bottom: (lines.at(-1)?.bottom ?? bottom) - y,
+          height: cards.get(comment.id)?.el.offsetHeight ?? 0,
+        }
+      }),
+    }
+  }
+  const shift = ({ left, right, top, bottom }: Box, x: number, y: number): Box => ({
+    left: left - x,
+    right: right - x,
+    top: top - y,
+    bottom: bottom - y,
+  })
+
+  function write({ left, width, room, rows }: ReturnType<typeof read>) {
+    if (beside && room < enough) open = undefined
+    beside = room >= enough
+    layer.classList.toggle('beside', beside)
+    layer.style.left = left + 'px'
+    layer.style.width = width + 'px'
+    layer.style.setProperty('--room', room + 'px')
+    marks.replaceChildren(
+      ...rows.flatMap(({ comment, lines }) => lines.map((box) => mark(comment, box))),
+    )
+    const active = rows.findIndex(({ comment }) => comment.id === open)
+    const tops = beside ? stack(rows, active, gap) : rows.map(({ bottom }) => bottom + gap)
+    for (const [i, { comment, left }] of rows.entries()) {
+      const card = cards.get(comment.id)
+      if (!card) continue
+      const { style, classList, offsetWidth } = card.el
+      classList.toggle('open', i === active)
+      style.top = tops[i] + 'px'
+      style.left = beside ? '' : Math.max(gap, Math.min(left, width - offsetWidth - gap)) + 'px'
+    }
+    if (open && open === reveal) show(open)
+  }
+  function mark({ id, kind }: Comment, { left, right, top, bottom }: Box) {
+    const el = document.createElement('i')
+    el.dataset.kind = kind
+    el.dataset.comment = id
+    el.classList.toggle('open', id === open)
+    Object.assign(el.style, {
+      left: left + 'px',
+      top: top + 'px',
+      width: right - left + 'px',
+      height: bottom - top + 'px',
+    })
+    return el
+  }
+  /** Scroll until all of a card shows, as far as its passage stays in view. */
+  function show(id: string) {
+    const card = cards.get(id)!.el
+    if (!card.classList.contains('drawn')) return
+    reveal = undefined
+    // The browser would scroll to where the card was before.
+    if (focusing) card.focus({ preventScroll: true })
+    focusing = false
+    const page = scrollDOM.getBoundingClientRect()
+    const { top, bottom } = card.getBoundingClientRect()
+    const above = beside ? 0 : 3 * view.defaultLineHeight
+    const missing = Math.min(bottom + gap - page.bottom, top - above - page.top)
+    if (missing > 0) scrollDOM.scrollTop += missing
+  }
+
+  function draw() {
+    list = editor.comments.of(path())
+    for (const [id, { el }] of cards) {
+      if (find(id)) continue
+      sizes.unobserve(el)
+      el.remove()
+      cards.delete(id)
+    }
+    if (!find(open)) open = undefined
+    // Tab goes through the cards in the order of the text.
+    let previous: Element = marks
+    for (const [i, comment] of list.entries()) {
+      let card = cards.get(comment.id)
+      if (!card) {
+        cards.set(comment.id, (card = build(comment)))
+        previous.after(card.el)
+        sizes.observe(card.el)
+      }
+      card.update(comment, i, list.length)
+      previous = card.el
+    }
+    // Long lines without wrapping go on below the cards.
+    source.classList.toggle('commented', !!list.length && view.lineWrapping)
+    layer.hidden = !list.length
+    measure()
+  }
+  function build(comment: Comment) {
+    const { id, from } = comment
+    const inside = formulaAt(view.state, from)
+    const formula = !!inside && inside.start <= from && inside.end >= endOf(comment)
+    const card = commentCard(editor, comment, formula, {
+      accept: () => accept(id),
+      dismiss: () => dismiss(id),
+      step: (direction) => step(direction, id),
+      leave,
+    })
+    card.el.onclick = (event) => {
+      if (event.target instanceof Element && event.target.closest('button, a')) return
+      if (id !== open && getSelection()?.isCollapsed) activate(id)
+    }
+    card.el.onmouseenter = () => point(id, true)
+    card.el.onmouseleave = () => point(id, false)
+    return card
+  }
+  /** Tells which passage a card belongs to while the mouse is on it. */
+  function point(id: string, on: boolean) {
+    for (const el of marks.querySelectorAll(`[data-comment="${id}"]`)) el.classList.toggle('near', on)
+  }
+
+  function activate(id?: string, focus = false) {
+    last = undefined
+    open = reveal = id
+    focusing = focus
+    measure()
+  }
+  const focused = () => layer.contains(document.activeElement)
+  /** Go to a comment and open it. The keyboard stays in the note or on the cards. */
+  function go({ id, from }: Comment, focus = focused()) {
+    view.dispatch({
+      selection: { anchor: from },
+      effects: EditorView.scrollIntoView(from, { yMargin: 80 }),
+      annotations: visit.of(true),
+    })
+    activate(id, focus)
+  }
+  function close() {
+    const was = open
+    open = undefined
+    last = was
+    if (focused()) view.focus()
+    measure()
+    return !!was
+  }
+  function leave() {
+    if (beside) view.focus()
+    else close()
+  }
+
+  /** The comment at the cursor. Of several, the one on the shortest passage. */
+  function at(offset: number) {
+    const size = (comment: Comment) => comment.passage.length
+    return list
+      .filter((comment) => comment.from <= offset && offset <= endOf(comment))
+      .sort((a, b) => size(a) - size(b))[0]
+  }
+  const current = () => find(open) ?? at(view.state.selection.main.head)
+
+  /** The one after or before an open comment, or else the cursor. */
+  function next(direction: 1 | -1, id = open ?? last) {
+    const index = list.findIndex((comment) => comment.id === id)
+    if (index >= 0) return list[index + direction]
+    const { head } = view.state.selection.main
+    if (direction > 0) return list.find(({ from }) => from >= head)
+    return list.findLast(({ from }) => from < head)
+  }
+  function step(direction: 1 | -1, id?: string, focus = focused()) {
+    const comment = next(direction, id)
+    if (comment) go(comment, focus)
+    else if (!list.length) editor.notify('This note has no comments')
+    else editor.notify(direction > 0 ? 'There are no comments below' : 'There are no comments above')
+  }
+  /** Take a comment away. Go on with another card if the keyboard was on this one. */
+  function finish({ id }: Comment, change: () => void) {
+    const here = !!cards.get(id)?.el.contains(document.activeElement)
+    const { id: other } = next(1, id) ?? next(-1, id) ?? {}
+    change()
+    const comment = find(other)
+    if (here && comment) go(comment, true)
+    else if (here) view.focus()
+  }
+
+  function accept(id = current()?.id) {
+    if (view.state.readOnly) return editor.notify('Go back to editing to change this note.')
+    finishWord(view)
+    const comment = find(id)
+    if (!comment) return editor.notify('Place the cursor on a comment')
+    const { replacement, from, passage, quote } = comment
+    if (replacement === undefined) return editor.notify('This comment suggests no change')
+    if (passage !== quote) return editor.notify('This passage has changed since')
+    finish(comment, () => {
+      const changes = view.state.changes({ from, to: endOf(comment), insert: replacement })
+      view.dispatch({
+        changes,
+        selection: view.state.selection.map(changes, 1),
+        effects: accepted.of({ comment, gone: true }),
+        annotations: isolateHistory.of('full'),
+      })
+    })
+  }
+  function dismiss(id = current()?.id) {
+    const comment = find(id)
+    if (!comment) return editor.notify('Place the cursor on a comment')
+    finish(comment, () => clear([comment]))
+  }
+  function clear(comments: Comment[]) {
+    if (!comments.length) return editor.notify('This note has no comments')
+    const note = path()
+    void editor.comments.remove(...comments.map(({ id }) => id))
+    const text = comments.length === 1 ? 'Comment dismissed' : `${comments.length} comments dismissed`
+    editor.notify(text, { label: 'Undo', run: () => editor.comments.add(note, ...comments) })
+  }
+
+  // A finger on the source, and any click in a note that is read-only, only
+  // reaches the page.
+  let finger = false
+  function press({ pointerType }: PointerEvent) {
+    finger = pointerType === 'touch'
+  }
+  function click({ target, clientX: x, clientY: y }: MouseEvent) {
+    if (!(target instanceof Element) || !view.contentDOM.contains(target)) return
+    const { readOnly, selection } = view.state
+    if (!readOnly && (!finger || target.closest('.rendered-block'))) return
+    if (!selection.main.empty || !getSelection()?.isCollapsed || target.closest('a')) return
+    const offset = view.posAtCoords({ x, y })
+    activate(offset === null ? undefined : at(offset)?.id)
+  }
+  view.dom.addEventListener('pointerdown', press)
+  view.dom.addEventListener('click', click)
+  // Formulas change their size with their fonts, and the editor does not notice.
+  document.fonts.addEventListener('loadingdone', measure)
+
+  function opened() {
+    editor.comments.settle(path())
+    open = last = undefined
+    draw()
+  }
+  queueMicrotask(() => layer.isConnected && opened())
+
+  /** Open the comment under the cursor, unless someone selects text or writes. */
+  function followCursor({ state, transactions }: ViewUpdate) {
+    const { main } = state.selection
+    last = undefined
+    // Reading moves the cursor with the page. Clicks have a listener of their own.
+    if (state.readOnly || transactions.some((tr) => tr.annotation(visit))) return
+    const here = main.empty ? at(main.head)?.id : undefined
+    const clicked = transactions.some((tr) => tr.isUserEvent('select.pointer'))
+    if (state.field(liveBlocks).pressed) return
+    if (beside || clicked || here !== open) open = beside || clicked ? here : undefined
+    if (clicked) reveal = open
+  }
+
+  return {
+    opened,
+    draw(note: string) {
+      if (note === path()) draw()
+    },
+    update(update: ViewUpdate) {
+      const { docChanged, changes, state, transactions } = update
+      if (docChanged) {
+        editor.comments.follow(path(), changes, state.doc)
+        if (list.length) draw()
+        if (!beside && transactions.some((tr) => tr.isUserEvent('input') || tr.isUserEvent('delete')))
+          open = undefined
+      }
+      for (const effect of transactions.flatMap(({ effects }) => effects)) {
+        if (!effect.is(accepted)) continue
+        const { comment, gone } = effect.value
+        const note = path()
+        // The notebook gets the new text right after this.
+        queueMicrotask(() =>
+          gone ? editor.comments.remove(comment.id) : editor.comments.add(note, comment),
+        )
+      }
+      if (!list.length) return
+      if (update.selectionSet || (docChanged && beside)) followCursor(update)
+      measure()
+    },
+    close,
+    /** Whether a card covers a part of the text. */
+    covers: () => !beside && !!open,
+    /** Open the comment at the cursor or the next one, and go to its card. */
+    show() {
+      const comment = current()
+      if (comment) go(comment, true)
+      else step(1, undefined, true)
+    },
+    step,
+    accept,
+    dismiss,
+    clear: () => clear(list),
+    destroy() {
+      view.dom.removeEventListener('pointerdown', press)
+      view.dom.removeEventListener('click', click)
+      document.fonts.removeEventListener('loadingdone', measure)
+      sizes.disconnect()
+      source.classList.remove('commented')
+      layer.remove()
+    },
+  }
+}

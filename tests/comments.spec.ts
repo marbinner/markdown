@@ -1,0 +1,316 @@
+import { devices, expect, test, type Page } from '@playwright/test'
+import { card, cards, commented, opened, saved } from './comments'
+import { open, text as written } from './typing'
+
+const text = String.raw`# Series
+
+Let $a_n$ be a sequence that converges to $0$. Then $\sum a_n$ converges.
+
+$$
+\sum_{n=1}^\infty \frac{1}{n^2} = \frac{\pi^2}{6}
+$$
+
+This holds for every sequence of real numbers.
+`
+const remarks = [
+  {
+    quote: 'Then $\\sum a_n$ converges',
+    kind: 'problem' as const,
+    text: 'This is false for $a_n = 1/n$.',
+    replacement: 'Then $\\sum a_n$ can still diverge',
+  },
+  {
+    quote: '\\sum_{n=1}^\\infty \\frac{1}{n^2} = \\frac{\\pi^2}{6}',
+    kind: 'question' as const,
+    text: 'Where does this come from?',
+  },
+  {
+    quote: 'every sequence',
+    kind: 'suggestion' as const,
+    text: 'Say *which* sequences.',
+    replacement: 'each bounded sequence',
+  },
+]
+const content = (page: Page) => page.locator('.cm-content')
+async function start(page: Page) {
+  await commented(page, 'Series.md', text, remarks)
+  await expect(content(page)).toBeFocused()
+}
+const toast = (page: Page) => page.locator('#toast')
+
+/** How far the line under a passage is from its text, on each side. */
+function distance(page: Page, words: string) {
+  return page.evaluate((words) => {
+    const walker = document.createTreeWalker(
+      document.querySelector('.cm-content')!,
+      NodeFilter.SHOW_TEXT,
+    )
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text
+      const at = node.data.indexOf(words)
+      if (at < 0) continue
+      const range = document.createRange()
+      range.setStart(node, at)
+      range.setEnd(node, at + words.length)
+      const a = range.getBoundingClientRect()
+      const gaps = Array.from(document.querySelectorAll('.comment-marks i'), (mark) => {
+        const b = mark.getBoundingClientRect()
+        return Math.max(
+          Math.abs(a.left - b.left),
+          Math.abs(a.right - b.right),
+          Math.max(0, a.bottom - b.bottom),
+          b.bottom - a.bottom - 6,
+        )
+      })
+      return Math.min(...gaps)
+    }
+    return Infinity
+  }, words)
+}
+
+test('comments stand beside the text, next to an underlined passage', async ({ page }) => {
+  await start(page)
+  await expect(card(page, 'This is false for')).toBeVisible()
+  await expect(card(page, 'Where does this come from?')).toBeVisible()
+  await expect(cards(page).locator('em')).toHaveText('which')
+  await expect(page.locator('.comment-marks i')).toHaveCount(3)
+  // One passage is rendered, and its line is there, too. The next one has a formula in it.
+  await expect.poll(() => distance(page, 'every sequence')).toBeLessThan(3)
+  const [equation, mark] = await Promise.all([
+    page.locator('.cm-content .katex-display .katex-base').last().boundingBox(),
+    page.locator('.comment-marks i').nth(1).boundingBox(),
+  ])
+  expect(Math.abs(equation!.x + equation!.width - mark!.x - mark!.width)).toBeLessThan(3)
+  // The cards do not cover the text or each other.
+  const right = await content(page).evaluate((el) => el.getBoundingClientRect().right)
+  let bottom = 0
+  for (const each of await cards(page).all()) {
+    const box = (await each.boundingBox())!
+    expect(box.x).toBeGreaterThan(right)
+    expect(box.y).toBeGreaterThanOrEqual(bottom)
+    bottom = box.y + box.height
+  }
+  // The same on the source.
+  await page.keyboard.type('G')
+  await page.keyboard.type('k')
+  await expect(page.locator('.cm-line', { hasText: 'This holds for' })).toBeVisible()
+  await expect.poll(() => distance(page, 'every sequence')).toBeLessThan(3)
+  expect(await written(page)).toBe(text)
+})
+
+test('the keyboard goes from comment to comment, accepts and dismisses them', async ({ page }) => {
+  await start(page)
+  await page.keyboard.type(']c')
+  await expect(opened(page)).toContainText('This is false')
+  await expect(content(page)).toBeFocused()
+  await page.keyboard.type(']c')
+  await expect(opened(page)).toContainText('Where does')
+  await page.keyboard.type(']c')
+  await expect(opened(page)).toContainText('Say which')
+  await page.keyboard.type(']c')
+  await expect(toast(page)).toHaveText('There are no comments below')
+  await page.keyboard.type('[c')
+  await expect(opened(page)).toContainText('Where does')
+  await page.keyboard.type('[c')
+  await expect(opened(page)).toContainText('This is false')
+
+  // Accepting is one step, which an undo takes back together with the comment.
+  await page.keyboard.type(' vy')
+  const changed = text.replace(remarks[0].quote, remarks[0].replacement!)
+  await expect.poll(() => written(page)).toBe(changed)
+  await expect(cards(page)).toHaveCount(2)
+  await page.keyboard.type('u')
+  await expect.poll(() => written(page)).toBe(text)
+  await expect(cards(page)).toHaveCount(3)
+  await page.keyboard.press('Control+r')
+  await expect.poll(() => written(page)).toBe(changed)
+  await expect(cards(page)).toHaveCount(2)
+  await page.keyboard.type('u')
+  await expect(cards(page)).toHaveCount(3)
+
+  // On a card, single letters are enough.
+  await page.keyboard.type('gg')
+  await page.keyboard.press('Control+.')
+  await expect(opened(page)).toBeFocused()
+  await page.keyboard.press('n')
+  await expect(card(page, 'Where does')).toBeFocused()
+  await page.keyboard.press('d')
+  await expect(card(page, 'Say which')).toBeFocused()
+  await expect(cards(page)).toHaveCount(2)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(cards(page)).toHaveCount(3)
+  await page.keyboard.press('a')
+  await expect.poll(() => written(page)).toBe(text.replace('every sequence', 'each bounded sequence'))
+  await expect(card(page, 'Where does')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(content(page)).toBeFocused()
+
+  await page.keyboard.type(':comment clear\n')
+  await expect(cards(page)).toHaveCount(0)
+  await expect(page.locator('.comment-marks i')).toHaveCount(0)
+  await expect(toast(page)).toContainText('2 comments dismissed')
+})
+
+test('with less room, a comment opens below its passage', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await start(page)
+  await expect(cards(page).first()).toBeHidden()
+  const words = page.locator('.live-block p', { hasText: 'This holds for' })
+  await words.click({ position: { x: 150, y: 12 } })
+  await expect(opened(page)).toBeVisible()
+  await expect(opened(page)).toContainText('Say which')
+  await expect(opened(page)).toContainText('3 of 3')
+  await page.keyboard.press('Escape')
+  await expect(opened(page)).toHaveCount(0)
+  // The next one is next to where the last one was.
+  await page.keyboard.type('[c')
+  await expect(opened(page)).toContainText('Where does')
+  await page.getByRole('button', { name: 'Previous comment' }).last().click()
+  await expect(opened(page)).toContainText('This is false')
+  await expect(content(page)).toBeFocused()
+  // Whoever writes or selects something needs to see the text.
+  await page.keyboard.type('i')
+  await expect(opened(page)).toHaveCount(1)
+  await page.keyboard.type('So ')
+  await expect(opened(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('gg')
+  await words.dblclick({ position: { x: 150, y: 12 } })
+  await expect(page.locator('.cm-selectionBackground').first()).toBeVisible()
+  await expect(opened(page)).toHaveCount(0)
+})
+
+test('a comment follows its passage and tells when that has changed', async ({ page }) => {
+  await start(page)
+  await page.keyboard.type('OSome new line')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('/every\n')
+  await expect(opened(page)).toContainText('Say which')
+  await expect(opened(page).getByRole('button', { name: 'Accept' })).toBeVisible()
+  await page.keyboard.type('ciwany')
+  await page.keyboard.press('Escape')
+  await expect(opened(page)).toContainText('This passage has changed since.')
+  await expect(opened(page).getByRole('button', { name: 'Accept' })).toBeHidden()
+  await expect(page.locator('#status')).toContainText('Saved')
+
+  await page.reload()
+  await expect(content(page)).toBeFocused()
+  await expect(page.locator('.comment.drawn')).toHaveCount(3)
+  await expect.poll(() => distance(page, 'any sequence')).toBeLessThan(3)
+  // Without its passage, a comment has nothing to say. It comes back with the text.
+  await page.keyboard.type('/holds\n')
+  await page.keyboard.type('dd')
+  await expect(cards(page)).toHaveCount(2)
+  await page.keyboard.type('u')
+  await expect(cards(page)).toHaveCount(3)
+})
+
+test('comments stay with a note that gets another name and go with one that is deleted', async ({
+  page,
+}) => {
+  await start(page)
+  await page.keyboard.type(':rename\n')
+  await page.getByRole('textbox', { name: 'File name' }).fill('Analysis/Series')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Analysis/Series.md')
+  await expect(cards(page)).toHaveCount(3)
+  await expect.poll(() => saved(page, 'Analysis/Series.md')).toBe(3)
+  await page.reload()
+  await expect(content(page)).toBeFocused()
+  await expect(cards(page)).toHaveCount(3)
+
+  await page.keyboard.type(':remove\n')
+  await page.getByRole('button', { name: 'Delete note' }).click()
+  await expect(cards(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(cards(page)).toHaveCount(3)
+
+  await page.keyboard.type(':remove\n')
+  await page.getByRole('button', { name: 'Delete note' }).click()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(page.locator('#status')).toContainText('Saved')
+  await page.reload()
+  await expect(content(page)).toBeFocused()
+  await expect.poll(() => saved(page, 'Analysis/Series.md')).toBe(0)
+})
+
+test('a comment that is dismissed in one window is gone in the other', async ({ page, context }) => {
+  await start(page)
+  const other = await context.newPage()
+  await open(other)
+  await expect(cards(other)).toHaveCount(3)
+  await card(other, 'Where does').getByRole('button', { name: 'Dismiss' }).click()
+  await expect(cards(other)).toHaveCount(2)
+  await expect(cards(page)).toHaveCount(2)
+  await other.reload()
+  await expect(cards(other)).toHaveCount(2)
+})
+
+test('people can read and dismiss comments in the reading view', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await start(page)
+  await page.keyboard.press('Control+Shift+e')
+  await expect(page.locator('.cm-reading')).toBeVisible()
+  await page
+    .locator('.live-block p', { hasText: 'This holds for' })
+    .click({ position: { x: 150, y: 12 } })
+  await expect(opened(page)).toContainText('Say which')
+  await expect(opened(page)).toContainText('Replace with')
+  await expect(opened(page).getByRole('button', { name: 'Accept' })).toBeHidden()
+  await page.keyboard.press('Control+.')
+  await expect(opened(page)).toBeFocused()
+  await page.keyboard.press('a')
+  await expect(toast(page)).toContainText('Go back to editing')
+  await page.keyboard.press('d')
+  await expect(cards(page)).toHaveCount(2)
+  await expect(opened(page)).toContainText('Where does')
+  await expect(opened(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(opened(page)).toHaveCount(0)
+  await expect(content(page)).toBeFocused()
+  expect(await written(page)).toBe(text)
+})
+
+test('turning the plugin off hides comments and keeps them', async ({ page }) => {
+  await start(page)
+  await page.keyboard.type(':plugins\n')
+  await page.getByRole('checkbox', { name: 'Comments', exact: true }).uncheck()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.comments')).toHaveCount(0)
+  const width = () => page.locator('#editor').evaluate((el) => el.getBoundingClientRect().width)
+  const narrow = await width()
+  await page.keyboard.type(':comment\n')
+  await expect(toast(page)).toContainText('Turn on “Comments”')
+  await page.keyboard.type(':plugins\n')
+  await page.getByRole('checkbox', { name: 'Comments', exact: true }).check()
+  await page.keyboard.press('Escape')
+  await expect(cards(page)).toHaveCount(3)
+  expect(await width()).toBeGreaterThan(narrow)
+})
+
+const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
+test.describe('on a phone', () => {
+  test.use({ ...phone })
+  test('a tap opens a comment with buttons for fingers', async ({ page }) => {
+    await commented(page, 'Series.md', text, remarks)
+    await page
+      .locator('.live-block p', { hasText: 'This holds for' })
+      .tap({ position: { x: 150, y: 12 } })
+    await expect(opened(page)).toContainText('Say which')
+    const visible = async () => {
+      const [box, area] = await Promise.all([
+        opened(page).boundingBox(),
+        page.locator('.cm-scroller').boundingBox(),
+      ])
+      return box!.y + box!.height <= area!.y + area!.height && box!.x + box!.width <= area!.width
+    }
+    await expect.poll(visible).toBe(true)
+    for (const button of await opened(page).getByRole('button').all()) {
+      const box = (await button.boundingBox())!
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    }
+    await opened(page).getByRole('button', { name: 'Accept' }).tap()
+    await expect.poll(() => written(page)).toContain('each bounded sequence')
+    await expect(cards(page)).toHaveCount(2)
+  })
+})
