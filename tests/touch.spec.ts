@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
-import { list, text, written } from './typing'
+import { list, put, text, written } from './typing'
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
 test.use(phone)
@@ -120,6 +120,27 @@ test('the keys format lines, wrap a selection and undo', async ({ page }) => {
   expect(await written(page)).toBe('One\n- two [words](https://example.com‸)')
   await press(page, 'Next field or indent', ' ', 'Link', 'more', 'Next field or indent')
   expect(await written(page)).toContain(') [more](‸)')
+})
+
+test('the keys know where they are', async ({ page }) => {
+  await note(page)
+  await content(page).tap()
+  const after = async (body: string, ...steps: string[]) => {
+    await put(page, body, false)
+    await press(page, ...steps)
+    return written(page)
+  }
+  expect(await after('Run `echo ‸`', 'Math in a sentence', 'HOME')).toBe('Run `echo $HOME‸`')
+  expect(await after('```sh\n‸\n```', 'Heading', ' a')).toBe('```sh\n# a‸\n```')
+  expect(await after('$$\nx‸\n$$', 'Heading')).toBe('$$\nx#‸\n$$')
+  // An equation stays a part of its list item.
+  expect(await after('- One‸\n- Two', 'Display equation', 'x')).toBe(
+    '- One\n\n  $$\n  x‸\n  $$\n\n- Two',
+  )
+  await put(page, 'Two words', false)
+  await select(page, 'Two')
+  await press(page, 'Parentheses', 'Next field or indent')
+  expect(await written(page)).toBe('(Two)‸ words')
 })
 
 test('the photo key puts a picture into the note', async ({ page }) => {
@@ -279,4 +300,41 @@ test('a tap on a link offers to open it', async ({ page }) => {
   await open.tap()
   await expect(page.locator('#filename')).toHaveText('Other.md')
   await expect(content(page)).not.toBeFocused()
+})
+
+// The keyboard of an Android phone replaces the whole word with every letter.
+// Playwright cannot type like that, but the protocol of Chromium can.
+test.describe('with the keyboard of an Android phone', { tag: '@chromium' }, () => {
+  const { defaultBrowserType: _, ...android } = devices['Pixel 7']
+  test.use(android)
+
+  async function write(page: Page, word: string) {
+    const cdp = await page.context().newCDPSession(page)
+    for (let end = 1; end <= word.length; end++) {
+      const text = word.slice(0, end)
+      await cdp.send('Input.imeSetComposition', { text, selectionStart: end, selectionEnd: end })
+    }
+    await cdp.detach()
+  }
+
+  test('a key does not lose the word before it', async ({ page }) => {
+    await note(page)
+    await content(page).tap()
+    await write(page, 'Let')
+    await press(page, 'Math in a sentence')
+    expect(await written(page)).toBe('Let$‸$')
+    await write(page, 'ab')
+    await expect.poll(() => written(page)).toBe('Let$ab‸$')
+  })
+
+  test('a tap on a suggestion finishes the word', async ({ page }) => {
+    await note(page)
+    await content(page).tap()
+    await press(page, 'Math in a sentence', 'Backslash')
+    await write(page, 'fra')
+    await list(page).getByRole('option').first().tap()
+    await expect.poll(() => written(page)).toBe('$\\frac{‸}{}$')
+    await write(page, 'ab')
+    await expect.poll(() => written(page)).toBe('$\\frac{ab‸}{}$')
+  })
 })

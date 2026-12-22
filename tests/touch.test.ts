@@ -45,6 +45,9 @@ test('the heading key goes through the levels and back to text', () => {
   assert.deepEqual(presses(nextHeading, 'a\n#### b|', 1), ['a\nb|'])
   // A tag is no heading.
   assert.deepEqual(presses(nextHeading, '#tag|', 1), ['# #tag|'])
+  // It takes the place of a list mark and stays in a quote.
+  assert.deepEqual(presses(nextHeading, '- a|', 1), ['# a|'])
+  assert.deepEqual(presses(nextHeading, '> a|', 1), ['> # a|'])
 })
 
 test('the list key makes a list and turns it back into text', () => {
@@ -53,4 +56,7 @@ test('the list key makes a list and turns it back into text', () => {
   assert.deepEqual(presses(toggleList, '|a\n- b|', 1), ['- |a\n- b|'])
   assert.deepEqual(presses(toggleList, 'a\n  2. b|', 2), ['a\n  b|', 'a\n  - b|'])
   assert.deepEqual(presses(toggleList, '-1 is odd|', 1), ['- -1 is odd|'])
+  assert.deepEqual(presses(toggleList, '## a|', 1), ['- a|'])
+  assert.deepEqual(presses(toggleList, '- [x] a|', 1), ['a|'])
+  assert.deepEqual(presses(toggleList, '> a|', 2), ['> - a|', '> a|'])
 })

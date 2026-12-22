@@ -2,7 +2,8 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { formulaAt } from '../../editor/math'
+import { finishWord } from '../../editor/composing'
+import { container, formulaAt } from '../../editor/math'
 import { icon, type Icon } from '../../ui/icons'
 import { heading, inlineMath, link, list, next, pair, type } from './keys'
 import './style.css'
@@ -18,10 +19,14 @@ type Key = {
 
 /** Set a formula on lines of its own, below the one that is being written. */
 function displayMath(view: EditorView, editor: PluginEditor) {
-  const { from, to, head } = view.state.selection.main
+  const { doc, selection } = view.state
+  const { from, to, head } = selection.main
   const formula = formulaAt(view.state, head)
   if (from === to && formula) view.dispatch({ selection: { anchor: formula.to } })
-  editor.insertBlock(`$$\n${view.state.sliceDoc(from, to)}\n$$`, 3 + to - from)
+  // It stays a part of the list item or the quote around it.
+  const inside = container.exec(doc.lineAt(from).text)![0].replace(/[^\s>]/g, ' ')
+  const start = `$$\n${doc.sliceString(from, to)}`.replace(/^/gm, inside)
+  editor.insertBlock(`${start}\n${inside}$$`, start.length)
 }
 
 const keys: Key[] = [
@@ -42,6 +47,16 @@ const keys: Key[] = [
   { name: 'Hide keyboard', face: { icon: 'KeyboardOff' }, press: (view) => view.contentDOM.blur() },
 ]
 
+/**
+ * For a second after a tap on an Android phone, CodeMirror doesn't show where
+ * an edit moves the cursor. It would then take the old place for a new tap.
+ */
+function placeCursor(view: EditorView) {
+  const { anchor, head } = view.state.selection.main
+  const [start, end] = [view.domAtPos(anchor), view.domAtPos(head)]
+  getSelection()?.setBaseAndExtent(start.node, start.offset, end.node, end.offset)
+}
+
 /** One row for all notes. It shows while someone writes. */
 function keyRow(editor: PluginEditor) {
   const bar = editor.bar('touch-keys', 'Keys for writing')
@@ -53,7 +68,12 @@ function keyRow(editor: PluginEditor) {
     button.type = 'button'
     button.setAttribute('aria-label', name)
     button.append(typeof face === 'string' ? face : icon(face.icon))
-    button.onclick = () => view && press(view, editor)
+    button.onclick = () => {
+      if (!view) return
+      finishWord(view)
+      press(view, editor)
+      if (view.hasFocus) placeCursor(view)
+    }
     return button
   })
   bar.append(...buttons)

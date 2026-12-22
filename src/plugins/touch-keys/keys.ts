@@ -3,6 +3,7 @@ import {
   EditorSelection,
   type ChangeSpec,
   type EditorState,
+  type Line,
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
@@ -46,20 +47,24 @@ const dollars = pair('$', '$')
 
 /** Start a formula in a sentence, or leave the one around the cursor. */
 export function inlineMath(view: EditorView) {
-  const { empty, head } = view.state.selection.main
-  const formula = empty && formulaAt(view.state, head)
+  const { state } = view
+  const { empty, head } = state.selection.main
+  const formula = empty && formulaAt(state, head)
   if (formula && formula.closed && !formula.display) move(view, formula.to)
+  else if (empty && inCode(state, head)) type('$')(view)
   else dollars(view)
 }
 
 /** What Tab does, which also accepts a suggestion. Outside of math it leaves brackets, too. */
 export function next(view: EditorView) {
-  const { state } = view
-  const { empty, head } = state.selection.main
+  const { to, empty } = view.state.selection.main
   // From the text of a link this goes on to its address.
-  const [closing] = /^(?:\]\(|[)\]}$*_`])/.exec(state.sliceDoc(head, head + 2)) ?? []
-  if (closing && empty && !currentCompletions(state).length && !formulaAt(state, head))
-    move(view, head + closing.length)
+  const [closing] = /^(?:\]\(|[)\]}$*_`])/.exec(view.state.sliceDoc(to, to + 2)) ?? []
+  // The marks may be new ones around the selected text.
+  if (closing && !empty) move(view, to)
+  const { state } = view
+  if (closing && !currentCompletions(state).length && !formulaAt(state, to))
+    move(view, to + closing.length)
   else runScopeHandlers(view, new KeyboardEvent('keydown', { key: 'Tab' }), 'editor')
 }
 
@@ -76,35 +81,39 @@ function change(state: EditorState, spec: ChangeSpec) {
   return state.update({ changes, selection, userEvent: 'input', scrollIntoView: true })
 }
 
+// What stands in front of the words of a line: the marks of a quote, and then
+// that of a heading or of a list item with its box.
+const front = /^((?:\s*>)*\s*)((?:#{1,6}|(?:[-*+]|\d+[.)])(?:\s+\[[ xX]\])?)(?:\s+|$))?/
+function markOf({ from, text }: Line) {
+  const [, before, mark = ''] = front.exec(text)!
+  const start = from + before.length
+  return { mark, from: start, to: start + mark.length }
+}
+
 /** Turn a line into a heading, then into smaller ones and back into text. */
 export function nextHeading(state: EditorState) {
-  const { from, text } = state.doc.lineAt(state.selection.main.head)
-  const [marks] = /^(?:#{1,6}(?: +|$))?/.exec(text)!
-  const level = marks.trim().length
-  const insert = level < 3 ? '#'.repeat(level + 1) + ' ' : ''
-  return change(state, { from, to: from + marks.length, insert })
+  const { mark, from, to } = markOf(state.doc.lineAt(state.selection.main.head))
+  const level = mark.lastIndexOf('#') + 1
+  return change(state, { from, to, insert: level < 3 ? '#'.repeat(level + 1) + ' ' : '' })
 }
 
 /** Turn the selected lines into a list, or a list back into text. */
 export function toggleList(state: EditorState) {
   const lines = selectedLines(state).filter(({ text }, _, { length }) => length === 1 || text.trim())
-  const items = lines.map((line) => ({
-    line,
-    match: /^(\s*)((?:[-*+]|\d+[.)])(?:\s+|$))?/.exec(line.text)!,
-  }))
-  const listed = items.every(({ match }) => match[2])
+  const marks = lines.map(markOf)
+  const isItem = ({ mark }: { mark: string }) => /^[^#]/.test(mark)
   return change(
     state,
-    items.map(({ line, match: [, indent, mark = ''] }) => {
-      const from = line.from + indent.length
-      return { from, to: from + (listed ? mark.length : 0), insert: listed || mark ? '' : '- ' }
-    }),
+    marks.every(isItem)
+      ? marks.map(({ from, to }) => ({ from, to }))
+      : marks.flatMap((line) => (isItem(line) ? [] : { from: line.from, to: line.to, insert: '- ' })),
   )
 }
 
 export function heading(view: EditorView) {
   const { state } = view
-  if (inCode(state, state.selection.main.head)) type('#')(view)
+  const { head } = state.selection.main
+  if (inCode(state, head) || formulaAt(state, head)?.display) type('#')(view)
   else view.dispatch(nextHeading(state))
 }
 export const list = (view: EditorView) => view.dispatch(toggleList(view.state))

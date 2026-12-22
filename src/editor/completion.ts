@@ -14,6 +14,7 @@ import {
 } from '@codemirror/autocomplete'
 import { Prec } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
+import { finishWord } from './composing'
 import { edit, inserting } from './vim'
 
 /** One row in the list. Without `apply`, choosing it inserts the label. */
@@ -57,11 +58,19 @@ function rows(result: Suggestions | null): CompletionResult | null {
   const { update } = result
   return {
     ...result,
-    options: result.options.map((option): Row =>
-      typeof option.apply === 'function'
-        ? option
-        : { ...option, text: option.apply ?? option.label, apply: insert },
-    ),
+    options: result.options.map((option): Row => {
+      const { apply = option.label } = option
+      const own = typeof apply === 'function'
+      const choose = own ? apply : insert
+      return {
+        ...option,
+        text: own ? undefined : apply,
+        apply(view: EditorView, ...row: [Row, number, number]) {
+          finishWord(view)
+          choose(view, ...row)
+        },
+      }
+    }),
     update:
       update &&
       ((...args) => {
