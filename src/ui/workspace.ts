@@ -4,6 +4,7 @@ import { saveSettings, settings } from '../core/config'
 import { defaultSize, fontRange, widthRange, type Settings } from '../core/settings'
 import { setIcon } from './icons'
 import { $, dropdown, notify, type Item } from './ui'
+import { focusNote } from './viewport'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
 export function appearance() {
@@ -27,7 +28,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
   const app = $('#app')
   const layoutButton = $('#layout')
   const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
-  const focus = () => view.focus()
+  const focus = () => focusNote(view)
   const maxWidth = () => {
     const source = $('#source')
     const taken =

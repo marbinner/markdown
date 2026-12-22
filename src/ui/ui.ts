@@ -92,11 +92,19 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
   }
   if (controls) menu.append(controls)
   menu.showPopover()
-  const bounds = button.getBoundingClientRect()
-  menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
-  menu.style.top = Math.max(6, bounds.top - menu.offsetHeight - 6) + 'px'
+  opener = button
+  place()
   menu.querySelector('button')?.focus()
 }
+let opener: HTMLElement | undefined
+function place() {
+  if (!opener || !menu.matches(':popover-open')) return
+  const bounds = opener.getBoundingClientRect()
+  menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
+  menu.style.top = Math.max(6, bounds.top - menu.offsetHeight - 6) + 'px'
+}
+// The button moves when a phone turns or its keyboard closes.
+new ResizeObserver(place).observe($('#app'))
 menu.onkeydown = (e) => {
   if (e.key === 'Escape') {
     e.preventDefault()

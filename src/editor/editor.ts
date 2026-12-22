@@ -30,6 +30,7 @@ import { completion } from './completion'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode, RenderedBlock } from './live'
 import { pointer } from './pointer'
+import { room } from './room'
 import { MarkdownView } from './view'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
@@ -152,6 +153,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         imageLabels,
         imagePreviews,
         pointer,
+        room,
         dropCursor(),
         plugins.of(pluginExtensions),
         highlightActiveLine(),

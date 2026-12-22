@@ -1,0 +1,70 @@
+/* Phones and tablets. The on-screen keyboard covers the page, so everything has
+   to fit in the part above it. See viewport.ts, which measures that. */
+@media (pointer: coarse) {
+  #app {
+    position: fixed;
+    inset: var(--visible-top, 0) 0 auto;
+    height: var(--visible-height, 100dvh);
+  }
+  dialog {
+    inset-block: var(--visible-top, 0) calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%));
+    max-height: calc(var(--visible-height, 100dvh) * 0.94);
+  }
+  #menu {
+    max-height: calc(var(--visible-height, 100dvh) - 60px);
+  }
+  #toast {
+    bottom: calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%) + 56px);
+  }
+  #app:has(> .bar:not([hidden])) ~ #toast {
+    margin-bottom: 46px;
+  }
+  /* The keyboard covers the edge of the screen, too. */
+  [data-keyboard] #app > :is(footer, .bar) {
+    padding-bottom: 0;
+  }
+  /* In a low window, such as a phone on its side, the text needs the room. */
+  [data-low] footer:has(+ .bar:not([hidden])) {
+    display: none;
+  }
+  [data-keyboard] #config-form textarea {
+    height: calc(var(--visible-height) * 0.5);
+  }
+
+  /* Safari zooms in on a field with small text and never out again. It only looks
+     at the field itself, so the lines of the note can still be smaller. */
+  input,
+  textarea {
+    font-size: 16px !important;
+  }
+  #editor .cm-content {
+    font-size: max(16px, var(--size, 16px));
+  }
+  #editor .cm-line {
+    font-size: var(--size, 15px);
+  }
+
+  /* A long press selects rendered text without the editor, which hides that otherwise. */
+  #editor .live-block ::selection {
+    background: var(--selection);
+  }
+  #editor .cm-tooltip-autocomplete > ul > li {
+    min-height: 40px;
+  }
+}
+@media (pointer: coarse) and (max-width: 720px) {
+  [data-keyboard] #chat:focus-within {
+    flex-basis: 75%;
+  }
+}
+
+/* A row of buttons below the bottom bar, right above the keyboard. */
+.bar {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+footer:has(+ .bar:not([hidden])) {
+  padding-bottom: 0;
+}
