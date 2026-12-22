@@ -1,6 +1,8 @@
 import type { RequestEntry } from './requests'
 import type { Message, Usage } from '@earendil-works/pi-ai'
+import type { Comment } from '../notebook/comments.ts'
 import { retired, visible, type Note } from '../notebook/notebook.ts'
+import type { AgentComments } from './comments.ts'
 
 export type Change = {
   kind: 'change'
@@ -9,12 +11,18 @@ export type Change = {
   before?: Pick<Note, 'text' | 'example' | 'cursor'>
   after: string
 }
-/** `kept` names the notes of the run that changed since and stayed as they were. */
-export type Undo = { kind: 'undo'; run: string; paths: string[]; kept?: string[] }
+/** A comment that the agent left next to a note. */
+export type Remark = { kind: 'comment'; run: string; path: string; comment: Comment }
+/**
+ * `kept` names the notes of the run that changed since and stayed as they were,
+ * `comments` counts the comments that went away.
+ */
+export type Undo = { kind: 'undo'; run: string; paths: string[]; kept?: string[]; comments?: number }
 export type Summary = { kind: 'summary'; count: number; text: string; usage?: Usage; thinking?: string }
 export type Entry =
   | { kind: 'message'; message: Message }
   | Change
+  | Remark
   | Undo
   | Summary
   | RequestEntry
@@ -25,6 +33,9 @@ export const cleanPath = (path: string) => path.replace(/^(?:\.\/)+/, '')
 export interface Notebook {
   notes: Map<string, Note>
   commit: (entry: Change | Undo, ...notes: Note[]) => Promise<void>
+  comments?: AgentComments
+  /** The person wants to know what is wrong, and no changes. */
+  checking?: boolean
 }
 
 // What a run did to each note. Text that did not come from the run, before or
@@ -46,11 +57,12 @@ function runChanges(log: Entry[], run: string) {
 
 // Undo the latest run, even after a reload. Restore each note that still reads
 // as the agent left it, and keep the others with their manual or remote edits.
-export function undoRun(log: Entry[], notes: Map<string, Note>) {
+// `shows` tells which comments are still there.
+export function undoRun(log: Entry[], notes: Map<string, Note>, shows = (_id: string) => false) {
   const undone = new Map<string, Set<string>>()
   for (const e of log)
     if (e.kind === 'undo') undone.set(e.run, new Set([...(undone.get(e.run) ?? []), ...e.paths]))
-  const runs = new Set(log.flatMap((e) => (e.kind === 'change' ? e.run : [])))
+  const runs = new Set(log.flatMap((e) => (e.kind === 'change' || e.kind === 'comment' ? e.run : [])))
   for (const run of [...runs].reverse()) {
     const paths: string[] = []
     const kept: string[] = []
@@ -73,14 +85,17 @@ export function undoRun(log: Entry[], notes: Map<string, Note>) {
       // Someone may have taken the change back by hand already. That counts too.
       paths.push(path)
     }
-    if (paths.length) {
+    const comments = log.flatMap((e) => (e.kind === 'comment' && e.run === run ? e.comment.id : []))
+    const left = comments.filter(shows).length
+    if (paths.length || left) {
       const entry: Undo = { kind: 'undo', run, paths }
       if (kept.length) entry.kept = kept
-      return { entry, changes }
+      if (left) entry.comments = left
+      return { entry, changes, comments }
     }
     // Never reach past the latest run by surprise. Move on to an earlier one
     // only after this one was undone as far as possible.
-    if (!undone.has(run))
+    if (kept.length && !undone.has(run))
       throw new Error(
         'Nothing was undone. ' +
           kept.join(', ') +

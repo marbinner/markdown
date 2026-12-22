@@ -14,12 +14,14 @@ export function plain(message: Message) {
 
 const editorPrefix = 'Editor context: '
 
-export function editorPrompt(text: string, context: EditorSnapshot): UserMessage {
+/** What someone asks, with the place in the note. The chat does not show the `brief`. */
+export function editorPrompt(text: string, context: EditorSnapshot, brief?: string): UserMessage {
   return {
     role: 'user',
     timestamp: Date.now(),
     content: [
       { type: 'text', text: editorPrefix + JSON.stringify(context) },
+      ...(brief ? [{ type: 'text' as const, text: brief }] : []),
       { type: 'text', text },
     ],
   }
@@ -74,14 +76,15 @@ export function history(log: Entry[]) {
   let summary: Summary | undefined
   for (const e of log) {
     if (e.kind === 'summary') summary = e
-    if (e.kind === 'undo')
+    if (e.kind === 'undo') {
+      const undid = 'User undid agent changes to ' + JSON.stringify(e.paths) + '. Read before editing.'
+      const removed = `User removed comments that you left: ${e.comments}.`
       messages.push(
         user(
-          '[Editor event] User undid agent changes to ' +
-            JSON.stringify(e.paths) +
-            '. Read before editing.',
+          ['[Editor event]', e.paths.length && undid, e.comments && removed].filter(Boolean).join(' '),
         ),
       )
+    }
     if (e.kind !== 'message') continue
     const m = e.message
     if (

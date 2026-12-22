@@ -318,7 +318,8 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     open = last = undefined
     draw()
   }
-  queueMicrotask(() => layer.isConnected && opened())
+  // Another note gets new cards, and someone may have opened one of them already.
+  queueMicrotask(() => layer.isConnected && !open && opened())
 
   /** Open the comment under the cursor, unless someone selects text or writes. */
   function followCursor({ state, transactions }: ViewUpdate) {
@@ -335,8 +336,12 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
 
   return {
     opened,
-    draw(note: string) {
-      if (note === path()) draw()
+    /** The comments on a note have changed, or someone wants to see one of them. */
+    draw(note: string, id?: string) {
+      if (note !== path()) return
+      draw()
+      const comment = find(id)
+      if (comment) go(comment)
     },
     update(update: ViewUpdate) {
       const { docChanged, changes, state, transactions } = update

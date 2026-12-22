@@ -1,5 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test'
 import { card, cards, commented, opened, saved } from './comments'
+import { connect, repository } from './github'
 import { open, text as written } from './typing'
 
 const text = String.raw`# Series
@@ -244,6 +245,29 @@ test('a comment that is dismissed in one window is gone in the other', async ({ 
   await expect(cards(page)).toHaveCount(2)
   await other.reload()
   await expect(cards(other)).toHaveCount(2)
+})
+
+test('comments stay out of the repository and follow what comes from there', async ({ page }) => {
+  const repo = repository()
+  await repo.install(page)
+  await start(page)
+  await connect(page)
+  await expect.poll(() => repo.text('Series.md')).toBe(text)
+  await expect.poll(() => repo.writes).toContain('PUT Series.md')
+  expect([...repo.tree.keys()].filter((path) => !path.endsWith('.md'))).toEqual([])
+
+  const changed = 'New first line.\n\n' + text.replace('real numbers', 'complex numbers')
+  repo.set('Series.md', changed)
+  await content(page).focus()
+  await page.keyboard.type(':sync\n')
+  await expect.poll(() => written(page)).toBe(changed)
+  await expect(cards(page)).toHaveCount(3)
+  await page.keyboard.type('G')
+  await expect.poll(() => distance(page, 'every sequence')).toBeLessThan(3)
+  // Without its passage, a comment goes away.
+  repo.set('Series.md', changed.replace(remarks[0].quote, 'It is bounded'))
+  await page.keyboard.type(':sync\n')
+  await expect(cards(page)).toHaveCount(2)
 })
 
 test('people can read and dismiss comments in the reading view', async ({ page }) => {

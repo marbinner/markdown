@@ -8,6 +8,8 @@ import type { openDatabase } from './store'
 
 type Database = Awaited<ReturnType<typeof openDatabase>>
 type Edit = (list: Comment[]) => Comment[]
+/** Gets the note whose comments changed, or the comment to open. */
+type Listener = (path: string, open?: string) => void
 
 const prefix = 'comments:'
 const keyOf = (path: string) => `${prefix}${path}` as const
@@ -21,7 +23,7 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
   const lists = new Map<string, Comment[]>()
   /** Notes where comments moved along with the text and that is not saved yet. */
   const shifted = new Set<string>()
-  const listeners = new Set<(path: string) => void>()
+  const listeners = new Set<Listener>()
   const channel =
     typeof BroadcastChannel === 'function' ? new BroadcastChannel(db.name + ':comments') : undefined
 
@@ -30,8 +32,8 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     if (list.length) lists.set(path, list)
     else lists.delete(path)
   }
-  function tell(path: string) {
-    for (const listener of [...listeners]) listener(path)
+  function tell(path: string, open?: string) {
+    for (const listener of [...listeners]) listener(path, open)
   }
   const placed = (path: string, list: Comment[]) => {
     const text = lineFeeds(visible(notes.get(path))?.text ?? '')
@@ -140,8 +142,13 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
       await tx.done.catch(failed)
       for (const path of moved.flat()) channel?.postMessage(path)
     },
+    /** Whether a comment is there and has its passage. */
+    has: (id: string) =>
+      [...lists.values()].flat().some((comment) => comment.id === id && !comment.lost),
+    /** Open a comment on the note that is open. */
+    open: tell,
     /** Hear of comments that are new or gone, also from other windows. */
-    watch(listener: (path: string) => void) {
+    watch(listener: Listener) {
       listeners.add(listener)
       return () => {
         listeners.delete(listener)

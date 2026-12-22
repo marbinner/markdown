@@ -1,10 +1,9 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
-import { allMacros } from '../core/macros.ts'
-import { activePlugins } from '../core/syntax.ts'
 import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
-import { brokenFormulas } from '../render/mathCheck.ts'
+import { commentTool } from './comments.ts'
+import { formulaReport } from './formulaReport.ts'
 import { keepImages, withoutImages } from './images.ts'
 import { guidancePath } from './instructions.ts'
 import { cleanPath, type Change, type Notebook } from './notebook.ts'
@@ -33,21 +32,6 @@ function listed(items: string[], limit: number) {
   if (items.length > limit || text.length > maxRead)
     return text.slice(0, maxRead) + '\n[More matches omitted]'
   return text || 'No matches.'
-}
-
-// Tell the agent right away when a formula it wrote shows up as raw TeX.
-function formulaReport(before: string, after: string) {
-  const broken = brokenFormulas(before, after, allMacros(), activePlugins())
-  if (!broken.length) return ''
-  return [
-    '\n\n' + (broken.length === 1 ? 'This formula does not render:' : 'These formulas do not render:'),
-    ...broken
-      .slice(0, 20)
-      .map(
-        ({ line, source, reason }) => '- Line ' + line + ': ' + source.slice(0, 200) + '\n  ' + reason,
-      ),
-    ...(broken.length > 20 ? ['- and ' + (broken.length - 20) + ' more'] : []),
-  ].join('\n')
 }
 
 // Losing the text of a shorter note is easy to see and to undo.
@@ -101,6 +85,12 @@ export function notebookTools(
     if (notes.get(path)?.deleted) throw new Error('Note was deleted. Choose a new path.')
     return path
   }
+  function open(raw: string) {
+    const path = file(raw)
+    const note = notes.get(path)
+    if (!note) throw new Error('Note not found: ' + path)
+    return note
+  }
   // Most edits apply at once and can be undone. Ask before one that changes how
   // the agent itself behaves from now on, or that leaves little of a note.
   function concern(path: string, after: string): Omit<Question, 'before' | 'after'> | undefined {
@@ -131,6 +121,10 @@ export function notebookTools(
     return current
   }
   async function save(path: string, after: string, whole: boolean) {
+    if (book.checking)
+      throw new Error(
+        'The user asked for a check, so the notes stay as they are. Suggest changes in your answer or as comments.',
+      )
     let current = unchanged(path, whole)
     if (current?.text === after) return 'No changes to ' + path
     const question = concern(path, after)
@@ -171,11 +165,9 @@ export function notebookTools(
       edits: arr(edit, { minItems: 1, maxItems: 200 }),
     }),
     (args) => {
-      const path = file(args.path)
-      const note = notes.get(path)
-      if (!note) throw new Error('Note not found: ' + path)
+      const { path, text } = open(args.path)
       for (const { oldText, newText } of args.edits) keepImages(oldText + newText)
-      return save(path, replaceExact(lineFeeds(note.text), args.edits), false)
+      return save(path, replaceExact(lineFeeds(text), args.edits), false)
     },
   )
   // Pi also accepts the older single-replacement call shape.
@@ -246,10 +238,8 @@ export function notebookTools(
         limit,
       }),
       (args) => {
-        const path = file(args.path)
-        const note = notes.get(path)
-        if (!note) throw new Error('Note not found: ' + path)
-        const lines = withoutImages(lineFeeds(note.text)).split('\n')
+        const { path, text } = open(args.path)
+        const lines = withoutImages(lineFeeds(text)).split('\n')
         const start = (args.offset ?? 1) - 1
         if (start >= lines.length) throw new Error('File has ' + lines.length + ' lines.')
         const end = Math.min(start + (args.limit ?? 2000), lines.length)
@@ -258,14 +248,14 @@ export function notebookTools(
         while (i < end && (i === start || out.length + lines[i].length + 1 <= maxRead)) {
           out += (i > start ? '\n' : '') + lines[i++]
         }
-        if (versions.get(path) !== note.text) {
+        if (versions.get(path) !== text) {
           // The user wrote in the note meanwhile. Protect that text as well.
           read.delete(path)
           agreed.delete(path)
-          if (note.text.length > (originals.get(path)?.length ?? 0)) originals.set(path, note.text)
+          if (text.length > (originals.get(path)?.length ?? 0)) originals.set(path, text)
         }
         if (start === 0 && i === lines.length && out.length <= maxRead) read.add(path)
-        versions.set(path, note.text)
+        versions.set(path, text)
         if (out.length > maxRead) return out.slice(0, maxRead) + '\n[Long line truncated]'
         return out + (i < lines.length ? '\n[Use offset=' + (i + 1) + ' to continue]' : '')
       },
@@ -280,5 +270,6 @@ export function notebookTools(
         return save(file(args.path), lineFeeds(args.content), true)
       },
     ),
+    ...(book.comments ? [commentTool(book.comments, run, open)] : []),
   ]
 }

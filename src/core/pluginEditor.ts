@@ -61,7 +61,8 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         follow: store.comments.follow,
         add: store.comments.add,
         remove: store.comments.remove,
-        watch: (listener: (path: string) => void) => scope(store.comments.watch(listener)),
+        watch: (listener: Parameters<Store['comments']['watch']>[0]) =>
+          scope(store.comments.watch(listener)),
       },
       /** Every \label in the other notes. */
       otherLabels: () => labelsOutside(session.current().path, session.list()),

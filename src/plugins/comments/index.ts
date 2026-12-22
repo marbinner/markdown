@@ -66,7 +66,7 @@ export const comments: Plugin = {
     undoAccept,
   ],
   start(editor) {
-    editor.comments.watch((path) => cards?.draw(path))
+    editor.comments.watch((path, open) => cards?.draw(path, open))
     editor.on('note.opened', () => cards?.opened())
     editor.onEscape(() => !!cards?.covers() && cards.close())
     return () => {

@@ -57,9 +57,8 @@ async function change(editor: PluginEditor, replacement: string, formula: boolea
   const el = document.createElement('div')
   el.className = 'comment-change'
   const title = document.createElement('small')
-  title.textContent = replacement.trim() ? 'Replace with' : 'Remove this passage'
+  title.textContent = 'Replace with'
   el.append(title)
-  if (!replacement.trim()) return el
   const drawn = await draw(editor, formula ? '$' + replacement.trim() + '$' : replacement)
   if (drawn.querySelector('.math-error') || !drawn.textContent!.trim()) {
     const code = document.createElement('code')
@@ -135,7 +134,9 @@ export function commentCard(
     el,
     drawn,
     update(comment: Comment, at: number, count: number) {
-      place.textContent = count > 1 ? `${at + 1} of ${count}` : ''
+      const label = count > 1 ? `${at + 1} of ${count}` : ''
+      // This runs for every key that someone types.
+      if (place.textContent !== label) place.textContent = label
       el.classList.toggle('changed', comment.passage !== comment.quote)
       el.classList.toggle('single', count === 1)
     },

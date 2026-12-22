@@ -22,6 +22,7 @@ import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
 import { chatPanels, type Panel } from './panels'
+import { agentComments, openRemark } from './comments'
 import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
@@ -129,6 +130,7 @@ export async function createChat(host: Host) {
   const statusLabel = $('#agent-activity')
   const question = questionBox(root)
   const transcript = createTranscript(root, log, (change) => {
+    if (change.kind === 'comment') return openRemark(host, change)
     const text = host.notes.get(change.path)?.text ?? ''
     host.openNote(change.path, changedLine(changedLines(change), change.after, text))
   })
@@ -228,6 +230,9 @@ export async function createChat(host: Host) {
   }
   const book: Notebook = {
     notes: host.notes,
+    get comments() {
+      return agentComments(store.comments, record)
+    },
     async commit(entry, ...notes) {
       try {
         await host.commit(entry, ...notes)
@@ -441,8 +446,9 @@ export async function createChat(host: Host) {
       }
       await refreshLog()
       if (text === '/undo') {
-        const { entry, changes } = undoRun(log, host.notes)
+        const { entry, changes, comments } = undoRun(log, host.notes, store.comments.has)
         await book.commit(entry, ...changes)
+        await store.comments.remove(...comments)
         transcript.bottom()
         return
       }
