@@ -3,7 +3,7 @@ import type { PluginEditor } from '../../core/pluginEditor'
 import { folderOf } from '../../notebook/moves'
 import { reviewBook, type Book } from './book'
 import { choose, chooseCard, isChosen, isFolder, newPerDay, nextDay, queueOf } from './deck'
-import { brokenLines, entriesOf, file, type Changes } from './file'
+import { brokenLines, entriesOf, file, isFile, type Changes } from './file'
 import { today } from './schedule'
 import { review } from './session'
 import { comeBack, count } from './words'
@@ -96,17 +96,24 @@ function start(more = 0) {
   if (queue.length) return review(editor, book, more, tellBroken)
   if (tellBroken()) return
   const next = nextDay(deck, today())
-  if (next)
-    editor.notify(
-      `Nothing left for today. ${comeBack(next)}`,
-      waiting
-        ? { label: `${Math.min(waiting, newPerDay)} more`, run: () => start(newPerDay) }
-        : undefined,
-    )
-  else if (book.cardsOf({ path: pathHere(), text: editor.text() }).cards.length)
+  if (!next) return tellEmpty(book)
+  editor.notify(
+    `Nothing left for today. ${comeBack(next)}`,
+    waiting ? { label: `${Math.min(waiting, newPerDay)} more`, run: () => start(newPerDay) } : undefined,
+  )
+}
+/** Nothing is in review, or the file that says so has another name. */
+function tellEmpty({ cardsOf }: Book) {
+  const moved = editor.notes().find(({ path, text }) => path !== file && isFile(text))
+  if (moved)
+    editor.notify(`Your cards are in ${moved.path}. Call it ${file} again to go on.`, {
+      label: 'Show',
+      run: () => editor.open(moved.path),
+    })
+  else if (cardsOf({ path: pathHere(), text: editor.text() }).cards.length)
     editor.notify('Nothing is in review yet. You choose what to be asked.', {
       label: 'Add this note',
-      run: () => toggle(pathHere(), 'This note'),
+      run: actions.note,
     })
   else
     editor.notify(

@@ -78,7 +78,7 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
   let { queue } = queueOf(book.current(), today(), more)
   const answers: { id: string; undo: () => void; queue: string[] }[] = []
   let card: Known | undefined
-  /** What Space does next. Without anything left to show, it scrolls. */
+  /** Shows what comes next, by Space or its button. */
   let showMore: (() => unknown) | undefined
   /** The answer is there, and the card waits for a grade. */
   let grading = false
@@ -93,6 +93,7 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
   const open = tool('Pencil', 'Open the note', 'e', openNote)
   root.id = 'review'
   bar.className = 'review-bar'
+  left.id = 'review-left'
   page.className = 'review-page'
   buttons.className = 'review-buttons'
   bar.append(
@@ -155,14 +156,15 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
     if (kind !== 'card') {
       const word = document.createElement('b')
       word.textContent = capital(kind)
-      about.append(word)
+      about.append(word, ' ')
     }
     about.append(noteTitle(path))
     front.role = 'heading'
     front.ariaLevel = '3'
-    front.setAttribute('aria-describedby', about.id)
+    front.setAttribute('aria-describedby', `${about.id} ${left.id}`)
 
-    const question = draw(path, title, 0)
+    // In the note, the name stands inside a line, where these signs mean nothing.
+    const question = draw(path, title.replace(/^(?=[#>+-])/, '\\'), 0)
     // In a long note this takes a moment, which is over when someone has thought about it.
     const answer = draw(path, text, line)
     fill(front, await question, title)
@@ -274,19 +276,31 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
     done.focus()
   }
 
+  /** How far a key moves the page. Space reads a long answer to its end first. */
+  function distance({ key, shiftKey }: KeyboardEvent) {
+    const { scrollHeight, scrollTop, clientHeight } = page
+    // Repeat a little, so that the eye finds its line again.
+    const screen = clientHeight - 60
+    if (key === ' ' && shiftKey) return -screen
+    if (key === ' ') return grading && scrollHeight - scrollTop - clientHeight > 2 ? screen : 0
+    return { j: 50, ArrowDown: 50, k: -50, ArrowUp: -50 }[key]
+  }
   function press(event: KeyboardEvent) {
     const { key, target, repeat, ctrlKey, metaKey, altKey, isComposing } = event
     // The dialog closes a moment before it says so, and the next key is for the note.
     if (!root.closest('dialog')?.open) return
-    if (repeat || ctrlKey || metaKey || altKey || isComposing) return
-    if (key === ' ') {
-      const below = page.scrollHeight - page.scrollTop - page.clientHeight
-      // It presses the button that has the focus, and a long answer comes before its proof.
-      if (target instanceof HTMLButtonElement || (grading && below > 2)) return
-    }
+    if (ctrlKey || metaKey || altKey || isComposing) return
+    // It presses the button that has the focus.
+    if (key === ' ' && target instanceof HTMLButtonElement) return
+    const way = distance(event)
     const grade = grades[Number(key) - 1]
-    const run = grade ? () => give(grade) : { ' ': showMore, u: takeBack, e: openNote }[key]
-    if (!run) return
+    const run = way
+      ? () => page.scrollBy(0, way)
+      : grade
+        ? () => give(grade)
+        : { ' ': showMore, u: takeBack, e: openNote }[key]
+    // Only the page goes on moving while a key is down.
+    if (!run || (repeat && !way)) return
     event.preventDefault()
     void run()
   }

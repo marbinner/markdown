@@ -124,6 +124,9 @@ export const write = (doc: Doc) =>
 
 export const entriesOf = (doc: Doc) => doc.filter((line) => typeof line !== 'string')
 
+/** Whether a text is that of Review.md, perhaps in a note with another name. */
+export const isFile = (text: string) => text.includes(headings.notes) && entriesOf(read(text)).length > 0
+
 /** Lines that look like those of this plugin, but make no sense. They count from 1. */
 export const brokenLines = (doc: Doc) =>
   doc.flatMap((text, i) => (typeof text === 'string' && similar.test(text) ? { text, line: i + 1 } : []))
