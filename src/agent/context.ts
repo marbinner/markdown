@@ -132,6 +132,13 @@ export function history(log: Entry[]) {
   return { active, summary }
 }
 
+/** Whether the latest images still wait for an answer, because it failed or was stopped. */
+export function imagesWait(log: Entry[]) {
+  const { active } = history(log)
+  const answered = active.findLastIndex(({ role }) => role === 'assistant')
+  return active.slice(answered + 1).some((m) => picturesOf(m).length)
+}
+
 export function summaryMessage(text: string) {
   return user('Summary of earlier conversation (historical context):\n' + text)
 }

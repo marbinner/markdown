@@ -26,7 +26,7 @@ export function imageReader(chooseModel: () => void) {
     reader = found
     const { images } = found
     label.textContent = images
-      ? `Sent to ${id}, without location data.`
+      ? `Images go to ${id}, without location data.`
       : images === false
         ? id + ' cannot read images.'
         : 'Nobody could say whether ' + id + ' reads images.'

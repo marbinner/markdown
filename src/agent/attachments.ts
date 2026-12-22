@@ -1,6 +1,7 @@
 import { touch } from '../core/config'
 import { icon } from '../ui/icons'
 import { chooseImages, receiveImages } from '../ui/photos'
+import { message } from '../ui/ui'
 import { maxPictures, type Picture } from './images'
 import { drawPictures, picture } from './pictures'
 import { imageReader } from './reader'
@@ -35,7 +36,10 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
   function remove(item: Item) {
     items = items.filter((other) => other !== item)
     draw()
-    field.focus()
+  }
+  /** On a phone, the keyboard would cover the images. */
+  function focus() {
+    if (!touch()) field.focus()
   }
   function tile(): Item {
     const [img] = drawPictures([undefined]).children
@@ -45,7 +49,10 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
     button.type = 'button'
     button.title = 'Remove'
     button.append(icon('X'))
-    button.onclick = () => remove(item)
+    button.onclick = () => {
+      remove(item)
+      focus()
+    }
     el.append(img, button)
     return item
   }
@@ -57,10 +64,9 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
   async function prepare(item: Item, file: File) {
     try {
       fill(item, await picture(file))
-    } catch {
-      items = items.filter((other) => other !== item)
-      draw()
-      info('This browser cannot read ' + (file.name || 'that image') + '. Try a JPEG or PNG file.')
+    } catch (error) {
+      remove(item)
+      info(message(error))
     }
   }
   function wait(job: Promise<void>) {
@@ -76,7 +82,7 @@ export function attachments(root: HTMLElement, { changed, chooseModel, info }: A
     for (const { item, file } of added) wait(prepare(item, file))
     if (items.length) wait(reader.check())
     draw()
-    if (!touch()) field.focus()
+    focus()
   }
   receiveImages(root, add)
 

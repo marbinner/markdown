@@ -6,7 +6,7 @@ import { logProblem } from '../core/problems'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'
 import { showContext } from './snapshot'
-import { editorPrompt, promptText } from './context'
+import { editorPrompt, imagesWait, promptText } from './context'
 import type { EditorPosition, EditorSnapshot } from '../core/editorContext'
 import { editorEvents } from '../core/events'
 import { attachments } from './attachments'
@@ -352,12 +352,15 @@ export async function createChat(host: Host) {
   async function sendImages() {
     if (waiting) return
     waiting = true
-    info('Preparing…')
+    const preparing = 'Preparing…'
+    info(preparing)
+    const { value } = field
     const { count } = images
     await images.settled()
     waiting = false
-    // If one could not be read, the message may no longer make sense.
-    if (images.count === count) await submit()
+    if (field.value === value && images.count === count) return submit()
+    // If an image could not be read, it says so.
+    if (alert.textContent === preparing) info('The message changed, so it is not sent yet.')
   }
   async function submit(locked = false): Promise<void> {
     const text = field.value.trim()
@@ -449,7 +452,7 @@ export async function createChat(host: Host) {
       if (!images.ready) return sendImages()
       if (images.blocked) return images.refuse()
       if (run && !run.reads(imageModel()))
-        return info('Images go to another model than this answer. Send them when it is done.')
+        return info('This answer cannot use images. Send them when it is done.')
     }
     if (!store.agentBusy && !locked && navigator.locks) {
       // One conversation and one undo log are shared by all editor windows.
@@ -488,9 +491,10 @@ export async function createChat(host: Host) {
       // The conversation, guide and context preview work without loading
       // the model client or search engine. Stop can cancel a cold start.
       status('Loading')
+      const forImages = pictures.length > 0 || (!command && imagesWait(log))
       const [{ createRun }, limits] = await Promise.all([
         import('./runtime'),
-        pictures.length ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
+        forImages ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
       ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
@@ -501,7 +505,7 @@ export async function createChat(host: Host) {
         apiKey,
         limits,
         // If nobody knows, only the person can decide to send some.
-        images: limits.images ?? pictures.length > 0,
+        images: limits.images ?? forImages,
         instructions: settings.agent.instructions,
         ask,
         capture,
@@ -561,8 +565,8 @@ export async function createChat(host: Host) {
       }
     }
     if (!navigator.locks) return read()
-    // The agent may be at work, also in another window.
-    if (store.agentBusy) job.progress('Waiting for the agent…')
+    // It may be at work, also in another window.
+    job.progress('Waiting for the agent…')
     return navigator.locks.request(store.db.name + ':agent', { signal }, read)
   }
 

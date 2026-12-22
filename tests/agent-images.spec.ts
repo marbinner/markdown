@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
-import { ask, enterKey, model, open, router } from './agentMock'
-import { blind, give, listModels, look, photo, place, seeing } from './photos'
+import { devices, expect, test, type Page } from '@playwright/test'
+import { ask, enterKey, model, open, router, url } from './agentMock'
+import { blind, give, giveAll, holdImages, listModels, look, photo, place, seeing } from './photos'
 
 type Part = {
   type: string
@@ -38,7 +38,7 @@ test('a message goes out with its images, smaller and without their location', a
   await expect(previews(page)).toHaveCount(4)
   await page.getByRole('button', { name: 'Remove image 3' }).click()
   await expect(previews(page)).toHaveCount(3)
-  await expect(about(page)).toContainText(`Sent to ${model}, without location data.`)
+  await expect(about(page)).toContainText(`Images go to ${model}, without location data.`)
   await ask(page, 'Is this right?')
   await reply(page, 'It is right.')
   await expect(page.locator('#chat-images')).toBeHidden()
@@ -102,7 +102,7 @@ test('a model that cannot read images gets none, and another one only those mess
   await expect(page.getByRole('option')).toHaveText([/^Eyes200K context · \$1\.00 in · \$3\.00 out$/])
   await page.keyboard.press('Enter')
   await expect(page.locator('#chat-alert')).toHaveText('Images now go to Eyes.')
-  await expect(about(page)).toContainText('Sent to demo/eyes')
+  await expect(about(page)).toContainText('Images go to demo/eyes')
   await expect(page.getByLabel('Message agent')).toBeFocused()
   await page.keyboard.press('Enter')
   await reply(page, 'I see.')
@@ -227,11 +227,11 @@ test('images for another model wait until this answer is done', async ({ page })
   await ask(page, 'No image')
   await expect.poll(() => requests.length).toBe(1)
   await give(chat(page), 'paste', await photo(page))
-  await expect(about(page)).toContainText('Sent to demo/eyes')
+  await expect(about(page)).toContainText('Images go to demo/eyes')
   await expect(previews(page)).toHaveCount(1)
   await ask(page, 'Look')
   await expect(page.locator('#chat-alert')).toHaveText(
-    'Images go to another model than this answer. Send them when it is done.',
+    'This answer cannot use images. Send them when it is done.',
   )
   await expect(page.getByLabel('Message agent')).toHaveValue('Look')
   answer('Done.')
@@ -253,4 +253,101 @@ test('the trace shows small images and leaves their data out of the requests', a
   await expect(page.locator('#trace .chat-pictures img')).toHaveCount(1)
   await page.getByText(/^Request body/).click()
   await expect(page.locator('#trace details[open] pre')).toContainText('[image data omitted]')
+})
+
+test('after an error the next message still goes to the model for images', async ({ page }) => {
+  const { requests } = await router(page, ['I see it now.', 'Just text.'])
+  await listModels(page, blind)
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/image-model')
+  await page.getByRole('option', { name: 'Eyes' }).click()
+  const error = { message: 'No endpoints found that support image input', code: 404 }
+  await page.route(url, (route) => route.fulfill({ status: 404, json: { error } }), { times: 1 })
+  await give(chat(page), 'paste', await photo(page))
+  await expect(previews(page)).toHaveCount(1)
+  await ask(page, 'What is this?')
+  await expect(page.locator('.chat-reply .error')).toHaveText(
+    'OpenRouter: No endpoints found that support image input (404). Choose a model for images with /image-model in chat.',
+  )
+  // Nobody has answered the image yet, so it must not get lost.
+  await ask(page, 'Try again')
+  await reply(page, 'I see it now.')
+  expect(requests[0].model).toBe('demo/eyes')
+  expect(images(requests[0].messages[1])).toHaveLength(1)
+  await ask(page, 'Thanks')
+  await reply(page, 'Just text.')
+  expect(requests[1].model).toBe(model)
+})
+
+test('a message waits for its images, but never goes out half written', async ({ page }) => {
+  const { requests } = await router(page, ['Done.'])
+  await listModels(page, seeing)
+  await open(page)
+  await enterKey(page)
+  const one = await photo(page)
+  const alert = page.locator('#chat-alert')
+  const held = await holdImages(page)
+  await give(chat(page), 'paste', one, one)
+  await ask(page, 'What')
+  await expect(alert).toHaveText('Preparing…')
+  await page.keyboard.type(' is')
+  await held.go()
+  await expect(alert).toHaveText('The message changed, so it is not sent yet.')
+  await expect(previews(page)).toHaveCount(2)
+  expect(await held.most()).toBe(1)
+  expect(requests).toEqual([])
+  await page.keyboard.type(' this?')
+  await page.keyboard.press('Enter')
+  await reply(page, 'Done.')
+  await expect(mine(page)).toHaveText('What is this?')
+})
+
+test('copied text stays text, although Word and Excel add a picture of it', async ({ page }) => {
+  await router(page, [])
+  await open(page)
+  await enterKey(page)
+  const field = page.getByLabel('Message agent')
+  const forms = { 'text/plain': 'Some words', 'text/html': '<b>Some words</b>' }
+  // The browser puts in the text itself, since nobody else took it.
+  expect(await giveAll(field, 'paste', [await photo(page)], forms)).toBe(false)
+  await expect(page.locator('#chat-images')).toBeHidden()
+})
+
+test.describe('on a phone', () => {
+  const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
+  test.use(phone)
+
+  test('a finger finds the way to another model and each image', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('.live-block').first()).toBeVisible()
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    test.skip(!touch, 'This browser does not imitate a touch screen')
+    await listModels(page, blind)
+    await page.keyboard.press('Control+k')
+    await enterKey(page)
+    await give(chat(page), 'paste', await photo(page), await photo(page), await photo(page))
+    await expect(previews(page)).toHaveCount(3)
+    const choose = page.getByRole('button', { name: 'Choose a model for images' })
+    // What a finger gets at the middle of the button and at a distance from it.
+    const hits = (button: typeof choose, x = 0, y = 0) =>
+      button.evaluate(
+        (button, [x, y]) => {
+          const box = button.getBoundingClientRect()
+          const at = [box.x + box.width / 2 + x, box.y + box.height / 2 + y] as const
+          return button.contains(document.elementFromPoint(...at))
+        },
+        [x, y],
+      )
+    for (const y of [-20, 0, 9]) expect(await hits(choose, -60, y)).toBe(true)
+    await choose.tap()
+    await expect(page.getByRole('option')).toHaveText([/^Eyes/])
+    await page.getByRole('option').tap()
+    await expect(previews(page)).toHaveCount(3)
+    await expect(about(page)).toContainText('demo/eyes')
+    await page.getByRole('button', { name: 'Remove image 2' }).tap()
+    await expect(previews(page)).toHaveCount(2)
+    // The keyboard of the phone would hide the images.
+    await expect(page.getByLabel('Message agent')).not.toBeFocused()
+  })
 })
