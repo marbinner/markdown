@@ -108,8 +108,11 @@ export async function start() {
     position: cm.position,
     context: () =>
       editorSnapshot(view.state, cm.position(), activityLog.summary(activePath(), view.state.doc)),
+    selection: () =>
+      view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
+    openNote,
     applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
@@ -203,10 +206,11 @@ export async function start() {
       window.open(url, '_blank', 'noopener,noreferrer')
     },
     trace: () => agent?.trace(),
-    instructions: () => agent?.open('instructions'),
+    instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
-    usage: () => agent?.open('usage'),
-    agent: () => agent?.open(),
+    usage: () => agent?.open({ panel: 'usage' }),
+    model: () => agent?.open({ panel: 'model' }),
+    agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,
     remove: () => actions.remove(),

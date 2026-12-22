@@ -1,8 +1,13 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
+import { settings } from '../core/config.ts'
 import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
-import type { Notebook, Change } from './notebook.ts'
+import { brokenFormulas } from '../render/mathCheck.ts'
+import { keepImages, withoutImages } from './images.ts'
+import { guidancePath } from './instructions.ts'
+import { cleanPath, type Change, type Notebook } from './notebook.ts'
+import type { Question } from './question.ts'
 
 const path = str({ description: 'Markdown path relative to the notebook root, including .md' })
 const pattern = str({ minLength: 1, maxLength: 512 })
@@ -29,17 +34,23 @@ function listed(items: string[], limit: number) {
   return text || 'No matches.'
 }
 
-// An embedded image is tens of thousands of characters that a text model can't
-// see. Leave its data out of what the agent reads, and never save the stand-in.
-const imageData = /(data:image\/[\w.+-]+;base64,)[\w+/=]{64,}/g
-const omitted = '[image data omitted]'
-const withoutImages = (text: string) => text.replace(imageData, '$1' + omitted)
-function keepImages(text: string) {
-  if (text.includes(omitted))
-    throw new Error('Keep embedded images. Use edit on the text around them and leave their data alone.')
+// Tell the agent right away when a formula it wrote shows up as raw TeX.
+function formulaReport(before: string, after: string) {
+  const broken = brokenFormulas(before, after, settings.macros.join('\n'))
+  if (!broken.length) return ''
+  return [
+    '\n\n' + (broken.length === 1 ? 'This formula does not render:' : 'These formulas do not render:'),
+    ...broken
+      .slice(0, 20)
+      .map(
+        ({ line, source, reason }) => '- Line ' + line + ': ' + source.slice(0, 200) + '\n  ' + reason,
+      ),
+    ...(broken.length > 20 ? ['- and ' + (broken.length - 20) + ' more'] : []),
+  ].join('\n')
 }
 
-const clean = (path: string) => path.replace(/^(?:\.\/)+/, '')
+// Losing the text of a shorter note is easy to see and to undo.
+const longNote = 1000
 
 // Like Pi, match all replacements against the original text. Never partially
 // apply a batch or choose between multiple occurrences on the user's behalf.
@@ -63,12 +74,20 @@ export function replaceExact(text: string, edits: { oldText: string; newText: st
   return result + text.slice(end)
 }
 
-export function notebookTools(book: Notebook, run: string) {
+export function notebookTools(
+  book: Notebook,
+  run: string,
+  ask: (question: Question) => Promise<boolean>,
+) {
   const { notes } = book
   const versions = new Map([...notes].map(([path, n]) => [path, visible(n)?.text]))
+  // Compare with the start of the run. Several small edits can remove as much as
+  // a single large one.
+  const originals = new Map(versions)
+  const agreed = new Set<string>()
   const read = new Set<string>()
   const paths = (folder = '.') => {
-    const base = clean(folder).replace(/\/$/, '')
+    const base = cleanPath(folder).replace(/\/$/, '')
     const prefix = !base || base === '.' ? '' : base + '/'
     return [...notes.values()]
       .filter((n) => !n.deleted && isNote(n.path) && n.path.startsWith(prefix))
@@ -76,12 +95,29 @@ export function notebookTools(book: Notebook, run: string) {
       .sort()
   }
   function file(raw: string) {
-    const path = clean(raw)
+    const path = cleanPath(raw)
     if (!isNote(path)) throw new Error('Use a relative .md path inside the notebook.')
     if (notes.get(path)?.deleted) throw new Error('Note was deleted. Choose a new path.')
     return path
   }
-  async function save(path: string, after: string, whole: boolean) {
+  // Most edits apply at once and can be undone. Ask before one that changes how
+  // the agent itself behaves from now on, or that leaves little of a note.
+  function concern(path: string, after: string): Omit<Question, 'before' | 'after'> | undefined {
+    if (path === guidancePath)
+      return {
+        title: 'Let the agent change ' + path + '?',
+        detail: 'Its text becomes part of the agent’s instructions in every later chat.',
+      }
+    const original = withoutImages(originals.get(path) ?? '').trim()
+    const left = withoutImages(after).trim()
+    if (agreed.has(path) || !original) return
+    const detail = 'You can still get it back with /undo afterwards.'
+    if (!left) return { title: 'Let the agent empty ' + path + '?', detail }
+    if (original.length >= longNote && left.length < original.length / 2)
+      return { title: 'Let the agent remove most of ' + path + '?', detail }
+    return undefined
+  }
+  function unchanged(path: string, whole: boolean) {
     const current = visible(notes.get(path))
     if (current?.text !== versions.get(path))
       throw new Error('File changed. Read it again before editing.')
@@ -91,7 +127,21 @@ export function notebookTools(book: Notebook, run: string) {
       throw new Error(
         'Read the complete existing note before overwriting it, or use edit for targeted changes.',
       )
+    return current
+  }
+  async function save(path: string, after: string, whole: boolean) {
+    let current = unchanged(path, whole)
     if (current?.text === after) return 'No changes to ' + path
+    const question = concern(path, after)
+    if (question) {
+      if (!(await ask({ ...question, before: current?.text ?? '', after })))
+        throw new Error(
+          'The user did not allow this change. ' + path + ' stays as it was. Do not try again.',
+        )
+      agreed.add(path)
+      // The note may have changed while the question was open.
+      current = unchanged(path, whole)
+    }
     const entry: Change = {
       kind: 'change',
       run,
@@ -102,7 +152,14 @@ export function notebookTools(book: Notebook, run: string) {
     await book.commit(entry, { cursor: 0, ...current, path, text: after, dirty: true, example: false })
     versions.set(path, after)
     if (whole) read.add(path)
-    return 'Saved ' + path + ' (' + after.length + ' characters).'
+    return (
+      'Saved ' +
+      path +
+      ' (' +
+      after.length +
+      ' characters).' +
+      formulaReport(entry.before?.text ?? '', after)
+    )
   }
   const edit = obj({ oldText: str({ minLength: 1 }), newText: str() })
   const replace = tool(
@@ -159,7 +216,7 @@ export function notebookTools(book: Notebook, run: string) {
           ignoreCase ? RE2JS.CASE_INSENSITIVE : 0,
         )
         const match = only && glob(only)
-        const base = clean(path).replace(/\/$/, '')
+        const base = cleanPath(path).replace(/\/$/, '')
         const hits: string[] = []
         for (const n of notes.values()) {
           if (
@@ -200,7 +257,12 @@ export function notebookTools(book: Notebook, run: string) {
         while (i < end && (i === start || out.length + lines[i].length + 1 <= maxRead)) {
           out += (i > start ? '\n' : '') + lines[i++]
         }
-        if (versions.get(path) !== note.text) read.delete(path)
+        if (versions.get(path) !== note.text) {
+          // The user wrote in the note meanwhile. Protect that text as well.
+          read.delete(path)
+          agreed.delete(path)
+          if (note.text.length > (originals.get(path)?.length ?? 0)) originals.set(path, note.text)
+        }
         if (start === 0 && i === lines.length && out.length <= maxRead) read.add(path)
         versions.set(path, note.text)
         if (out.length > maxRead) return out.slice(0, maxRead) + '\n[Long line truncated]'

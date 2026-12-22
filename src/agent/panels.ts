@@ -3,14 +3,22 @@ import { checkInstructions } from '../core/settings'
 import { icon } from '../ui/icons'
 import { message } from '../ui/ui'
 import { systemPrompt } from './instructions'
+import { modelPanel } from './modelPanel'
+import { rememberLimits, type Model } from './models'
 import type { Entry, Notebook } from './notebook'
 import { amount, usageLabel, usageParts, usageStats } from './usage'
 
-export type Panel = 'usage' | 'instructions'
+export type Panel = 'usage' | 'instructions' | 'model'
+const titles = { usage: 'Chat usage', instructions: 'Agent instructions', model: 'Choose a model' }
 
 // Keep the conversation mounted underneath so opening a panel never loses
 // a draft, expanded tool result or scroll position.
-export function chatPanels(root: HTMLElement, book: Notebook, log: Entry[]) {
+export function chatPanels(
+  root: HTMLElement,
+  book: Notebook,
+  log: Entry[],
+  modelChosen: (model: Model) => void,
+) {
   const main = root.querySelector<HTMLElement>('#chat-main')!
   const usage = root.querySelector<HTMLButtonElement>('#chat-usage')!
   const instructions = root.querySelector<HTMLButtonElement>('#chat-instructions')!
@@ -74,6 +82,14 @@ export function chatPanels(root: HTMLElement, book: Notebook, log: Entry[]) {
       'This chat in this browser, including tool rounds and compaction. Clearing chat resets these totals.'
   }
 
+  function choose(model: Model) {
+    // The size comes first. A run that starts now would otherwise look it up again.
+    rememberLimits(model)
+    saveSettings({ agent: { ...settings.agent, model: model.id } })
+    close()
+    modelChosen(model)
+  }
+
   function show(which: Panel) {
     if (!panel.hidden) close()
     focus =
@@ -87,7 +103,8 @@ export function chatPanels(root: HTMLElement, book: Notebook, log: Entry[]) {
     const back = panel.querySelector('button')!
     back.append(icon('X'))
     back.onclick = close
-    panel.querySelector('strong')!.textContent = which === 'usage' ? 'Chat usage' : 'Agent instructions'
+    panel.querySelector('strong')!.textContent = titles[which]
+    if (which === 'model') return modelPanel(panel, choose)
     if (which === 'usage') {
       panel.insertAdjacentHTML('beforeend', '<dl></dl><p></p>')
       refresh()

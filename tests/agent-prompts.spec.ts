@@ -1,0 +1,78 @@
+import { test, expect } from '@playwright/test'
+import { ask, close, enterKey, open, router, writeNote } from './agentMock'
+
+test('text after :agent waits in the message box and joins an earlier draft', async ({ page }) => {
+  const { requests } = await router(page, [])
+  const composer = page.getByLabel('Message agent')
+  await page.keyboard.type(':agent Check the $\\epsilon$ step')
+  await page.keyboard.press('Enter')
+  await enterKey(page)
+  await expect(composer).toHaveValue('Check the $\\epsilon$ step')
+  await close(page)
+  await page.keyboard.type(':agent and the limit')
+  await page.keyboard.press('Enter')
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('Check the $\\epsilon$ step\nand the limit')
+  await close(page)
+  await page.keyboard.type(':agent')
+  await page.keyboard.press('Enter')
+  await expect(composer).toHaveValue('Check the $\\epsilon$ step\nand the limit')
+  expect(requests).toHaveLength(0)
+})
+
+test('a saved prompt takes in the selection and waits to be sent', async ({ page }) => {
+  const { requests, errors } = await router(page, ['It holds.'])
+  await writeNote(page, 'Prompts/Check derivation', 'Check {{selection}} step by step.')
+  await writeNote(page, 'Prompts/Check undo', 'Would undoing this hurt?')
+  await writeNote(page, 'Prompts/Empty', ' ')
+  await writeNote(page, 'Math', 'Before\n$$a = b$$\nAfter')
+  await page.keyboard.type('jV')
+  await open(page)
+  await enterKey(page)
+  const composer = page.getByLabel('Message agent')
+  const options = page.locator('#chat-commands').getByRole('option')
+  await composer.fill('/')
+  await expect(options.nth(0)).toContainText('/check-derivation')
+  await expect(options.nth(0)).toContainText('Check the selection step by step.')
+  await expect(options.nth(2)).toContainText('/trace')
+  // Spaces and any part of the name find it.
+  await composer.fill('/k deriv')
+  await expect(options).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(composer).toHaveValue('Check $$a = b$$ step by step.')
+  expect(requests).toHaveLength(0)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#chat-log')).toContainText('It holds.')
+  expect(JSON.stringify(requests[0].messages.at(-1))).toContain('Check $$a = b$$ step by step.')
+
+  // A prompt with a similar name never takes the place of a command.
+  await composer.fill('/undo')
+  await expect(options.nth(0)).toHaveText('/undoUndo last note edits')
+  await expect(options.nth(1)).toContainText('/check-undo')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#chat-alert')).toHaveText('No agent edits to undo.')
+  expect(errors).toEqual([])
+})
+
+test('without a selection the caret waits at the gap', async ({ page }) => {
+  await router(page, [])
+  await writeNote(page, 'Prompts/Explain', 'Explain {{selection}} briefly.')
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/expl')
+  await expect(page.locator('#chat-alert')).toContainText('No text is selected.')
+  await page.keyboard.type('this')
+  await expect(page.getByLabel('Message agent')).toHaveValue('Explain this briefly.')
+})
+
+test('a long selection is never cut short', async ({ page }) => {
+  await router(page, [])
+  const text = 'A long paragraph. '.repeat(1000) + 'The end.'
+  await writeNote(page, 'Prompts/Shorten', 'Shorten this:\n\n{{selection}}')
+  await writeNote(page, 'Long', text)
+  await page.keyboard.type('V')
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/shorten')
+  await expect(page.getByLabel('Message agent')).toHaveValue('Shorten this:\n\n' + text)
+})

@@ -1,5 +1,5 @@
 import { $, dialog, message, notify } from '../ui/ui'
-import type { Host } from './chat'
+import type { Host, Opening } from './chat'
 
 type EditorHost = Omit<Host, 'notes' | 'trace'>
 
@@ -17,7 +17,7 @@ export function connectAgent(host: EditorHost) {
   }
   let panel: Awaited<ReturnType<typeof import('./chat').createChat>> | undefined
   let chat: ReturnType<typeof import('./chat').createChat> | undefined
-  async function open(which?: import('./panels').Panel) {
+  async function open(opening?: Opening) {
     try {
       chat ??= import('./chat').then(({ createChat }) =>
         createChat({
@@ -27,7 +27,7 @@ export function connectAgent(host: EditorHost) {
         }),
       )
       panel = await chat
-      if (!dialog.open) panel.open(which)
+      if (!dialog.open) panel.open(opening)
     } catch (e) {
       chat = undefined
       notify('Could not open agent. ' + message(e))

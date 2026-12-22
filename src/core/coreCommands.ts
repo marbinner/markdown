@@ -105,7 +105,7 @@ export const coreCommands = {
     shortcut: 'Ctrl ,',
     aliases: ['settings'],
     phrases:
-      'preferences, open settings, change settings, customize editor, keyboard settings, remap keys, keymap, edit config, change shortcuts, configure macros, latex macros, change agent model, edit preferences',
+      'preferences, open settings, change settings, customize editor, keyboard settings, remap keys, keymap, edit config, change shortcuts, configure macros, latex macros, edit preferences',
   },
   plugins: {
     label: 'Turn plugins on or off',
@@ -198,6 +198,11 @@ export const coreCommands = {
     label: 'Edit agent instructions',
     phrases:
       'custom instructions, system prompt, agent preferences, AI instructions, agent rules, change agent behavior',
+  },
+  model: {
+    label: 'Choose the agent’s model',
+    phrases:
+      'change agent model, switch AI model, pick a model, list models, model prices, use a different model, stronger model, cheaper model',
   },
   guide: {
     label: 'Editor guide',

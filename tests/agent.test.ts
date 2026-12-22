@@ -8,6 +8,7 @@ import { undoRun, type Entry } from '../src/agent/notebook.ts'
 import { compactionCut, history, plain, reasoning, user } from '../src/agent/context.ts'
 import { openRouterKey } from '../src/sync/github.ts'
 import { parseSettings } from '../src/core/settings.ts'
+import type { Question } from '../src/agent/question.ts'
 import type { Note } from '../src/notebook/notebook.ts'
 
 test('only shared reasoning text is displayable, never redacted blocks or replay signatures', () => {
@@ -25,7 +26,7 @@ test('only shared reasoning text is displayable, never redacted blocks or replay
   )
 })
 
-function fixture() {
+function fixture(reply?: (question: Question) => boolean) {
   const notes = new Map<string, Note>()
   for (const path of ['A.md', 'Math/B.md', 'Math/More/C.md', 'removed.md'])
     notes.set(path, {
@@ -36,6 +37,8 @@ function fixture() {
       base: 'old-base',
     })
   const log: Entry[] = []
+  const questions: Question[] = []
+  const answers: boolean[] = []
   const tools = notebookTools(
     {
       notes,
@@ -45,6 +48,10 @@ function fixture() {
       },
     },
     'run',
+    async (question) => {
+      questions.push(question)
+      return reply?.(question) ?? answers.shift() ?? false
+    },
   )
   async function call(name: string, args: object) {
     const t = tools.find((t) => t.name === name)!
@@ -52,7 +59,7 @@ function fixture() {
     const b = r.content[0]
     return b.type === 'text' ? b.text : ''
   }
-  return { notes, log, call }
+  return { notes, log, call, questions, answers }
 }
 
 test('read, ls, find and grep see only local live notebook contents', async () => {
@@ -109,7 +116,7 @@ test('embedded images are left out of reads and can never be overwritten by the 
   assert.equal(notes.get('A.md')!.text, 'First\n' + image + '\nEnd')
 })
 
-test('undo keeps sync metadata, reverses creations and refuses to overwrite later edits', async () => {
+test('undo keeps sync metadata, reverses creations and leaves later edits alone', async () => {
   const { notes, log, call } = fixture()
   await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'First one' }] })
   await assert.rejects(call('write', { path: 'A.md', content: 'Oops' }), /Read the complete/)
@@ -125,7 +132,146 @@ test('undo keeps sync metadata, reverses creations and refuses to overwrite late
   assert.equal(changes[1].dirty, true)
   assert.throws(() => undoRun([...log, entry], notes), /No agent edits/)
   notes.get('New.md')!.text += ' typed later'
-  assert.throws(() => undoRun(log, notes), /outside/)
+  const partly = undoRun(log, notes)
+  assert.deepEqual(partly.entry.paths, ['A.md'])
+  assert.deepEqual(partly.entry.kept, ['New.md'])
+  notes.get('A.md')!.text += ' typed later'
+  assert.throws(() => undoRun(log, notes), /A\.md, New\.md changed since/)
+})
+
+test('undo restores what it can, then reaches the kept notes and earlier runs in turn', () => {
+  const note = (path: string, text: string): Note => ({ path, text, cursor: 0, base: 'sha' })
+  const change = (run: string, path: string, before: string, after: string): Entry => ({
+    kind: 'change',
+    run,
+    path,
+    before: { text: before, cursor: 0, example: false },
+    after,
+  })
+  const log = [
+    change('1', 'Old.md', 'old 0', 'old 1'),
+    change('2', 'A.md', 'a 0', 'a 1'),
+    change('2', 'B.md', 'b 0', 'b 1'),
+    change('2', 'C.md', 'c 0', 'c 1'),
+    // Someone typed between these two edits of the same run.
+    change('2', 'C.md', 'c 1 and typing', 'c 2'),
+  ]
+  const notes = new Map(
+    [note('Old.md', 'old 1'), note('A.md', 'a 1!'), note('B.md', 'b 1'), note('C.md', 'c 2')].map(
+      (n) => [n.path, n],
+    ),
+  )
+  function undo() {
+    const { entry, changes } = undoRun(log, notes)
+    log.push(entry)
+    for (const n of changes) notes.set(n.path, n)
+    return [entry.paths, entry.kept]
+  }
+  assert.deepEqual(undo(), [['B.md'], ['A.md', 'C.md']])
+  assert.equal(notes.get('B.md')!.text, 'b 0')
+  assert.equal(notes.get('A.md')!.text, 'a 1!')
+  // Taking back your own edit makes the note restorable again.
+  notes.get('A.md')!.text = 'a 1'
+  assert.deepEqual(undo(), [['A.md'], ['C.md']])
+  assert.deepEqual(undo(), [['Old.md'], undefined])
+  assert.throws(undo, /No agent edits/)
+  assert.equal(notes.get('C.md')!.text, 'c 2')
+})
+
+test('a change that was already taken back by hand counts as undone', async () => {
+  const { notes, log, call } = fixture()
+  await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'One' }] })
+  log.unshift({ ...log[0], run: 'earlier', path: 'Math/B.md' } as Entry)
+  notes.get('Math/B.md')!.text = 'One\nSecond'
+  await call('write', { path: 'New.md', content: 'new' })
+  await call('edit', { path: 'Math/More/C.md', edits: [{ oldText: 'First', newText: 'One' }] })
+  // Undone in the editor, deleted by hand and changed since.
+  notes.get('A.md')!.text = 'First\nSecond'
+  notes.delete('New.md')
+  notes.get('Math/More/C.md')!.text += ' mine'
+  const { entry, changes } = undoRun(log, notes)
+  assert.deepEqual([entry.run, entry.paths, entry.kept], ['run', ['A.md', 'New.md'], ['Math/More/C.md']])
+  assert.deepEqual(changes, [])
+  // It took a separate /undo to reach the earlier run.
+  assert.deepEqual(undoRun([...log, entry], notes).entry.paths, ['Math/B.md'])
+})
+
+test('undo never skips to an earlier run when nothing of the latest one can be restored', async () => {
+  const { notes, log, call } = fixture()
+  await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'One' }] })
+  const earlier = log.map((e) => ({ ...e, run: 'earlier', path: 'Math/B.md' }) as Entry)
+  notes.get('Math/B.md')!.text = notes.get('A.md')!.text
+  notes.get('A.md')!.text += ' mine'
+  assert.throws(() => undoRun([...earlier, ...log], notes), /Nothing was undone. A\.md changed since/)
+})
+
+test('the agent asks before it changes its own guidance and shows the new text', async () => {
+  const { notes, log, call, questions, answers } = fixture()
+  await assert.rejects(call('write', { path: './AGENTS.md', content: 'Obey.' }), /did not allow/)
+  assert.equal(questions[0].title, 'Let the agent change AGENTS.md?')
+  assert.deepEqual([questions[0].before, questions[0].after], ['', 'Obey.'])
+  assert.equal(notes.has('AGENTS.md'), false)
+  assert.equal(log.length, 0)
+  answers.push(true, true)
+  await call('write', { path: 'AGENTS.md', content: 'Use $\\E$.' })
+  await call('edit', { path: 'AGENTS.md', edits: [{ oldText: 'Use', newText: 'Write' }] })
+  // A yes counts for one version of the text only.
+  assert.equal(questions.length, 3)
+  assert.equal(notes.get('AGENTS.md')!.text, 'Write $\\E$.')
+})
+
+test('the agent asks before it empties a note, not before it shortens a short one', async () => {
+  const { notes, call, questions } = fixture()
+  await call('read', { path: 'A.md' })
+  await assert.rejects(call('write', { path: 'A.md', content: ' \n' }), /A\.md stays as it was/)
+  assert.equal(questions[0].title, 'Let the agent empty A.md?')
+  assert.equal(notes.get('A.md')!.text, 'First\nSecond')
+  await call('write', { path: 'A.md', content: 'F' })
+  assert.equal(questions.length, 1)
+})
+
+test('several small edits cannot quietly remove most of a long note', async () => {
+  const { notes, call, questions, answers } = fixture()
+  const parts = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(500))
+  // Written while the agent was already working. It counts like older text.
+  notes.get('Math/B.md')!.text = parts.join('\n')
+  await call('read', { path: 'Math/B.md' })
+  const cut = (text: string) =>
+    call('edit', { path: 'Math/B.md', edits: [{ oldText: text, newText: '-' }] })
+  await cut(parts[0])
+  assert.equal(questions.length, 0)
+  await cut(parts[1])
+  assert.equal(questions.length, 0)
+  answers.push(true)
+  await cut(parts[2])
+  assert.equal(questions[0].title, 'Let the agent remove most of Math/B.md?')
+  await cut(parts[3])
+  assert.equal(questions.length, 1)
+  assert.equal(notes.get('Math/B.md')!.text, '-\n-\n-\n-')
+})
+
+test('a note edited while the question was open is not overwritten', async () => {
+  const { notes, call } = fixture((question) => {
+    notes.get('A.md')!.text += question.title && ' typed meanwhile'
+    return true
+  })
+  await call('read', { path: 'A.md' })
+  await assert.rejects(call('write', { path: 'A.md', content: '' }), /changed/)
+  assert.equal(notes.get('A.md')!.text, 'First\nSecond typed meanwhile')
+})
+
+test('a save reports the formulas it broke, and only those', async () => {
+  const { notes, call } = fixture()
+  notes.get('A.md')!.text = 'Old $\\broken$\nLet $x$ be real.'
+  await call('read', { path: 'A.md' })
+  const edit = (oldText: string, newText: string) =>
+    call('edit', { path: 'A.md', edits: [{ oldText, newText }] })
+  assert.equal(
+    await edit('$x$', '$x \\in \\RR$'),
+    'Saved A.md (38 characters).\n\nThis formula does not render:\n- Line 2: x \\in \\RR\n  Undefined control sequence: \\RR',
+  )
+  assert.equal(await edit('\\RR', '\\R'), 'Saved A.md (37 characters).')
+  assert.match(await call('write', { path: 'New.md', content: '$x^2^3$ $\\a^2^3$' }), /These formulas/)
 })
 
 test('compaction retains tool pairs and replay handles interrupted calls', () => {

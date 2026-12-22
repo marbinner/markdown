@@ -1,99 +1,17 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import {
+  ask,
+  close,
+  enterKey,
+  key,
+  model,
+  open,
+  router,
+  sample,
+  seedConversation,
+  url,
+} from './agentMock'
 
-const key = 'sk-or-v1-fake-openrouter-key'
-const sample = 'Gaussian integral.md'
-const model = 'deepseek/deepseek-v4.1-flash-1214'
-const url = 'https://openrouter.ai/api/v1/chat/completions'
-type Request = {
-  model: string
-  messages: { role: string; content: unknown }[]
-  tools?: { function: { name: string } }[]
-}
-type Call = [string, object]
-
-async function router(page: Page, responses: (string | Call[] | Promise<string>)[], accounting = false) {
-  const requests: Request[] = []
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.route(url, async (route) => {
-    const body = route.request().postDataJSON()
-    requests.push(body)
-    if (route.request().headers().authorization !== 'Bearer ' + key) errors.push('Missing key')
-    const item = await responses.shift()
-    if (item === undefined) errors.push('Unexpected API call')
-    const calls = Array.isArray(item)
-    const delta = calls
-      ? {
-          tool_calls: item.map(([name, args], index) => ({
-            index,
-            id: 'call_' + requests.length + '_' + index,
-            type: 'function',
-            function: { name, arguments: JSON.stringify(args) },
-          })),
-        }
-      : { content: item ?? 'Unexpected reply' }
-    const stream =
-      [
-        { delta: { role: 'assistant' }, finish_reason: null },
-        ...(accounting
-          ? [{ delta: { reasoning: 'Provider reasoning sample <script>' }, finish_reason: null }]
-          : []),
-        { delta, finish_reason: null },
-        { delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' },
-      ]
-        .map(
-          (c) =>
-            'data: ' +
-            JSON.stringify({
-              id: 'test-' + requests.length,
-              object: 'chat.completion.chunk',
-              model,
-              created: 1,
-              choices: [{ index: 0, ...c }],
-              usage:
-                accounting && c.finish_reason
-                  ? {
-                      prompt_tokens: 100,
-                      completion_tokens: 20,
-                      total_tokens: 120,
-                      prompt_tokens_details: { cached_tokens: 70 },
-                      completion_tokens_details: { reasoning_tokens: 5 },
-                      cost: 0.00042,
-                      is_byok: false,
-                    }
-                  : undefined,
-            }) +
-            '\n\n',
-        )
-        .join('') + 'data: [DONE]\n\n'
-    await route.fulfill({
-      headers: { 'Access-Control-Allow-Origin': '*' },
-      contentType: 'text/event-stream',
-      body: stream,
-    })
-  })
-  await page.goto('./')
-  await expect(page.locator('.cm-content')).toBeFocused()
-  return { requests, errors }
-}
-async function open(page: Page) {
-  await page.keyboard.type(' a')
-  await expect(page.getByRole('complementary', { name: 'Notebook agent' })).toBeVisible()
-}
-async function enterKey(page: Page) {
-  await page.getByLabel('OpenRouter API key').fill(key)
-  await page.getByRole('button', { name: 'Use once' }).click()
-  await expect(page.getByLabel('Message agent')).toBeFocused()
-}
-async function ask(page: Page, text: string) {
-  await page.getByLabel('Message agent').fill(text)
-  await page.keyboard.press('Enter')
-}
-async function close(page: Page) {
-  await page.keyboard.press('Control+k')
-  await expect(page.locator('#chat')).toHaveCount(0)
-  await expect(page.locator('.cm-content')).toBeFocused()
-}
 test('Esc keeps chat visible, Ctrl K focuses or hides it without losing drafts or editor selections', async ({
   page,
 }) => {
@@ -169,6 +87,8 @@ test('a direct multi-file edit, cross-note context, restart and undo', async ({ 
   await expect(page.locator('#chat-note')).toContainText('selection')
   await enterKey(page)
   await ask(page, 'Change this heading and add guidance.')
+  await expect(page.locator('#chat-question')).toContainText('Use British spelling.')
+  await page.getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(page.locator('#chat-log')).toContainText('both files')
   expect(requests).toHaveLength(3)
   expect(requests[0].model).toBe(model)
@@ -412,25 +332,6 @@ test('hide chat during streaming, steer a discussion, preserve editor focus, sto
   expect(errors).toEqual([])
 })
 
-async function seedConversation(page: Page, messages: string[]) {
-  await page.evaluate(async (messages) => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const r = indexedDB.open('folio:' + location.pathname)
-      r.onsuccess = () => resolve(r.result)
-    })
-    const t = db.transaction('chat', 'readwrite')
-    for (const content of messages)
-      t.objectStore('chat').add({
-        kind: 'message',
-        message: { role: 'user', content, timestamp: Date.now() },
-      })
-    await new Promise<void>((resolve) => {
-      t.oncomplete = () => resolve()
-    })
-    db.close()
-  }, messages)
-}
-
 test('automatic compaction preserves the full transcript and only sends summarized history', async ({
   page,
 }) => {
@@ -573,7 +474,7 @@ for (const manualEdit of [false, true]) {
       await enterKey(page)
       await ask(page, '/undo')
       if (manualEdit) {
-        await expect(page.locator('#chat-alert')).toContainText('outside this run')
+        await expect(page.locator('#chat-alert')).toContainText('changed since')
         await expect(page.locator('.cm-content')).toContainText('Revised heading by me')
       } else {
         await expect(page.locator('#chat-log')).toContainText('Undid changes')
@@ -605,7 +506,7 @@ test('an active note edit is isolated in Vim undo and chat refuses to erase subs
   await page.keyboard.press('Escape')
   await open(page)
   await ask(page, '/undo')
-  await expect(page.locator('#chat-alert')).toContainText('outside this run')
+  await expect(page.locator('#chat-alert')).toContainText('changed since')
   await close(page)
   await expect(page.locator('.cm-content')).toContainText('from author')
 })
@@ -1262,8 +1163,9 @@ test('agent cannot silently switch model or lose later manual preferences', asyn
   ])
   await open(page)
   await enterKey(page)
-  page.once('dialog', (dialog) => dialog.dismiss())
   await ask(page, 'Switch models and increase text size.')
+  await expect(page.locator('#chat-question')).toContainText('Model: example/model')
+  await page.getByRole('button', { name: 'Don’t allow' }).click()
   await expect(page.locator('#chat-log')).toContainText('Cancelled.')
   expect(JSON.stringify(requests[1].messages.at(-1))).toContain('declined')
   await expect(page.locator('#editor')).toHaveCSS('font-size', '15px')

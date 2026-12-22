@@ -11,6 +11,12 @@ import { editorEvents } from '../core/events'
 import { createTranscript, promptText } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
+import { changedLines } from './changeCard'
+import { changedLine } from './diff'
+import { withoutImages } from './images'
+import { modelLimits } from './models'
+import { fillPrompt, savedPrompts } from './prompts'
+import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
@@ -32,14 +38,20 @@ export type Host = Notebook & {
   clearActivity: () => void
   position: () => EditorPosition
   context: () => EditorSnapshot
+  /** All selected text. The one in `context` is cut to a modest size. */
+  selection: () => string
   focusEditor: () => void
+  openNote: (path: string, line?: number) => void
   trace: () => void
   repositoryKey: () => RepoKey | undefined
 }
 
+/** How to open chat: with a panel, or with text for the message box. */
+export type Opening = { panel?: Panel; draft?: string }
+
 export async function createChat(host: Host) {
   const { store } = host
-  const editor = editorTools(host.applySettings)
+  const editor = editorTools(host.applySettings, ask)
   const log = await store.db.getAll('chat')
   const keys = await credentials(store, host.repositoryKey)
   let activity = ''
@@ -65,6 +77,10 @@ export async function createChat(host: Host) {
     <div id="chat-clear" hidden>
       Clear chat and agent undo history in this browser? Your notes stay unchanged.
       <div><button id="cancel-clear">Cancel</button><button id="confirm-clear" class="danger">Clear chat</button></div>
+    </div>
+    <div id="chat-question" role="group" aria-label="The agent needs your OK" hidden>
+      <p></p><p></p>
+      <div><button type="button">Don’t allow</button><button type="button" class="allow">Allow</button></div>
     </div>
     <form id="chat-key">
       <input name="password" aria-label="OpenRouter API key" type="password" placeholder="OpenRouter API key" autocomplete="off" required>
@@ -98,7 +114,11 @@ export async function createChat(host: Host) {
     send = get<HTMLButtonElement>('#chat-send')
   const statusButton = $('#agent-status')
   const statusLabel = $('#agent-activity')
-  const transcript = createTranscript(root, log)
+  const question = questionBox(root)
+  const transcript = createTranscript(root, log, (change) => {
+    const text = host.notes.get(change.path)?.text ?? ''
+    host.openNote(change.path, changedLine(changedLines(change), change.after, text))
+  })
   const { recorded, toggleSearch, searchBox, progress } = transcript
   const update = (message?: Message) => transcript.update(message, run?.pending())
   function info(text = '') {
@@ -125,7 +145,24 @@ export async function createChat(host: Host) {
     field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
   }
 
-  const panels = chatPanels(root, host, log)
+  // Hold the run until the person has seen a change that deserves a second look.
+  async function ask(change: Question) {
+    const state = activity
+    let answer!: Promise<boolean>
+    status('Waiting for you')
+    transcript.keepPlace(() => (answer = question.ask(change)))
+    if (!root.isConnected || panels.active) notify(change.title + ' Open chat to answer.')
+    else if (document.activeElement === field && !field.value) question.focus()
+    const allowed = await answer
+    // Stop also answers the question, and has its own status by then.
+    if (activity === 'Waiting for you') status(state)
+    return allowed
+  }
+
+  const panels = chatPanels(root, host, log, ({ name }) => {
+    configure()
+    info('Now using ' + name + '. It answers your next message.')
+  })
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
   let logChanged = false
@@ -249,7 +286,17 @@ export async function createChat(host: Host) {
     field.value = '/clear yes'
     void submit()
   }
-  const hideCommands = slashMenu(field, () => void submit())
+  const hideCommands = slashMenu(
+    field,
+    () => void submit(),
+    () => savedPrompts(host.notes),
+    (prompt) => {
+      const { text, caret, missing } = fillPrompt(prompt.text, withoutImages(host.selection()))
+      field.value = text
+      field.setSelectionRange(caret, caret)
+      info(missing ? 'No text is selected. Type or paste it here, or select it in the note first.' : '')
+    },
+  )
   function reset() {
     hideCommands()
     field.value = ''
@@ -273,9 +320,10 @@ export async function createChat(host: Host) {
       await showGuide()
       return
     }
-    if (text === '/instructions' || text === '/usage') {
+    const panel = (['instructions', 'usage', 'model'] as const).find((name) => text === '/' + name)
+    if (panel) {
       reset()
-      panels.show(text === '/instructions' ? 'instructions' : 'usage')
+      panels.show(panel)
       return
     }
     if (text === '/trace') {
@@ -374,7 +422,10 @@ export async function createChat(host: Host) {
       // The conversation, guide and context preview work without loading
       // the model client or search engine. Stop can cancel a cold start.
       status('Loading')
-      const { createRun } = await import('./runtime')
+      const [{ createRun }, limits] = await Promise.all([
+        import('./runtime'),
+        modelLimits(settings.agent.model),
+      ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
       run = createRun({
@@ -382,8 +433,9 @@ export async function createChat(host: Host) {
         editorTools: editor.tools,
         log,
         apiKey,
-        modelId: settings.agent.model,
+        limits,
         instructions: settings.agent.instructions,
+        ask,
         capture,
         record,
         status,
@@ -417,6 +469,7 @@ export async function createChat(host: Host) {
   stop.onclick = () => {
     status('Stopping')
     run?.stop()
+    question.cancel()
   }
   send.append(icon('ArrowUp'))
   send.onclick = () => void submit()
@@ -468,11 +521,19 @@ export async function createChat(host: Host) {
     status(activity)
     host.focusEditor()
   }
-  function open(panel?: Panel) {
+  // Keep what was typed before. Text from a command joins it as a new line.
+  function addDraft(text: string) {
+    field.value = [field.value.trimEnd(), text].filter(Boolean).join('\n')
+    field.setSelectionRange(field.value.length, field.value.length)
+    resize()
+  }
+  function open({ panel, draft }: Opening = {}) {
     if (panels.active) panels.close()
+    if (draft) addDraft(draft)
     if (root.isConnected) {
       refreshAccess()
-      if (keyForm.hidden) field.focus()
+      if (question.open) question.focus()
+      else if (keyForm.hidden) field.focus()
       else password.focus()
       if (panel) panels.show(panel)
       return
@@ -483,6 +544,7 @@ export async function createChat(host: Host) {
     note(host.position())
     resize()
     access(!keys.current())
+    if (question.open) question.focus()
     if (keys.error) info(keys.error)
     refreshAccess()
     transcript.open()

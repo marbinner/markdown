@@ -5,7 +5,8 @@ import { renderer } from '../render/render'
 import { traceChannel } from '../notebook/store'
 import { plain, reasoning } from './context'
 import { createProgress } from './progress'
-import type { Entry } from './notebook'
+import { changeCard, changedLines } from './changeCard'
+import { cleanPath, type Change, type Entry } from './notebook'
 
 function element(tag: string, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -34,10 +35,31 @@ function detail(label: string, text: string, expanded = false) {
         summary.querySelector('span')!.textContent = 'Failed · ' + label
         el.className = 'error'
       }
-      text += '\n\n' + value
+      text = [text, value].filter(Boolean).join('\n\n')
       refresh()
     },
   })
+}
+
+// Tool arguments as people would write them. JSON doubles every backslash.
+function readable(value: unknown): string {
+  if (Array.isArray(value)) return value.map(readable).join('\n')
+  if (!value || typeof value !== 'object') return String(value)
+  return Object.entries(value)
+    .map(([key, v]) => key + ':' + (v && typeof v === 'object' ? '\n' : ' ') + readable(v))
+    .join('\n')
+}
+
+// The settings tools answer in JSON, some of them after a short sentence.
+function resultText(m: Extract<Message, { role: 'toolResult' }>) {
+  const text = plain(m)
+  const start = m.toolName.endsWith('_settings') ? text.search(/[[{]/) : -1
+  if (start < 0) return text
+  try {
+    return (text.slice(0, start).trimEnd() + '\n' + readable(JSON.parse(text.slice(start)))).trim()
+  } catch {
+    return text
+  }
 }
 
 export function promptText(m: Message) {
@@ -45,16 +67,36 @@ export function promptText(m: Message) {
   return last?.type === 'text' ? last.text : plain(m)
 }
 
-type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' }>
+type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' }>
 function inChat(entry: Entry): entry is ChatEntry {
   return (
     entry.kind === 'summary' ||
     entry.kind === 'undo' ||
+    entry.kind === 'change' ||
     (entry.kind === 'message' && entry.message.role !== 'system')
   )
 }
 
-export function createTranscript(root: HTMLElement, log: Entry[]) {
+function searchText(entry: ChatEntry) {
+  switch (entry.kind) {
+    case 'summary':
+      return entry.text + ' ' + (entry.thinking ?? '')
+    case 'undo':
+      return [...entry.paths, ...(entry.kept ?? [])].join(' ')
+    case 'change':
+      return [entry.path, ...changedLines(entry).map(({ text }) => text)].join('\n')
+  }
+  const m = entry.message
+  if (m.role === 'user') return promptText(m)
+  if (m.role === 'toolResult') return resultText(m)
+  if (m.role !== 'assistant') return plain(m)
+  const calls = m.content.filter((b) => b.type === 'toolCall')
+  return [plain(m), reasoning(m), ...calls.map((b) => b.name + ' ' + readable(b.arguments))].join(' ')
+}
+
+type Call = { row: HTMLElement; path: unknown; result: (value: string, failed: boolean) => void }
+
+export function createTranscript(root: HTMLElement, log: Entry[], openChange: (change: Change) => void) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(id)!
   const field = get<HTMLTextAreaElement>('textarea')
   const list = get('#chat-history'),
@@ -85,7 +127,8 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     change()
     restore(top)
   })
-  const calls = new Map<string, ReturnType<typeof detail>>()
+  // Tool calls of the latest reply that have no result yet.
+  const calls = new Map<string, Call>()
   const searchBox = get('#chat-search')
   const search = get<HTMLInputElement>('#chat-search input')
   function thought(text: string, expanded: boolean, count?: number) {
@@ -95,30 +138,58 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     row.className = 'chat-reasoning'
     return row
   }
+  // A saved change takes the place of the call that asked for it. Of the result
+  // only a failure or a report about formulas is news.
+  function drawChange(change: Change) {
+    const card = changeCard(change, () => openChange(change))
+    const call = [...calls.values()].find(
+      ({ path }) => typeof path === 'string' && cleanPath(path) === change.path,
+    )
+    if (!call) return card
+    call.row.replaceWith(card)
+    call.row = card
+    call.result = (value, failed) => {
+      const report = failed ? value : value.split('\n\n').slice(1).join('\n\n')
+      if (report) card.append(element('p', report, 'chat-report'))
+    }
+    return undefined
+  }
   function drawEntry(entry: ChatEntry, expanded: boolean) {
     if (entry.kind === 'summary') {
-      const summary = detail('Earlier context summarized', entry.text)
-      if (!entry.thinking) return summary
       const row = element('div')
-      row.append(thought(entry.thinking, expanded, entry.usage?.reasoning), summary)
+      if (entry.thinking) row.append(thought(entry.thinking, expanded, entry.usage?.reasoning))
+      row.append(
+        detail('Earlier context summarized', entry.text),
+        element(
+          'div',
+          'The agent now works from this summary. It may no longer have the full text of notes it read earlier, and can read them again.',
+          'chat-event',
+        ),
+      )
       return row
     }
-    if (entry.kind === 'undo')
-      return element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+    if (entry.kind === 'undo') {
+      const row = element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+      if (entry.kept)
+        row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
+      return row
+    }
+    if (entry.kind === 'change') return drawChange(entry)
     const m = entry.message
     if (m.role === 'user') return element('div', promptText(m), 'chat-user')
     if (m.role === 'toolResult') {
       const call = calls.get(m.toolCallId)
       if (call) {
-        call.result(plain(m), m.isError)
+        call.result(resultText(m), m.isError)
         calls.delete(m.toolCallId)
         return
       }
-      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', plain(m))
+      const row = detail((m.isError ? 'Failed · ' : '') + m.toolName + ' result', resultText(m))
       if (m.isError) row.className = 'error'
       return row
     }
     if (m.role !== 'assistant') return
+    calls.clear()
     const row = element('div', '', 'chat-reply')
     const thinking = reasoning(m)
     if (thinking) row.append(thought(thinking, expanded, m.usage?.reasoning))
@@ -136,12 +207,9 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     }
     for (const block of m.content)
       if (block.type === 'toolCall') {
-        const path = block.arguments.path
-        const call = detail(
-          block.name + (typeof path === 'string' ? '  ' + path : ''),
-          JSON.stringify(block.arguments, null, 2),
-        )
-        calls.set(block.id, call)
+        const { path, ...rest } = block.arguments
+        const call = detail(block.name + (typeof path === 'string' ? '  ' + path : ''), readable(rest))
+        calls.set(block.id, { row: call, path, result: call.result })
         row.append(call)
       }
     if (m.errorMessage || m.stopReason === 'aborted')
@@ -166,25 +234,7 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
     const query = search.value.trim().toLowerCase()
     const visible = log.filter(inChat)
     const entries = query
-      ? visible.filter((e) => {
-          if (e.kind === 'message') {
-            const m = e.message
-            const text =
-              m.role === 'assistant'
-                ? plain(m) +
-                  ' ' +
-                  reasoning(m) +
-                  ' ' +
-                  JSON.stringify(m.content.filter((b) => b.type === 'toolCall'))
-                : m.role === 'user'
-                  ? promptText(m)
-                  : plain(m)
-            return text.toLowerCase().includes(query)
-          }
-          return (e.kind === 'summary' ? e.text + ' ' + (e.thinking ?? '') : e.paths.join(' '))
-            .toLowerCase()
-            .includes(query)
-        })
+      ? visible.filter((entry) => searchText(entry).toLowerCase().includes(query))
       : visible
     if (query && !entries.length) transcript.append(element('p', 'No matches.'))
     hasEarlier = entries.length > shown
@@ -249,6 +299,12 @@ export function createTranscript(root: HTMLElement, log: Entry[]) {
   draw()
   return {
     progress,
+    /** Change something outside the messages without losing the place in them. */
+    keepPlace(change: () => void) {
+      const top = position()
+      change()
+      restore(top)
+    },
     redraw() {
       draw()
       bottom()

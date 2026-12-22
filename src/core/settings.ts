@@ -50,6 +50,9 @@ function checkFields(obj: unknown, template: object, field: string) {
     if (!Object.hasOwn(template, key)) throw new Error('Unknown ' + field + ' field “' + key + '”.')
 }
 
+// A leading ~ marks an OpenRouter name for the latest version of a model.
+export const modelId = /^~?[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/
+
 export function checkInstructions(value: unknown) {
   if (typeof value !== 'string') throw new Error('agent.instructions must be text.')
   if (/sk-or-[\w-]{10,}/i.test(value)) throw new Error('Keep API keys out of agent instructions.')
@@ -138,10 +141,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
   checkFields(config.agent, base.agent, 'agent')
   config.agent = { ...base.agent, ...config.agent }
   checkInstructions(config.agent.instructions)
-  if (
-    typeof config.agent.model !== 'string' ||
-    !/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+$/.test(config.agent.model)
-  )
+  if (typeof config.agent.model !== 'string' || !modelId.test(config.agent.model))
     throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
   checkFields(config.plugins, base.plugins, 'plugins')
   config.plugins = { ...base.plugins, ...config.plugins }
