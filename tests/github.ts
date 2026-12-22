@@ -70,6 +70,7 @@ export function repository(files: Record<string, string> = {}) {
 
 /** Open the form for a token, which is folded away when the GitHub login works. */
 export async function openLogin(page: Page) {
+  await expect(page.locator('.cm-content')).toBeVisible()
   await page.locator('#account').click()
   await expect(page.locator('[name=repo]')).toBeAttached()
   if (!(await page.locator('[name=repo]').isVisible())) await page.locator('dialog summary').click()

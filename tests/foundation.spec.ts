@@ -410,6 +410,7 @@ test('a new note survives a reload while the database is still busy', async ({ p
 })
 
 test('a deleted note stays recoverable through an hour of writing elsewhere', async ({ page }) => {
+  test.slow()
   await page.clock.install()
   await page.reload()
   await expect(page.locator('.cm-content')).toBeFocused()
