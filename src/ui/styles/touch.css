@@ -45,7 +45,7 @@
   }
 
   /* A long press selects rendered text without the editor, which hides that otherwise. */
-  #editor .live-block ::selection {
+  #editor .cm-editor .live-block ::selection {
     background: var(--selection);
   }
   #editor .cm-tooltip-autocomplete > ul > li {
