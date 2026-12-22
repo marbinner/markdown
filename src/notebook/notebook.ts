@@ -41,7 +41,7 @@ export function noteName(value: string) {
 export function availableName(
   path: string,
   used: Pick<Set<string>, 'has'>,
-  label: 'local conflict' | 'restored' | '' = '',
+  label: 'local conflict' | 'restored' | 'imported' | '' = '',
 ) {
   if (!label && !used.has(path)) return path
   const stem = path.slice(0, -3)

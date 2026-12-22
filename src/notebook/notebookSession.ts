@@ -9,6 +9,7 @@ import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
 import type { Store } from './store'
 import type { Sync } from '../sync/sync'
+import { protectStorage } from './unload'
 import { $, dialog, notify } from '../ui/ui'
 
 type SessionUI = {
@@ -170,11 +171,35 @@ export function notebookSession(store: Store) {
       }
     }
 
-    function add(path: string, text: string) {
-      const n = { path, text: lineFeeds(text), cursor: 0, dirty: true }
-      void store.apply(n).catch(failSave)
+    // GitHub may not know yet that an earlier note with this name was deleted.
+    // Build on that one, so that the new text replaces it there.
+    function written(path: string, text: string, cursor = 0): Note {
+      const old = notes.get(path)
+      const conflict = visible(old)?.conflict
+      return { ...old, path, text, cursor, dirty: true, deleted: false, example: false, conflict }
+    }
+    function add(path: string, text: string, cursor?: number) {
+      void store.apply(written(path, lineFeeds(text), cursor)).catch(failSave)
       sync.edit()
       openNote(path)
+    }
+    // Save an import in one step and open one of its notes. The untouched starter
+    // note makes way for a whole notebook.
+    async function addAll(texts: Pick<Note, 'path' | 'text'>[], open: string, restoring: boolean) {
+      // Keep what was typed a moment ago for the recovery list, too.
+      await local.flush()
+      const changes = texts.map(({ path, text }) => written(path, text))
+      const paths = new Set(texts.map(({ path }) => path))
+      if (restoring && list().every((note) => note.example))
+        changes.push(...list().flatMap((note) => (paths.has(note.path) ? [] : retired(note))))
+      const saved = store.import(changes)
+      protectStorage()
+      sync.edit()
+      if (visible(current())) cm.replaceText(current().text, 'external')
+      openNote(open)
+      tree.draw()
+      status()
+      await saved.catch(failSave)
     }
     // A rename and a deletion both retire the old path. Write the new copy
     // in the same local transaction and keep the original until it can sync.
@@ -250,6 +275,7 @@ export function notebookSession(store: Store) {
       changed,
       agentCommit,
       add,
+      addAll,
       moveOrDelete,
       save,
       previous,

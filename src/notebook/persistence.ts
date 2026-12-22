@@ -6,12 +6,17 @@ import { expired, needsCopy, onGitHub, type Kept } from './retention'
 import { handedOff } from './unload'
 
 export type Snapshot = { path: string; text: string; time: number; deleted: boolean }
-export type Pending = {
+/** Which replaced texts to keep, other than by the usual rules. */
+export type Recovery = {
+  /** Notes where a rename changed only link addresses. */
+  relinked?: string[]
+  /** Keep every text, since an import replaced it. */
+  archive?: boolean
+}
+export type Pending = Recovery & {
   entry?: Change | Undo
   notes: Note[]
   before: (Note | undefined)[]
-  /** Notes where a rename changed only link addresses. */
-  relinked?: string[]
 }
 type Database = Awaited<ReturnType<typeof openDatabase>>
 
@@ -69,13 +74,13 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   // so a read/compare/write cannot hold up the next unload-time save.
   const writer = crypto.getRandomValues(new Uint32Array(2)).join('-')
   let sequence = 0
-  async function writeBatch(entry: Change | Undo | undefined, changes: Note[], relinked?: string[]) {
+  async function writeBatch(entry: Change | Undo | undefined, changes: Note[], recovery?: Recovery) {
     const batch = changes.map((n) => ({ ...n }))
     const intent = {
       entry,
       notes: batch,
       before: batch.map((n) => latest.get(n.path) ?? saved.get(n.path)),
-      relinked,
+      ...recovery,
     }
     const key = Date.now() + '-' + writer + '-' + String(++sequence).padStart(12, '0')
     unconfirmed.set(key, intent)
@@ -156,7 +161,7 @@ async function applyBatch(
   const now = Date.now()
   const checked: string[] = []
   // Settling a conflict removes the copy that carries its mark.
-  const settled = batch.some((note) => note.deleted && note.conflict)
+  const settled = intent.archive || batch.some((note) => note.deleted && note.conflict)
   let archived = false
   try {
     const applied = tx.objectStore('applied')

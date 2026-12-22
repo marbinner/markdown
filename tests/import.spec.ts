@@ -1,0 +1,257 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { strToU8, unzipSync, zipSync } from 'fflate'
+import { connect, open, repository } from './github'
+
+const content = (page: Page) => page.locator('.cm-content')
+const filename = (page: Page) => page.locator('#filename')
+const summary = (page: Page) => page.locator('#import tr')
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('./')
+  await expect(content(page)).toBeFocused()
+})
+async function vim(page: Page, command: string) {
+  await page.keyboard.type(':' + command)
+  await page.keyboard.press('Enter')
+}
+async function write(page: Page, path: string, text: string) {
+  await vim(page, 'e ' + path)
+  await expect(filename(page)).toHaveText(path + '.md')
+  await page.keyboard.type('i')
+  await page.keyboard.insertText(text)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+}
+/** Everything in IndexedDB, by path. */
+function saved(page: Page): Promise<Record<string, string>> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const opening = indexedDB.open('folio:/markdown/')
+        opening.onsuccess = () => {
+          const all = opening.result.transaction('notes').objectStore('notes').getAll()
+          all.onsuccess = () => {
+            opening.result.close()
+            resolve(Object.fromEntries(all.result.map(({ path, text }) => [path, text])))
+          }
+        }
+      }),
+  )
+}
+const zip = (files: Record<string, string>, name = 'notes.zip') => ({
+  name,
+  mimeType: 'application/zip',
+  buffer: Buffer.from(
+    zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)]))),
+  ),
+})
+const loose = (name: string, text: string) => ({
+  name,
+  mimeType: 'text/markdown',
+  buffer: Buffer.from(text),
+})
+
+test('a ZIP of all notes brings the same notebook back in a new browser', async ({ page, browser }) => {
+  await write(
+    page,
+    'Analysis/Spectral theorem',
+    '# Spectral theorem\n\nSee [rings](../Algebra/Rings.md)',
+  )
+  await write(page, 'Algebra/Rings', '# Rings\n\nPoincaré, 数学 and $x^2$\n')
+  await write(page, 'Index', 'Start [here](Analysis/Spectral%20theorem.md)')
+  const [file] = await Promise.all([page.waitForEvent('download'), vim(page, 'export zip')])
+  const archive = await file.path()
+  const before = await saved(page)
+  expect(Object.keys(unzipSync(await readFile(archive)))).toContain('Analysis/Spectral theorem.md')
+
+  const context = await browser.newContext()
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await expect(content(other)).toBeFocused()
+  await other.locator('#upload').setInputFiles({
+    name: 'notes.zip',
+    mimeType: 'application/zip',
+    buffer: await readFile(archive),
+  })
+  await expect(summary(other)).toHaveText('4new')
+  await other.keyboard.press('Enter')
+  await expect(other.locator('#toast')).toHaveText('Imported 4 notes')
+  await expect(content(other)).toBeFocused()
+  expect(await saved(other)).toEqual(before)
+
+  // Links between folders still lead somewhere.
+  await expect(filename(other)).toHaveText('Index.md')
+  await other.keyboard.type('0f(l')
+  await other.keyboard.type('gf')
+  await expect(filename(other)).toHaveText('Analysis/Spectral theorem.md')
+  await other.keyboard.type('Gf(l')
+  await other.keyboard.type('gf')
+  await expect(filename(other)).toHaveText('Algebra/Rings.md')
+
+  // The same file again has nothing to add.
+  await other.locator('#upload').setInputFiles(zip(before))
+  await expect(other.locator('#toast')).toHaveText('All 4 notes are already here.')
+  await context.close()
+})
+
+test('notes with another text are saved beside yours, or replace them on request', async ({ page }) => {
+  await write(page, 'Limits', 'My limits')
+  await write(page, 'Series', 'My series')
+  const files = {
+    'Limits.md': 'Other limits',
+    'Series.md': 'My series',
+    'New.md': 'New',
+    'plot.png': '…',
+  }
+  await page.locator('#upload').setInputFiles(zip(files))
+  await expect(summary(page)).toHaveText([
+    '1new',
+    '1already here with the same text',
+    '1different from yoursLimits.md',
+    '1left outplot.png is not Markdown or text.',
+  ])
+  await expect(page.getByRole('button', { name: 'Import 2 notes' })).toBeFocused()
+  // Nothing happens until the summary is confirmed.
+  await page.keyboard.press('Escape')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(content(page)).toBeFocused()
+  expect(Object.keys(await saved(page))).not.toContain('New.md')
+
+  await page.locator('#upload').setInputFiles(zip(files))
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
+  expect(await saved(page)).toMatchObject({
+    'Limits.md': 'My limits',
+    'Limits (imported).md': 'Other limits',
+    'New.md': 'New',
+  })
+
+  // Replacing changes the open note in place and keeps what was just typed.
+  await vim(page, 'e Limits')
+  await expect(content(page)).toContainText('My limits')
+  await page.keyboard.type('A, revised')
+  await page.locator('#upload').setInputFiles(zip({ 'Limits.md': 'Third limits' }))
+  await page.getByText('Replace mine').click()
+  await page.getByRole('button', { name: 'Import 1 note' }).click()
+  await expect(content(page)).toHaveText('Third limits')
+  await expect(page.locator('#toast')).toHaveText('Imported 1 note')
+  await expect(content(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await vim(page, 'recover')
+  await page
+    .getByRole('button', { name: /^Limits.md/ })
+    .first()
+    .click()
+  await expect(page.locator('.draft-preview')).toHaveText('My limits, revised')
+})
+
+test('imported versions of synced notes arrive on GitHub without a conflict', async ({
+  page,
+  context,
+}) => {
+  const github = repository({ 'Limits.md': 'Old limits', 'Series.md': 'Old series' })
+  await github.install(page)
+  await connect(page)
+  await open(page, 'Series.md')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  // One note is on GitHub and another waits to be deleted there.
+  await context.setOffline(true)
+  await vim(page, 'remove')
+  await page.getByRole('button', { name: 'Delete note' }).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await page
+    .locator('#upload')
+    .setInputFiles(zip({ 'Limits.md': 'New limits', 'Series.md': 'Restored' }))
+  await expect(summary(page)).toHaveText(['1new', '1different from yoursLimits.md'])
+  await page.getByText('Replace mine').click()
+  await page.getByRole('button', { name: 'Import 2 notes' }).click()
+  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
+  await context.setOffline(false)
+  await expect(content(page)).toBeFocused()
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.writes.sort()).toEqual(['PUT Limits.md', 'PUT Series.md'])
+  expect([github.text('Limits.md'), github.text('Series.md')]).toEqual(['New limits', 'Restored'])
+  // Version history has the old text as well, but the dialog promised this.
+  await vim(page, 'recover')
+  await expect(page.getByRole('button', { name: /^Limits.md/ })).toBeVisible()
+})
+
+test('single files import without questions and never hide what happened', async ({ page }) => {
+  const upload = page.locator('#upload')
+  await upload.setInputFiles(loose('Proof.md', '# First proof'))
+  await expect(filename(page)).toHaveText('Proof.md')
+  await upload.setInputFiles(loose('Proof.md', '# Second proof'))
+  await expect(filename(page)).toHaveText('Proof (imported).md')
+  await expect(page.locator('#toast')).toContainText('since your Proof.md is different')
+  await upload.setInputFiles(loose('Proof.md', '# First proof'))
+  await expect(filename(page)).toHaveText('Proof.md')
+  await expect(page.locator('#toast')).toHaveText('You already have this note.')
+  await upload.setInputFiles(loose('Scan.pdf', '%PDF'))
+  await expect(page.locator('#toast')).toContainText('Scan.pdf is not Markdown or text.')
+  await upload.setInputFiles(['One.txt', 'Two.markdown'].map((name) => loose(name, name)))
+  await expect(filename(page)).toHaveText('Two.md')
+  await expect(page.locator('#toast')).toHaveText('Imported 2 notes')
+  await expect(page.locator('dialog')).toBeHidden()
+})
+
+test('a folder keeps its paths, inside its own name or without it', async ({ page }, info) => {
+  const root = info.outputPath('Vault')
+  for (const [path, text] of Object.entries({
+    'Index.md': 'See [rings](Algebra/Rings.md)',
+    'Algebra/Rings.md': '# Rings',
+    'Algebra/ring.png': '…',
+    '.obsidian/app.json': '{}',
+  })) {
+    await mkdir(dirname(join(root, path)), { recursive: true })
+    await writeFile(join(root, path), text)
+  }
+  const pick = async () => {
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.keyboard.press('Control+p').then(async () => {
+        await page.getByRole('combobox').fill('import vault')
+        await page.keyboard.press('Enter')
+      }),
+    ])
+    await chooser.setFiles(root)
+  }
+  // Next to other notes, a folder stays together.
+  await write(page, 'Mine', 'My own note')
+  await pick()
+  await expect(summary(page).first()).toHaveText('2new')
+  await expect(summary(page).last()).toContainText('Vault/Algebra/ring.png is not Markdown or text.')
+  await expect(page.getByLabel('Put them in the folder “Vault”')).toBeChecked()
+  await page.keyboard.press('Enter')
+  await expect(filename(page)).toHaveText('Vault/Index.md')
+  await expect(content(page)).toBeFocused()
+  await pick()
+  await expect(page.locator('#toast')).toHaveText(/^All 2 notes are already here/)
+})
+
+test('files and folders can be dropped anywhere, except for pictures', async ({ page }) => {
+  const drop = (files: [name: string, type: string][]) =>
+    page.locator('.cm-content').evaluate((target, files) => {
+      const dataTransfer = new DataTransfer()
+      for (const [name, type] of files)
+        dataTransfer.items.add(new File(['Text of ' + name], name, { type }))
+      const init = { dataTransfer, bubbles: true, cancelable: true }
+      const over = new DragEvent('dragover', init)
+      target.dispatchEvent(over)
+      const visible = !document.querySelector<HTMLElement>('#drop')!.hidden
+      const event = new DragEvent('drop', init)
+      let reached = false
+      target.addEventListener('drop', () => (reached = true), { once: true, capture: true })
+      target.dispatchEvent(event)
+      return { visible, reached }
+    }, files)
+  expect(await drop([['Dropped.md', 'text/markdown']])).toEqual({ visible: true, reached: false })
+  await expect(filename(page)).toHaveText('Dropped.md')
+  await expect(content(page)).toHaveText('Text of Dropped.md')
+  await expect(page.locator('#drop')).toBeHidden()
+  // The text decides what to do with a picture.
+  expect(await drop([['photo.png', 'image/png']])).toEqual({ visible: false, reached: true })
+  await expect(filename(page)).toHaveText('Dropped.md')
+})

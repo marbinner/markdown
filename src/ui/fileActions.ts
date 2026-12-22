@@ -1,7 +1,9 @@
 import type { CoreCommand } from '../core/coreCommands'
 import { moveLinks } from '../notebook/links'
+import type { NoteText } from '../notebook/import'
 import { noteName, type Note } from '../notebook/notebook'
 import { exportNote } from '../render/export'
+import { noteImport } from './importNotes'
 import { $, dialog, dropdown, message, modal, notify, submit, type Item } from './ui'
 import { hint } from './workspace'
 
@@ -15,15 +17,17 @@ window.addEventListener('appinstalled', () => (install = undefined))
 type Options = {
   current: () => Note
   list: () => Note[]
+  notes: ReadonlyMap<string, Note>
   command: (name: CoreCommand) => void
   html: () => Promise<string>
-  add: (path: string, text: string) => void
+  open: (path: string) => void
+  addAll: (notes: NoteText[], open: string, restoring: boolean) => Promise<void>
   moveOrDelete: (note: Note, destination?: string, updateLinks?: boolean) => Promise<void>
   linked: () => boolean
 }
 
 export function fileActions(options: Options) {
-  const { current, list, command, html, add, moveOrDelete, linked } = options
+  const { current, list, notes, command, html, open, addAll, moveOrDelete, linked } = options
   function rename() {
     const note = current()
     modal(
@@ -74,18 +78,7 @@ export function fileActions(options: Options) {
       notify('Clipboard unavailable. Use the Markdown export instead.')
     }
   }
-  const upload = $<HTMLInputElement>('#upload')
-  upload.onchange = async () => {
-    for (const file of upload.files ?? []) {
-      try {
-        const path = noteName(file.name.replace(/\.(txt|markdown)$/i, ''))
-        add(path, await file.text())
-      } catch (e) {
-        notify(message(e))
-      }
-    }
-    upload.value = ''
-  }
+  const imports = noteImport({ notes, open, save: addAll })
   async function output(format: string) {
     try {
       await exportNote(format, current(), list(), html)
@@ -105,11 +98,12 @@ export function fileActions(options: Options) {
     ])
   }
   $('#file').onclick = () => {
-    const menu: Item[] = [
+    const menu: (Item | false)[] = [
       ['FilePlus2', 'New note', () => command('new'), hint('new')],
       ['FolderOpen', 'Find or create a note', () => command('open'), hint('open')],
       ['Search', 'Search note contents', () => command('grepnotes'), hint('grepnotes')],
-      ['Upload', 'Import Markdown', () => upload.click(), hint('import')],
+      ['Upload', 'Import notes or a ZIP', () => command('import'), hint('import')],
+      imports.folders && ['FolderUp', 'Import a folder', () => command('import folder')],
       ['Download', 'Export', exportsMenu, hint('export')],
       null,
       ['FilePenLine', 'Rename or move', () => command('rename'), hint('rename')],
@@ -125,7 +119,7 @@ export function fileActions(options: Options) {
     rename,
     remove,
     copyMarkdown,
-    upload: () => upload.click(),
+    import: imports.pick,
     export(format?: string) {
       if (format) void output(format)
       else exportsMenu()

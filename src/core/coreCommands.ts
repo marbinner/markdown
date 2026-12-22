@@ -69,9 +69,15 @@ export const coreCommands = {
       'copy note, copy source, copy to clipboard, copy file contents, copy current note as markdown',
   },
   import: {
-    label: 'Import Markdown',
+    label: 'Import notes or a ZIP backup',
     leader: 'i',
-    phrases: 'upload file, import note, load markdown file, open local file, import md',
+    phrases:
+      'upload file, import note, load markdown file, open local file, import md, import files, import zip, open zip, restore backup, restore notebook, restore from zip, load backup, move notes here',
+  },
+  'import folder': {
+    label: 'Import a folder of notes',
+    phrases:
+      'import directory, upload folder, open local folder, load folder, import vault, import obsidian vault, import notebook, restore unzipped backup',
   },
   write: {
     label: 'Save current note',
