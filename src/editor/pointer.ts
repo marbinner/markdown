@@ -107,18 +107,22 @@ class Pointer {
   /** Select, and let the page follow. */
   private settle(selection: EditorSelection) {
     const { view } = this
+    const { visible } = view.state.field(liveBlocks)
     const rendered = onRendered(view.state)
-    const top = () => view.coordsAtPos(view.state.selection.main.head)?.top ?? 0
+    // What was edited before turns back into text, which can be a lot shorter.
+    // Keep the line or block with the cursor where it is, but leave small steps alone.
+    const { from: line } = view.state.doc.lineAt(selection.main.head)
+    let from = line
+    visible.between(line, line, (start) => void (from = Math.min(from, start)))
+    const top = () => view.coordsAtPos(from, 1)?.top ?? 0
     const before = top()
     view.dispatch({
       selection: selection.eq(view.state.selection) ? undefined : selection,
       effects: pressed.of(false),
       userEvent: 'select.pointer',
     })
-    // An equation further up may be shorter without its source. Keep the text
-    // under the pointer, but leave small differences alone.
     const shift = top() - before
-    if (Math.abs(shift) > 2 * view.defaultLineHeight) view.scrollDOM.scrollTop += shift
+    if (Math.abs(shift) > view.defaultLineHeight) view.scrollDOM.scrollTop += shift
     if (rendered) view.dispatch({ scrollIntoView: true })
   }
 

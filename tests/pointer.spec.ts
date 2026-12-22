@@ -229,16 +229,19 @@ test('double, triple, Shift and Ctrl clicks select rendered text', async ({ page
 })
 
 test('a click keeps the text under the pointer when an equation above it closes', async ({ page }) => {
-  // The source of this equation is taller than the equation.
+  // The source of this equation is a lot taller than the equation.
   const rows = '& \\text{a row} \\\\\n'.repeat(2) + '%\n'.repeat(6)
   const part = (i: number) => `Word${i} and more\n\n$$\n\\begin{aligned}\n${rows}\\end{aligned}\n$$`
   await write(page, Array.from({ length: 40 }, (_, i) => part(i)).join('\n\n') + '\n\nLast')
-  // Go to the equation after Word20.
-  await page.keyboard.type('305Gzz')
   const word = page.locator('.rendered-block', { hasText: 'Word21 ' })
-  await expect(word).toBeInViewport()
-  const { y } = (await word.boundingBox())!
-  await word.click({ position: { x: 20, y: 10 } })
+  // Bring the equation after Word20 to the top. The first render of a long
+  // note may still move the page.
+  await expect(async () => {
+    await page.keyboard.type('305Gzt')
+    await expect(word).toBeInViewport({ timeout: 500 })
+  }).toPass()
+  const { x, y } = (await word.boundingBox())!
+  await page.mouse.click(x + 30, y + 10)
   const line = page.locator('.cm-activeLine', { hasText: 'Word21 ' })
   await expect(line).toBeVisible()
   await expect(page.locator('.cm-line', { hasText: 'begin{aligned}' })).toHaveCount(0)
