@@ -319,25 +319,24 @@ test.describe('on a phone', () => {
   })
 
   test('text that a long press selects shows, and copies as Markdown', async ({ page }) => {
+    const line = page.getByText('Paragraph 1 about')
+    const plain = await line.screenshot()
     // Playwright cannot press for long. Select as the browser would.
-    await page.getByText('Paragraph 1 about').evaluate((el) => {
+    await line.evaluate((el) => {
       const [first, last] = [el.firstChild!, el.lastChild!]
       getSelection()!.setBaseAndExtent(first, 10, last, last.textContent!.length)
     })
-    const background = await page
-      .getByText('Paragraph 1 about')
-      .evaluate((el) => getComputedStyle(el, '::selection').backgroundColor)
-    expect(background).not.toBe('rgba(0, 0, 0, 0)')
+    expect((await line.screenshot()).equals(plain)).toBe(false)
     expect(await copied(page)).toBe('1 about $x_{1}$.')
     // While editing, a selection can go on into the source of another block.
     await edit(page).tap()
     await page.getByText('Paragraph 2 about').tap()
     const source = page.locator('.cm-line', { hasText: 'Paragraph 2 about' })
     await expect(source).toBeVisible()
-    await page.getByText('Paragraph 1 about').evaluate((el) => {
+    await line.evaluate((el) => {
       const lines = [...document.querySelectorAll('.cm-line')]
-      const line = lines.find(({ textContent }) => textContent!.startsWith('Paragraph 2'))!
-      getSelection()!.setBaseAndExtent(el.firstChild!, 10, line.firstChild!, 9)
+      const next = lines.find(({ textContent }) => textContent!.startsWith('Paragraph 2'))!
+      getSelection()!.setBaseAndExtent(el.firstChild!, 10, next.firstChild!, 9)
     })
     expect(await copied(page)).toBe('1 about $x_{1}$.\n\nParagraph')
   })
