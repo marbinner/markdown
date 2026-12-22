@@ -1,5 +1,6 @@
 import type { Block } from './render'
 import { highlight } from '../editor/languages'
+import { renderCache } from './cache'
 
 let worker: Worker | undefined
 let nextId = 0
@@ -37,7 +38,7 @@ function diagram(text: string): Promise<string | undefined> {
   })
 }
 
-const cache = new Map<string, Promise<string | undefined>>()
+const cache = renderCache<Promise<string | undefined>>(32)
 export async function renderFences(blocks: Block[]) {
   await Promise.all(
     blocks
@@ -47,12 +48,7 @@ export async function renderFences(blocks: Block[]) {
         if (text.length > 64000) return
         const key = name + '\n' + text
         try {
-          let html = cache.get(key)
-          if (!html) {
-            html = name === 'mermaid' ? diagram(text) : highlight(name, text)
-            if (cache.size >= 32) cache.delete(cache.keys().next().value!)
-            cache.set(key, html)
-          }
+          const html = cache.get(key, () => (name === 'mermaid' ? diagram(text) : highlight(name, text)))
           block.html = (await html) ?? block.html
         } catch {
           // Offline, blocked worker, malformed diagram: keep the escaped source.
@@ -60,4 +56,5 @@ export async function renderFences(blocks: Block[]) {
         }
       }),
   )
+  cache.settle()
 }
