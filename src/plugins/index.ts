@@ -10,6 +10,7 @@ import { paste } from './paste'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
+import { tex } from './tex'
 import { theorems } from './theorems'
 import { wordCount } from './word-count'
 
@@ -17,6 +18,7 @@ import { wordCount } from './word-count'
 export const plugins: Plugin[] = [
   outline,
   math,
+  tex,
   macros,
   theorems,
   tasks,

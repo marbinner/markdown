@@ -10,7 +10,8 @@ type Equation = { from: number; to: number; source: string; open?: boolean }
 function equationsOnLine(state: EditorState) {
   const live = state.field(liveBlocks)
   const { main, ranges } = state.selection
-  if (!live.enabled || live.preview.size || ranges.length !== 1 || !main.empty) return null
+  if (!live.enabled || live.pressed || live.preview.size || ranges.length !== 1 || !main.empty)
+    return null
   const line = state.doc.lineAt(main.head)
   const text = line.text
   const cursor = main.head - line.from
@@ -50,6 +51,8 @@ function equationsOnLine(state: EditorState) {
           from: open.from,
           to: at + mark.length - 1,
           source: text.slice(open.from + mark.length, at),
+          // At its end it still grows, even if the mark is there already.
+          open: cursor === at,
         })
         open = undefined
         continue

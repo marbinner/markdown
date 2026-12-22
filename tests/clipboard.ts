@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 /** Paste text or a file into the note, as the browser does after Ctrl V. */
 export function paste(page: Page, item: string | { name: string; type: string; text: string }) {
@@ -11,4 +11,25 @@ export function paste(page: Page, item: string | { name: string; type: string; t
     Object.defineProperty(event, 'clipboardData', { value: data })
     target.dispatchEvent(event)
   }, item)
+}
+
+/**
+ * Press Ctrl C and return what the page copies. Only Chromium lets a test read
+ * the clipboard, so this looks at the event.
+ */
+export async function copied(page: Page) {
+  await page.evaluate(() => {
+    const done = (event: ClipboardEvent) => {
+      document.body.dataset.copied = event.clipboardData!.getData('text/plain')
+    }
+    addEventListener('copy', done, { once: true })
+  })
+  await page.keyboard.press('Control+c')
+  const body = page.locator('body')
+  await expect(body).toHaveAttribute('data-copied')
+  return body.evaluate((el) => {
+    const { copied } = el.dataset
+    delete el.dataset.copied
+    return copied!
+  })
 }

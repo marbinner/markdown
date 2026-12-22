@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises'
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   errors.set(page, [])
-  page.on('pageerror', (e) => errors.get(page)!.push(e.message))
+  page.on('pageerror', (e) => {
+    // WebKit says this when a page is left while a worker still loads.
+    if (!e.message.endsWith('due to access control checks.')) errors.get(page)!.push(e.message)
+  })
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
 })
@@ -568,7 +571,8 @@ test('typing display math above a live preview preserves the following line brea
   const preview = page.locator('.math-preview')
   await expect(preview).toBeVisible()
   await page.keyboard.press('Enter')
-  await expect(page.locator('.cm-activeLine + .math-preview')).toBeVisible()
+  // The closing marks come along, and the preview follows them.
+  await expect(page.locator('.cm-activeLine + .cm-line + .math-preview')).toBeVisible()
   await page.keyboard.type('x')
   await expect(preview.locator('annotation')).toHaveText('x')
   await page.keyboard.press('Enter')

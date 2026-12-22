@@ -20,20 +20,27 @@ export const argumentCount = (command: string) =>
 // `wanted` is what the command before this group still waits for after it.
 type Group = { kind: string; close: string; wanted: number; environment?: boolean; end?: number }
 
-/** Close every open group in order and fill in the arguments that are missing. */
+// These take text or a name, where KaTeX cannot draw a square.
+const wordy = /^\\(?:text|tag|label|(?:eq)?ref)/
+
+/** Close every open group in order and fill in the arguments that are missing or empty. */
 export function complete(text: string, takes = argumentCount) {
   const parts: string[] = []
   // What to add in front of each part.
   const added: string[] = []
   const open: Group[] = []
   let wanted = 0
+  // The command that waits for these arguments, if it isn't ^ or _.
+  let command = ''
   function add(marks: string, at = parts.length) {
     if (marks) added[at] = (added[at] ?? '') + marks
   }
   function read(words: string) {
     parts.push(words)
     const letters = words.trim()
-    if (letters) wanted = /[\^_]$/.test(letters) ? 1 : Math.max(0, wanted - letters.length)
+    if (!letters) return
+    wanted = /[\^_]$/.test(letters) ? 1 : Math.max(0, wanted - letters.length)
+    command = ''
   }
   // KaTeX would take the mark that ends a row or a group for an argument.
   function supply() {
@@ -74,8 +81,12 @@ export function complete(text: string, takes = argumentCount) {
       else if (side) enter(side, '\\right.')
       else if (mark === '{') enter(mark, '}', Math.max(0, wanted - 1))
       else enter('[', ']', 1)
-      wanted = 0
-    } else if (!comment) wanted = takes(mark) || Math.max(0, wanted - 1)
+      // An argument needs something in it.
+      wanted = Number(mark === '{' && wanted > 0 && !wordy.test(command))
+    } else if (!comment) {
+      wanted = takes(mark) || Math.max(0, wanted - 1)
+      command = mark
+    }
 
     if (side && !delimiter) parts.push(mark + '.')
     else if (!name && /^\\(?:begin|end)(?![a-zA-Z])/.test(mark)) parts.push('')
@@ -117,7 +128,7 @@ function mend(text: string, { message, position, length = 0 }: Problem) {
   if (says('No such environment')) {
     const names = [...after.matchAll(/\\end\{([a-zA-Z]+\*?)\}/g)].map((match) => match[1])
     const name = names.find((name) => '{' + name + '}' !== found)
-    return before.replace(/\\begin\s*$/, '') + (name ? '\\begin{' + name + '}' : '') + after
+    return before.replace(/\\begin\s*$/, '') + (name ? '\\begin{' + name + '}' : square) + after
   }
   return
 }

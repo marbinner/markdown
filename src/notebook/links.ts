@@ -83,26 +83,32 @@ export function headingNames() {
   }
 }
 
-/** Find the line of a heading, counted from 1. */
-export function headingLine(text: string, heading: string) {
+/** List the headings with the names that links use and their lines, counted from 1. */
+export function headings(text: string) {
   const source = lineFeeds(text)
-  const name = headingNames()
-  const wanted = heading.toLowerCase()
-  let line: number | undefined
+  const nameOf = headingNames()
+  const found: { title: string; name: string; line: number }[] = []
+  let line = 1
+  let at = 0
   markdownLanguage.parser.parse(source).iterate({
     enter(node) {
-      if (line !== undefined) return false
       if (!/^(?:ATX|Setext)Heading/.test(node.name)) return
       const [title] = source
         .slice(node.from, node.to)
         .replace(/^#+[ \t]*|[ \t]+#+[ \t]*$/g, '')
         .split('\n')
-      if (name(title) === wanted) line = source.slice(0, node.from).split('\n').length
+      line += source.slice(at, node.from).split('\n').length - 1
+      at = node.from
+      found.push({ title, name: nameOf(title), line })
       return false
     },
   })
-  return line
+  return found
 }
+
+/** Find the line of a heading, counted from 1. */
+export const headingLine = (text: string, heading: string) =>
+  headings(text).find(({ name }) => name === heading.toLowerCase())?.line
 
 /** Find the line of the equation with a \label, counted from 1. */
 export function labelLine(text: string, name: string) {

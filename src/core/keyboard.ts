@@ -1,3 +1,4 @@
+import { currentCompletions } from '@codemirror/autocomplete'
 import type { EditorView } from '@codemirror/view'
 import { shortcutKeys } from './commands'
 import { $, dialog } from '../ui/ui'
@@ -32,6 +33,8 @@ export function bindKeyboard(
       )
         return
       const key = e.key.toLowerCase()
+      // Ctrl P moves up in an open list of suggestions.
+      if (e.ctrlKey && key === 'p' && view.hasFocus && currentCompletions(view.state).length) return
       const action = shortcutKeys.get((e.altKey ? 'alt ' : 'ctrl ') + (e.shiftKey ? 'shift ' : '') + key)
       if (
         !action ||

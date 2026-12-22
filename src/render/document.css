@@ -78,7 +78,7 @@ article > :first-child {
   margin: 1.34em auto;
   break-inside: avoid;
 }
-:is(article, .live-block) img[alt='Gaussian curve'] {
+:is(article, .live-block) img[alt='Gaussian curve']:not([width]) {
   width: 94%;
   max-width: 590px;
 }

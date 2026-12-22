@@ -39,6 +39,7 @@ test('a preview drops nothing but the unknown command', () => {
   const { draft } = mathRenderer('')
   assert.equal(plain(draft('\\foo x + y', true).html).replace(/\s/g, '').match(/x\+y/g)?.length, 2)
   assert.match(draft('\\', true).html, /katex-display/)
+  assert.match(plain(draft('\\begin{pm}', false).html), /□/)
 })
 test('an equation whose closing marks are missing ends at the next dollar sign', () => {
   const { draft } = mathRenderer('')
@@ -62,6 +63,16 @@ test('open groups close in order and a complete equation stays as it is', () => 
   )
   const whole = '\\left\\{ \\begin{matrix} a & \\{ \\\\ \\frac12 & b^2 \\end{matrix} \\right. % {'
   assert.equal(complete(whole), whole)
+})
+
+test('empty arguments get a square, except where only words fit', () => {
+  const texts = {
+    '\\frac{}{}': '\\frac{{\\square}}{{\\square}}',
+    'x^{} + \\sqrt[3]{a}': 'x^{{\\square}} + \\sqrt[3]{a}',
+    '\\text{}': '\\text{}',
+    '\\tag{} {}': '\\tag{} {}',
+  }
+  for (const [text, whole] of Object.entries(texts)) assert.equal(complete(text), whole)
 })
 
 test('errors say what is wrong in plain words', () => {
