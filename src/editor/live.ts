@@ -19,7 +19,7 @@ export const liveMode = StateEffect.define<boolean>()
 /** A mouse button went down or up. The page stays as it is in between. */
 export const pressed = StateEffect.define<boolean>()
 
-class RenderedBlock extends WidgetType {
+export class RenderedBlock extends WidgetType {
   readonly html: string
   readonly length: number
   readonly equations: Equation[]
@@ -63,7 +63,7 @@ class RenderedBlock extends WidgetType {
 
 // A point widget follows the active display source. It is editor-only:
 // speculative completions never enter the document, clipboard or exports.
-export class MathPreview extends WidgetType {
+class MathPreview extends WidgetType {
   readonly html: string
   readonly error: string
   /** Only something at the end is missing, so the message can wait. */
@@ -161,6 +161,13 @@ function editDraft(tr: Transaction, draft: MathDraft | undefined, first: number,
   return undefined
 }
 
+/** Where to add something below a line. */
+export function below(doc: Text, end: number) {
+  // Keep the newline on the editable line. A block widget after its
+  // last character can swallow that break when CodeMirror reads input.
+  return end < doc.length ? { at: end + 1, side: -1 } : { at: end, side: 1 }
+}
+
 // Draw the equation around the caret below its source.
 function equationPreview(
   doc: Text,
@@ -181,11 +188,7 @@ function equationPreview(
       }),
     )
     if (!equation) return
-    // Keep the newline on the editable line. A block widget after its
-    // last character can swallow that break when CodeMirror reads input.
-    const end = Math.max(doc.line(first + equation.endLine - 1).to, head)
-    const following = end < doc.length
-    const at = following ? end + 1 : end
+    const { at, side } = below(doc, Math.max(doc.line(first + equation.endLine - 1).to, head))
     let html = equation.preview ?? block.html
     let stale = false
     if (!html) {
@@ -196,7 +199,6 @@ function equationPreview(
     }
     if (!html && !equation.error) return
     const widget = new MathPreview(html, equation, stale)
-    const side = following ? -1 : 1
     preview = Decoration.set([Decoration.widget({ block: true, side, widget }).range(at)])
   })
   return preview

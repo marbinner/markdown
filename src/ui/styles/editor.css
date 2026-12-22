@@ -107,6 +107,11 @@
 #editor .cm-selectionBackground {
   background: var(--selection) !important;
 }
+/* The editor measures borders, but not margins. */
+#editor .image-preview {
+  border-block: 0.5em solid transparent;
+  pointer-events: none;
+}
 /* The mouse selects rendered text. See pointer.ts. */
 ::highlight(rendered-selection) {
   background-color: var(--selection);

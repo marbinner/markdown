@@ -2,6 +2,7 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { MergeView, unifiedMergeView } from '@codemirror/merge'
 import { EditorState, type Extension, type Text } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { imageLabels } from '../editor/images'
 import { conflicts, originalPath, otherVersion, settle } from '../notebook/conflicts'
 import { retired, visible, type Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
@@ -110,6 +111,7 @@ function compare(
   const shared: Extension = [
     EditorView.lineWrapping,
     EditorView.darkTheme.of(document.documentElement.dataset.theme === 'dark'),
+    imageLabels,
   ]
   const editable: Extension = [
     shared,

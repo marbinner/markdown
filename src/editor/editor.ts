@@ -26,7 +26,8 @@ import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
-import { liveBlocks, liveMode, MathPreview } from './live'
+import { imageLabels, imagePreviews } from './images'
+import { liveBlocks, liveMode, RenderedBlock } from './live'
 import { pointer } from './pointer'
 import { MarkdownView } from './view'
 import { editorPosition } from '../core/editorContext'
@@ -93,11 +94,11 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     }
     return [
       lineNumberWidgetMarker.of(
-        (view, _widget, block) =>
+        (view, widget, block) =>
           new BlockNumber(
-            _widget instanceof MathPreview
-              ? ''
-              : formatNumber(view.state.doc.lineAt(block.from).number, view.state),
+            widget instanceof RenderedBlock
+              ? formatNumber(view.state.doc.lineAt(block.from).number, view.state)
+              : '',
           ),
       ),
       lineNumbers({
@@ -145,6 +146,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         }),
         syntaxHighlighting(style),
         liveBlocks,
+        imageLabels,
+        imagePreviews,
         pointer,
         dropCursor(),
         plugins.of(pluginExtensions),
