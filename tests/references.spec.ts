@@ -211,6 +211,15 @@ test('resting on a link shows what it leads to, until the mouse leaves', async (
   await html.dispatchEvent('pointerleave', { pointerType: 'mouse' })
   await expect(card(page)).toBeHidden()
 
+  // A click in the card keeps it open, for example to copy from it.
+  await link.hover()
+  await card(page).locator('.callout-name').click()
+  await page.mouse.move(2, 2)
+  await page.waitForFunction(() => new Promise((done) => setTimeout(() => done(true), 400)))
+  await expect(card(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(card(page)).toBeHidden()
+
   // A finger that slides over a link is scrolling.
   const products = page.locator('.live-block a', { hasText: 'products' })
   const { x, y } = (await products.boundingBox())!

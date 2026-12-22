@@ -17,15 +17,17 @@
   outline: 2px solid var(--accent);
 }
 .link-preview > button {
+  display: block;
   flex: none;
-  justify-content: start;
   padding: 7px 14px;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: start;
   color: var(--muted);
   font-size: 12px;
   border-bottom: 1px solid var(--faint);
   border-radius: 0;
+  outline-offset: -2px;
 }
 .link-preview > .live-block {
   --prose: calc(var(--size, 15px) * 1.07);

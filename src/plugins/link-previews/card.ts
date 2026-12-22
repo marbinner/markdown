@@ -7,6 +7,8 @@ import { partOf, type Part } from './target'
 
 type Point = { x: number; y: number }
 type Hit = { target: Target; area: DOMRect }
+/** A card and the link it belongs to. The card is missing while it is drawn. */
+type Shown = { area: DOMRect; pinned: boolean; card?: HTMLElement }
 
 // How long the mouse has to rest on a link, and how long it may take to get to
 // the card.
@@ -46,8 +48,7 @@ function linkUnder(view: EditorView, editor: PluginEditor, el: Element, point: P
 
 /** Shows what a link leads to in a card next to it. */
 export function linkCard(view: EditorView, editor: PluginEditor) {
-  /** The card and the link it belongs to. The card is missing while it is drawn. */
-  let shown: { area: DOMRect; pinned: boolean; card?: HTMLElement } | undefined
+  let shown: Shown | undefined
   let resting = 0
   let leaving = 0
 
@@ -116,7 +117,8 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
 
   async function open(part: Part, area: DOMRect, pinned = false) {
     close()
-    const mine = (shown = { area, pinned, card: undefined as HTMLElement | undefined })
+    const mine: Shown = { area, pinned }
+    shown = mine
     const html = await editor.draw(part, part.lines)
     // The mouse has moved on in the meantime, or another card is open.
     if (shown !== mine) return
@@ -134,7 +136,9 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
   /** The mouse is no longer on the link or its card. It may come right back. */
   function leave() {
     clearTimeout(resting)
-    if (shown && !shown.pinned) leaving ||= window.setTimeout(close, shown.card ? grace : 0)
+    // After a click it stays, so that its text can be selected and copied.
+    if (!shown || shown.pinned || contains(shown.card, document.activeElement)) return
+    leaving ||= window.setTimeout(close, shown.card ? grace : 0)
   }
   function move(event: PointerEvent) {
     clearTimeout(resting)
