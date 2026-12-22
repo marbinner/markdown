@@ -1,3 +1,5 @@
+import { scattered, span, typo } from './words.ts'
+
 // Ignore conversational framing when looking up an action. Keep direction
 // words such as "in" and "out" distinct for commands like zoom and sign in.
 const filler = new Set([
@@ -14,19 +16,6 @@ export function paletteTerms(text: string) {
   const words = clean.match(/[a-z0-9]+/g) ?? []
   const terms = words.filter((word) => !filler.has(word))
   return terms.length ? terms : words
-}
-
-// Allow one missed, extra, mistyped or transposed letter in a longer word.
-function typo(a: string, b: string) {
-  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  while (i < a.length && a[i] === b[i]) i++
-  if (a.length > b.length) return a.slice(i + 1) === b.slice(i)
-  if (b.length > a.length) return a.slice(i) === b.slice(i + 1)
-  return (
-    a.slice(i + 1) === b.slice(i + 1) ||
-    (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
-  )
 }
 
 // Index each row once when the palette opens. Search phrases never become
@@ -63,4 +52,18 @@ export function indexPhrases(label: string, phrases = '') {
     const score = (phrase ? 160 : together ? 125 : 105) - penalty + (positions.length ? 5 : 0)
     return { score, positions }
   }
+}
+
+/** Match part of a label, or its letters in order for abbreviations. */
+export function fuzzy(label: string, term: string) {
+  const lower = label.toLowerCase()
+  const exact = lower.indexOf(term)
+  const positions = exact >= 0 ? span(exact, term.length) : scattered(lower, term)
+  if (!positions || !term) return positions && { score: 0, positions }
+  let score = (exact >= 0 ? 70 : 20) - label.length / 10 + (lower === term ? 100 : 0)
+  positions.forEach((pos, i) => {
+    if (!pos || /[\s/_.-]/.test(lower[pos - 1])) score += 14
+    if (i) score -= Math.min(12, pos - positions[i - 1] - 1)
+  })
+  return { score, positions }
 }

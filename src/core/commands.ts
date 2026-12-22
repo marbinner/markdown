@@ -1,5 +1,4 @@
-import { fuzzy } from '../search/search.ts'
-import { indexPhrases, paletteTerms } from '../search/paletteMatch.ts'
+import { fuzzy, indexPhrases, paletteTerms } from '../search/paletteMatch.ts'
 import { coreCommands } from './coreCommands.ts'
 import type { Command, Plugin } from './plugin.ts'
 import { textCommands } from './textCommands.ts'
