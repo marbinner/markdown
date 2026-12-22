@@ -77,20 +77,31 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Action | Shortcut | Default Vim keys |
 | --- | --- | --- |
 | Commands | Ctrl P | Space p |
-| Open or create | Ctrl O | Space o or Space s |
+| Open or create a note | Ctrl O | Space o or Space s |
+| New note, previous note | | Space n, Space b |
+| Rename or move, delete | | Space r, Space d |
 | Delete the highlighted note in the file picker | Ctrl D | |
 | Search all notes | Ctrl Shift F | Space fg |
-| Find in this note | Ctrl F | `/` |
-| Find and replace | | `:search` |
+| Find in this note | Ctrl F | `/`, then `n` or `N` |
+| Find and replace | Ctrl F with Vim off | `:search` |
+| Back or forward | Alt ← or Alt → | `:back` or `:forward` |
+| Follow a link or reference | Ctrl and a click | `gf` |
+| Notes that link here | | `:backlinks` |
 | File browser | Ctrl B | Space e |
 | Heading outline | Ctrl Shift O | Space m |
-| Back or forward | Alt ← or Alt → | `:back` or `:forward` |
-| Agent | Ctrl K | Space a |
-| Save | Ctrl S | Space w |
-| Settings | Ctrl , | Space c |
-| Toggle live view | | Space vl |
-| Toggle numbered mode | | Space vn or `:numbered` |
+| Previous or next heading, with the outline open | Alt ↑ or Alt ↓ | |
+| Agent, agent trace | Ctrl K, Ctrl Shift Enter | Space a, `:trace` |
+| Save and sync | Ctrl S | Space w or `:w` |
+| Import, export, copy Markdown | | Space i, Space x, Space y |
+| Recover an earlier copy, review conflicts | | `:recover`, `:conflicts` |
+| GitHub account, version history, repository | | Space g, Space h, `:repo` |
+| Settings, theme | Ctrl , | Space c, Space t |
+| Live view, numbered mode | | Space vl, Space vn |
+| Move the writing column | | Space va, `:left`, `:center` or `:right` |
+| Line numbers | | `:numbers` |
 | Tick or clear a task | | Space k or `:check` |
+| Insert a theorem, diagram or template | | `:theorem`, `:diagram`, `:template` |
+| Today’s note, TeX macros | | `:daily`, `:macros` |
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
 | Reset width and zoom | | Space 0 |
@@ -101,7 +112,7 @@ With Vim off, **Ctrl P** shows only keys that work without Vim. It also offers u
 
 **Customize Vim keys**
 
-Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"outline": "z"` for Space z. Use an empty string to disable a binding. Choose up to four characters from lowercase a–z, digits, `?`, `+`, `-`, `[` and `]`. Each binding must be unique and cannot start with another binding. The Ctrl and Cmd shortcuts stay available.
+Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"outline": "z"` for Space z. Use an empty string to disable a binding. `find` and `open` both open the file picker. Choose up to four characters from lowercase a–z, digits, `?`, `+`, `-`, `[` and `]`. Each binding must be unique and cannot start with another binding. The Ctrl and Cmd shortcuts stay available.
 
 ## Writing
 
@@ -158,13 +169,17 @@ By Theorem \ref{thm:fatou}, ...
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor. `{{date}}`, `{{time}}` and `{{title}}` fill in the date, the time and the name of the note. `{{cursor}}` marks the place to go on writing. To put a template around selected text, use `{{selection}}` in it and open the palette with **Ctrl P**. For another date format, write `{{date:D MMMM YYYY}}`.
 - Type `:daily` to open today’s note in the `Daily` folder. It starts from `Templates/Daily.md` if you have that note, and syncs once you write in it. `:daily previous` and `:daily next` go to the daily notes before and after it.
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
-- Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.
+- Paste an image to embed it. Images on other websites stay hidden, so that opening a note never contacts them.
+- Add a language name such as `python`, `rust`, `sql` or `bash` to a code fence for highlighting.
+- Type `:diagram` for an editable Mermaid flowchart. `:diagram sequence`, `state`, `class`, `er` and `xy` insert other kinds.
 
 ## Notes
 
 **Find or create**
 
-Press **Ctrl O** and type a few words from the folder, name or text of a note, in any order. For example, “converse spectral” finds the line about the converse in *Spectral theorem*. You can leave out accents, and names also match abbreviations and small typos. Among equal matches, notes you opened recently come first. Press **Enter** to open the selected note.
+Press **Ctrl O** and type a few words from the folder, name or text of a note, in any order. For example, “converse spectral” finds the line about the converse in *Spectral theorem*. You can leave out accents, and names also match abbreviations and small typos. Among equal matches, notes you opened recently come first. Press **Enter** to open the selected note at the match.
+
+Before you type, the picker lists recent notes. **Space s** and **Enter** take you back to the last one. If nothing else matches, a few letters are enough, so `qntm fld` finds “quantum field”.
 
 To create a note, type its name or a path like `Research/Ideas` and press **Ctrl Enter**. When nothing matches, **Enter** also creates a note from a single word or a path. Several words count as a search, so the first **Enter** only selects **Create** and the second one makes the note.
 
@@ -188,11 +203,11 @@ If most of your notes disappear from GitHub at once, sync stops and the bottom b
 
 Press **Space i** or search for **import** to bring in Markdown and text files or a ZIP, such as a backup you exported here. **Import a folder of notes** takes a whole folder. You can also drop files, a ZIP or a folder anywhere on the window. Folders and links between notes stay as they are.
 
-Before a ZIP or a folder is saved, a summary shows how many notes are new, already here, different from yours or left out, and why. Notes that differ are saved beside yours with “(imported)” in their name. Choose **Replace mine** to use the imported text instead. The recovery list keeps your old text. A single file imports right away.
+Before a ZIP or a folder is saved, a summary shows how many notes are new, already here, different from yours or left out, and why. Notes that differ are saved beside yours with “(imported)” in their name. Choose **Replace mine** to use the imported text instead. The recovery list keeps your old text. A single file imports right away. Limits are 20 MB per note and 200 MB per import.
 
 **Back up and export**
 
-Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To export just the current note, search for Markdown, HTML or PDF export in the palette. Settings and chat history stay out of note exports.
+Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To export just the current note, search for Markdown, HTML or PDF export in the palette. The HTML file works on its own, with fonts, formulas and images inside. For a PDF, choose **Save as PDF** in the print dialog. Long equations wrap between their terms on paper, and wide matrices shrink to fit. Settings and chat history stay out of note exports.
 
 **Updates**
 

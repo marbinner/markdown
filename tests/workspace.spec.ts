@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises'
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   errors.set(page, [])
-  page.on('pageerror', (e) => errors.get(page)!.push(e.message))
+  page.on('pageerror', (e) => {
+    // WebKit says this when a page is left while a worker still loads.
+    if (!e.message.endsWith('due to access control checks.')) errors.get(page)!.push(e.message)
+  })
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
 })

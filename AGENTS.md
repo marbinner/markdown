@@ -4,4 +4,4 @@ After completing changes, run the relevant checks, commit the work, and push to 
 
 # Adding features
 
-Build new features as plugins in `src/plugins/`. The core never imports a plugin. See “Adding a plugin” in `README.md`.
+Build new features as plugins in `src/plugins/`. The core never imports a plugin. See “Adding a plugin” in `docs/development.md`.
