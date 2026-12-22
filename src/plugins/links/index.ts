@@ -1,10 +1,14 @@
 import { ViewPlugin, type EditorView } from '@codemirror/view'
+import { touch } from '../../core/config'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { labelLine, linkAt, resolveLink, targetLine, type Target } from '../../notebook/links'
 import { labelOf } from '../../render/equations'
 import { incoming } from './backlinks'
 import { linkSuggestions } from './completion'
+import { openButton } from './open'
+import { readingLinks } from './reading'
+import './style.css'
 
 function follow(editor: PluginEditor, target: Target) {
   if ('url' in target) {
@@ -110,6 +114,18 @@ export const links: Plugin = {
       },
     },
   },
-  extensions: (editor) => ViewPlugin.define((view) => clicks(view, editor)),
+  extensions(editor) {
+    const open = (target?: Target) => target && follow(editor, target)
+    return [
+      ViewPlugin.define((view) => clicks(view, editor)),
+      readingLinks((href) => open(resolveLink(editor.position().path, href))),
+      touch()
+        ? openButton(
+            (text, offset) => linkAt({ path: editor.position().path, text }, offset)?.target,
+            open,
+          )
+        : [],
+    ]
+  },
   start: (editor) => void editor.complete(linkSuggestions(editor)),
 }

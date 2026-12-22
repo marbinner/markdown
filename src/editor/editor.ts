@@ -30,6 +30,7 @@ import { completion } from './completion'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
 import { pointer } from './pointer'
+import { room } from './room'
 import { MarkdownView } from './view'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
@@ -150,6 +151,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         imageLabels,
         imagePreviews,
         pointer,
+        room,
         dropCursor(),
         plugins.of(pluginExtensions),
         highlightActiveLine(),
@@ -275,7 +277,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     complete: suggestions.add,
     findText() {
       const cm = getCM(view)
-      if (!cm) return openSearchPanel(view)
+      // Vim marks what it finds in the source, which may not show at all.
+      if (!cm || view.state.readOnly) return openSearchPanel(view)
       if (cm.state.vim?.insertMode) Vim.handleKey(cm, '<Esc>', 'user')
       return Vim.handleKey(cm, '/', 'user')
     },

@@ -62,16 +62,6 @@ function pathName({ path, names }: Hit) {
 const isPath = (query: string) => /\/|\.md$/i.test(query)
 const isSearch = (query: string) => /\s/.test(query) && !isPath(query)
 
-// The page keeps its height when an on-screen keyboard opens. Tell the styles
-// how much of it is left.
-const viewport = window.visualViewport
-function measure() {
-  const height = viewport && Math.round(viewport.height * viewport.scale) + 'px'
-  document.documentElement.style.setProperty('--visible-height', height)
-}
-viewport?.addEventListener('resize', measure)
-measure()
-
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const palette =
     mode === 'commands' ? commandSearch(settings.keys, settings.plugins, settings.vim) : undefined

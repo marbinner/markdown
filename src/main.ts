@@ -7,12 +7,14 @@ import { plugins } from './plugins'
 import { $, body, dialog, modal, notify } from './ui/ui'
 import { showReport } from './ui/report'
 import { installOffline } from './ui/update'
+import { followKeyboard } from './ui/viewport'
 import { appearance } from './ui/workspace'
 
 const app = $('#app')
 registerPlugins(plugins)
 loadSettings(notify)
 appearance()
+followKeyboard()
 
 function blocked(reason: string) {
   app.inert = true

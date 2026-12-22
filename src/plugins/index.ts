@@ -8,16 +8,19 @@ import { macros } from './macros'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
+import { reading } from './reading'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
 import { tex } from './tex'
 import { theorems } from './theorems'
+import { touchKeys } from './touch-keys'
 import { wordCount } from './word-count'
 
 // Every plugin that ships with the editor. Add yours here.
 export const plugins: Plugin[] = [
   outline,
+  reading,
   math,
   tex,
   macros,
@@ -31,5 +34,6 @@ export const plugins: Plugin[] = [
   daily,
   diagrams,
   wordCount,
+  touchKeys,
   spellcheck,
 ]

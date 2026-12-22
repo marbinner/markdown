@@ -11,6 +11,7 @@ export function navigation() {
     if (stack.length > 100) stack.shift()
   }
   return {
+    canGoBack: () => back.length > 0,
     leave(point: Location) {
       forward.length = 0
       push(back, point)

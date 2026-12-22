@@ -58,17 +58,10 @@ const vimHelp = [
   ['Insert before or after cursor', 'i / a'],
   ['Return to normal mode', 'Esc', 'exit insert mode, stop typing'],
   ['Select text or whole lines', 'v / V'],
-  ['Undo or redo', 'u / Ctrl R'],
   ['Find in current note', '/ or ?'],
   ['Next or previous match', 'n / N'],
-  [
-    'Go to first or last line',
-    'gg / G',
-    'top of document, bottom of page, go to end of file, jump to start',
-  ],
   ['Open a line below or above', 'o / O'],
   ['Change inside word', 'ciw'],
-  ['Delete current line', 'dd'],
   ['Copy or paste line', 'yy / p'],
   ['Go to next or previous word', 'w / b'],
   ['Select a rectangular block', 'Ctrl V / Ctrl Q'],
@@ -96,7 +89,7 @@ function keyName(value: string) {
 
 // The bindings stay fixed for the lifetime of a palette. Build the list once.
 // Leave out the commands of plugins that are turned off. Without Vim, leave
-// out its keys too, and offer the same edits as commands that run.
+// out its keys too.
 export function commandSearch(
   keys: Record<string, string>,
   plugins: Record<string, boolean> = {},
@@ -122,11 +115,10 @@ export function commandSearch(
       def.phrases,
     )
   })
+  for (const [id, { label, phrases, ...keys }] of Object.entries(textCommands))
+    indexed.push(index({ label, execute: id, keys: [vim ? keys.vim : keys.key] }, phrases))
   if (vim)
     for (const [label, key, phrases] of vimHelp) indexed.push(index({ label, keys: [key] }, phrases))
-  else
-    for (const [id, { label, key, phrases }] of Object.entries(textCommands))
-      indexed.push(index({ label, execute: id, keys: [key] }, phrases))
   return (query: string) => {
     const term = query.trim().toLowerCase()
     const key = keyName(term)

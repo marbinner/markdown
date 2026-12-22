@@ -1,9 +1,10 @@
 import { EditorView } from '@codemirror/view'
-import { liveMode } from '../editor/live'
+import { liveMode, renderAll } from '../editor/live'
 import { saveSettings, settings } from '../core/config'
 import { defaultSize, fontRange, widthRange, type Settings } from '../core/settings'
 import { setIcon } from './icons'
 import { $, dropdown, notify, type Item } from './ui'
+import { focusNote } from './viewport'
 
 const system = matchMedia('(prefers-color-scheme: dark)')
 export function appearance() {
@@ -27,7 +28,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
   const app = $('#app')
   const layoutButton = $('#layout')
   const icons = { live: 'NotebookPen', editor: 'SquarePen' } as const
-  const focus = () => view.focus()
+  const focus = () => focusNote(view)
   const maxWidth = () => {
     const source = $('#source')
     const taken =
@@ -40,25 +41,23 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     return clamp(source.clientWidth - taken, widthRange)
   }
 
-  function update() {
+  function update(chosen = false) {
     const { layout, alignment } = settings
     const before = app.dataset.layout
     app.dataset.layout = layout
     app.dataset.align = alignment
     view.requestMeasure()
     setIcon(layoutButton, icons[layout])
-    if (before !== layout) {
-      view.dispatch({
-        effects: [
-          liveMode.of(layout === 'live'),
-          EditorView.scrollIntoView(view.state.selection.main.head, { y: 'center' }),
-        ],
-      })
-    }
+    const mode = liveMode.of(layout === 'live')
+    const { head } = view.state.selection.main
+    if (before !== layout)
+      view.dispatch({ effects: [mode, EditorView.scrollIntoView(head, { y: 'center' })] })
+    // It may still end what a plugin shows instead.
+    else if (chosen) view.dispatch({ effects: mode })
   }
   function change(patch: Partial<Settings>) {
     saveSettings(patch)
-    update()
+    update('layout' in patch)
     focus()
   }
 
@@ -140,7 +139,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     return controls
   }
   layoutButton.onclick = () => {
-    const { layout } = settings
+    const layout = view.state.facet(renderAll) ? undefined : settings.layout
     dropdown(
       layoutButton,
       [

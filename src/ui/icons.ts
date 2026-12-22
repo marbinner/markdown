@@ -39,6 +39,18 @@ import {
   FolderOpen,
   FolderUp,
   Ellipsis,
+  ArrowLeft,
+  ArrowRightToLine,
+  ArrowUpRight,
+  Camera,
+  Glasses,
+  KeyboardOff,
+  Link,
+  List,
+  Pencil,
+  Redo2,
+  Sigma,
+  Undo2,
 } from 'lucide'
 const icons = {
   BookOpen,
@@ -79,6 +91,18 @@ const icons = {
   FolderOpen,
   FolderUp,
   Ellipsis,
+  ArrowLeft,
+  ArrowRightToLine,
+  ArrowUpRight,
+  Camera,
+  Glasses,
+  KeyboardOff,
+  Link,
+  List,
+  Pencil,
+  Redo2,
+  Sigma,
+  Undo2,
 } satisfies Record<string, IconNode>
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name], { 'aria-hidden': 'true' })

@@ -41,8 +41,11 @@ export type Plugin = {
   /** Shown in the list of plugins. */
   label: string
   description: string
-  /** Set to false to let people turn it on themselves. */
-  enabled?: boolean
+  /**
+   * Set to false to let people turn it on themselves, or to 'touch' to have it
+   * on from the start only where people use a finger, such as on a phone.
+   */
+  enabled?: boolean | 'touch'
   /** Command names are shared with Vim, so `template` also adds :template. */
   commands?: Record<string, PluginCommand>
   /**

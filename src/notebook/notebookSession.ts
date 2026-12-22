@@ -12,6 +12,7 @@ import type { Store } from './store'
 import type { Sync } from '../sync/sync'
 import { protectStorage } from './unload'
 import { $, dialog, notify } from '../ui/ui'
+import { focusNote } from '../ui/viewport'
 
 type SessionUI = {
   cm: ReturnType<typeof editor>
@@ -112,7 +113,7 @@ export function notebookSession(store: Store) {
           effects: EditorView.scrollIntoView(anchor, { y: 'center' }),
         })
       }
-      view.focus()
+      focusNote(view)
     }
     // Notes arrive one by one from a new device's first sync. Draw the list a
     // few times a second at most.
@@ -376,5 +377,5 @@ export function notebookSession(store: Store) {
       forward: () => travel(1),
     }
   }
-  return { list, current, path: () => selected, attach }
+  return { list, current, path: () => selected, canGoBack: history.canGoBack, attach }
 }

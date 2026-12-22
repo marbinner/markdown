@@ -115,15 +115,23 @@ export function dropdown(anchor: Anchor, items: (Item | false)[], controls?: HTM
   }
   if (controls) menu.append(controls)
   menu.showPopover()
-  const { left, top, bottom } = anchor.getBoundingClientRect()
+  opener = anchor
+  place()
+  menu.querySelector('button')?.focus()
+}
+let opener: Anchor | undefined
+function place() {
+  if (!opener || !menu.matches(':popover-open')) return
+  const { left, top, bottom } = opener.getBoundingClientRect()
   const { offsetWidth, offsetHeight } = menu
   // Open towards the middle of the window.
   const y = top > window.innerHeight / 2 ? top - offsetHeight - 6 : bottom + 6
   const inside = (at: number, room: number) => Math.max(6, Math.min(room - 8, at)) + 'px'
   menu.style.left = inside(left, window.innerWidth - offsetWidth)
   menu.style.top = inside(y, window.innerHeight - offsetHeight)
-  menu.querySelector('button')?.focus()
 }
+// The button moves when a phone turns or its keyboard closes.
+new ResizeObserver(place).observe($('#app'))
 // Windows sends this when the menu key goes up, after the menu has opened.
 menu.oncontextmenu = (e) => e.preventDefault()
 menu.onkeydown = (e) => {

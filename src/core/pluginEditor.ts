@@ -24,7 +24,7 @@ function noteText({ path, text }: Note): NoteText {
 
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
-  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
   store: Pick<Store, 'notes' | 'recent'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
@@ -38,7 +38,13 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
-  function create(scope: Scope) {
+  /** Commands can still ask for an edit while a plugin only shows the note. */
+  function locked() {
+    if (view.state.readOnly) notify('Go back to editing to change this note.')
+    return view.state.readOnly
+  }
+
+  function create(scope: Scope, refresh: () => void) {
     scope(() => defineMacros(scope, []))
     return {
       // Read
@@ -73,6 +79,8 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
 
       // Act
       open: openNote,
+      /** Whether the command `back` has somewhere to go. */
+      canGoBack: session.canGoBack,
       /**
        * Create a note and open it, with the cursor at an offset in its text.
        * A note that is there already opens as it is. A draft does not sync
@@ -84,6 +92,15 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         else addNote(path, text, options)
       },
       run: command,
+      /**
+       * Ask for `extensions` again when they should change. Don't register
+       * anything else in there then. The page stays where it is.
+       */
+      refresh() {
+        const place = view.scrollSnapshot()
+        refresh()
+        view.dispatch({ effects: place })
+      },
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
       /**
        * Define TeX macros such as `\R = \mathbb{R}`. They win over those in
@@ -93,6 +110,7 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
       focus: () => view.focus(),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {
+        if (locked()) return
         view.dispatch({
           ...view.state.changeByRange(({ from, to }) => ({
             changes: { from, to, insert: text },
@@ -106,6 +124,7 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
       },
       /** Change a part of the note as one undoable edit. The cursor stays where it is. */
       replace(changes: { from: number; to?: number; insert: string }) {
+        if (locked()) return
         const edit = view.state.changes(changes)
         view.dispatch({
           changes: edit,
@@ -118,6 +137,7 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
        * cursor goes to an offset in it, or to the line below.
        */
       insertBlock(markdown: string, cursor = markdown.length + 1) {
+        if (locked()) return
         const { doc, selection } = view.state
         const { from, to } = selection.main
         // Leave a blank line above. Quotes and lists that touch become one.
@@ -169,6 +189,18 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         $('#position').before(item)
         scope(() => item.remove())
         return item
+      },
+      /** Add a row of buttons below the bar at the bottom. */
+      bar(id: string, label: string) {
+        const element = document.createElement('div')
+        element.id = id
+        element.className = 'bar'
+        element.role = 'toolbar'
+        element.setAttribute('aria-label', label)
+        element.hidden = true
+        $('#app').append(element)
+        scope(() => element.remove())
+        return element
       },
       /** Add a panel left of the text. It floats above it on narrow screens. */
       panel(id: string, label: string) {

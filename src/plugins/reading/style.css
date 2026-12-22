@@ -1,0 +1,60 @@
+.cm-reading :is(.cm-gutters, .cm-cursorLayer, .cm-vimCursorLayer) {
+  display: none !important;
+}
+#editor .cm-reading .cm-activeLine {
+  background: none;
+}
+#editor .cm-reading .live-block a {
+  cursor: pointer;
+}
+/* The bar at the bottom tells about writing. */
+#app:has(.cm-reading) :is(#mode, #position) {
+  display: none;
+}
+.reading-sign {
+  --height: 36px;
+  position: relative;
+  z-index: 3;
+  align-self: flex-end;
+  /* It takes no room from the text. */
+  margin: calc(-14px - var(--height)) 14px 14px 0;
+  box-sizing: border-box;
+  height: var(--height);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font:
+    500 13px/1 Inter,
+    system-ui,
+    sans-serif;
+}
+.reading-sign :is(span, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 100%;
+}
+.reading-sign button {
+  border-radius: 999px;
+  color: var(--accent);
+}
+.reading-sign button[hidden] {
+  display: none;
+}
+.reading-sign svg {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .reading-sign {
+    --height: 44px;
+  }
+}
+#app:has(.cm-reading) ~ #toast {
+  margin-bottom: 52px;
+}

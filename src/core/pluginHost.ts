@@ -10,7 +10,7 @@ type Running = { editor: PluginEditor; extension: Extension; stop: () => void }
 type Host = {
   plugins: readonly Plugin[]
   enabled: (plugin: Plugin) => boolean
-  editor: (scope: Scope) => PluginEditor
+  editor: (scope: Scope, refresh: () => void) => PluginEditor
   extend: (extensions: Extension[]) => void
   notify: (text: string) => void
 }
@@ -39,7 +39,10 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
       }
     }
     try {
-      const editor = createEditor((cleanup) => cleanups.push(cleanup))
+      const editor = createEditor(
+        (cleanup) => cleanups.push(cleanup),
+        () => refresh(plugin),
+      )
       const extension = plugin.extensions?.(editor) ?? []
       const cleanup = plugin.start?.(editor)
       if (cleanup) cleanups.push(cleanup)
@@ -49,6 +52,12 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
       failed.add(plugin)
       fail(plugin, 'could not start', error)
     }
+  }
+  function refresh(plugin: Plugin) {
+    const state = running.get(plugin)
+    if (!state) return
+    state.extension = plugin.extensions?.(state.editor) ?? []
+    combine()
   }
   // Follow the order of the list, whichever was turned on last. Extensions can
   // clash with each other, which only shows once they are used together.
