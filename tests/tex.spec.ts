@@ -45,6 +45,10 @@ const pairs: Row[] = [
   ['$$\nx\n$$‸', '<Enter>', '$$\nx\n$$\n‸'],
   ['$$‸\nx\n$$', '<Enter>', '$$\n‸\nx\n$$'],
   ['', '$$<Enter>x$$', '$$\nx$$‸'],
+  // A bracket that stays open has no mark that ends up behind the equation below.
+  ['', '(see<Enter><Enter>$$x$$', '(see\n\n$$x$$‸'],
+  ['', '(a<Enter>b) c', '(a\nb) c‸'],
+  ['$$\n‸\n$$', '(a<Enter>b', '$$\n(a\nb‸)\n$$'],
   // Marks that belong to the next equation stay.
   ['$$\na\n$$\n‸\n$$\nb\n$$', '$$x$$', '$$\na\n$$\n$$x$$‸\n$$\nb\n$$'],
 ]
@@ -216,7 +220,7 @@ test('undo takes back a suggestion, and then the marks that came with the typing
   expect(await written(page)).toBe('‸')
 })
 
-test('marks wrap a selection, and pasted or composed text stays as it is', async ({ page }) => {
+test('marks wrap a selection, and pasted text stays as it is', async ({ page }) => {
   await open(page, false)
   for (const [key, wrapped] of Object.entries({
     $: '$a b$',
@@ -240,7 +244,10 @@ test('marks wrap a selection, and pasted or composed text stays as it is', async
   await put(page, '', false)
   await page.keyboard.insertText('$\\left(x')
   expect(await text(page)).toBe('$\\left(x')
+})
 
+test('composed text stays as it is', { tag: '@chromium' }, async ({ page }) => {
+  await open(page, false)
   await put(page, '', false)
   const client = await page.context().newCDPSession(page)
   for (const text of ['(', '(か', '(漢'])

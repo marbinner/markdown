@@ -51,9 +51,10 @@ test('a long list is matched quickly and completely', () => {
   const words = Array.from({ length: 3000 }, (_, i) => `the item ${i} of the list`)
   const source = words.map((text) => `- *${text}*`).join('\n')
   const rendered = '\n' + words.join('\n') + '\n'
-  const start = performance.now()
+  // Time on the processor, so that a busy machine does not matter.
+  const start = process.cpuUsage()
   const spans = align(rendered, source)
-  assert.ok(performance.now() - start < 1000)
+  assert.ok(process.cpuUsage(start).user < 1000_000)
   for (const [i, { from }] of spans.entries())
     if (rendered[i].trim()) assert.equal(source[from], rendered[i])
   assert.equal(sourceOf(rendered, source, words[2999]), words[2999])

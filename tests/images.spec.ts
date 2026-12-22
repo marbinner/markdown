@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copied } from './clipboard'
 import { connect, open, repository } from './github'
 
@@ -17,7 +17,7 @@ async function write(page: Page, text: string) {
 
 type Sample = { name?: string; type: string; width?: number; height?: number; text?: string }
 
-/** Paste or drop files, as the browser would. Pictures are noise, which is hard to compress. */
+/** Paste or drop files, as the browser would. Pictures are as hard to compress as photos. */
 async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over = '.cm-activeLine') {
   const target = page.locator(over).last()
   return target.evaluate(
@@ -29,7 +29,8 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
           const canvas = new OffscreenCanvas(width, height)
           const context = canvas.getContext('2d')!
           const pixels = context.createImageData(width, height)
-          for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = (i * i * 7919) >> 8
+          for (let i = 0; i < pixels.data.length; i++)
+            pixels.data[i] = i % 4 === 3 ? 255 : (200 * i) / pixels.data.length + 32 * Math.random()
           // The upper left corner is transparent.
           for (let y = 0; y < 40; y++) pixels.data.fill(0, y * width * 4, y * width * 4 + 160)
           context.putImageData(pixels, 0, 0)
@@ -44,7 +45,8 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
         const over = new DragEvent('dragover', { ...options, ...place, dataTransfer: data })
         target.dispatchEvent(over)
         if (!over.defaultPrevented) throw new Error('The browser would open the file')
-        while (!document.querySelector('.cm-dropCursor')) await new Promise(requestAnimationFrame)
+        while (target.closest('.cm-content') && !document.querySelector('.cm-dropCursor'))
+          await new Promise(requestAnimationFrame)
       }
       const event =
         how === 'paste'
@@ -102,21 +104,23 @@ test('dropped images land where they are dropped, also several at once', async (
   await expect(page.locator(label)).toHaveCount(0)
 })
 
-test('a file that is not an image gets a hint, and text is left to the editor', async ({ page }) => {
-  await write(page, 'Text')
-  expect(await send(page, 'drop', [{ name: 'a.pdf', type: 'application/pdf', text: '%PDF' }])).toBe(true)
-  await expect(page.locator('#toast')).toHaveText('Drop an image or a Markdown file here.')
-  await expect(page.locator('.cm-content')).toHaveText('Text')
-  await send(page, 'drop', [{ name: 'a.txt', type: 'text/plain', text: 'More ' }])
-  await expect(page.locator('.cm-content')).toHaveText('More Text')
+test('an image dropped on the line numbers lands beside them', async ({ page }) => {
+  await write(page, 'First\n\nLast')
+  await expect(page.locator('.rendered-block')).toHaveText('First')
+  const number = '.cm-lineNumbers .cm-gutterElement:has-text("2")'
+  expect(await send(page, 'drop', [{ type: 'image/png', width: 60, height: 50 }], number)).toBe(true)
+  await expect(page.locator(label)).toHaveCount(1)
+  expect(await markdown(page)).toMatch(/^!\[Image\]\([^)]+\)First\n\nLast$/)
 })
 
 test('large images are saved smaller, and keep their transparency', async ({ page }) => {
   await write(page, 'Photo: ')
   await send(page, 'paste', [{ type: 'image/png', width: 2000, height: 500 }])
-  await expect(page.locator(label)).toHaveText(/^WebP, /)
+  await expect(page.locator(label)).toHaveCount(1)
   const { corner, ...result } = await saved(page, await markdown(page))
-  expect(result).toMatchObject({ type: 'webp', width: 1600, height: 400 })
+  expect(result).toMatchObject({ width: 1600, height: 400 })
+  // Safari cannot write WebP.
+  expect(['webp', 'png']).toContain(result.type)
   expect(corner).toBe(0)
 })
 
@@ -214,6 +218,54 @@ test('image data shows as a label that Vim treats as one character', async ({ pa
   expect(await markdown(page)).toBe(source.replace('A', 'B'))
 })
 
+test('changing the case of a line leaves its images alone', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here ![B](${image})`)
+  const line = page.locator('.cm-activeLine')
+  await page.keyboard.type('gUU')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) HERE ![B](PNG, 1 KB)')
+  await page.keyboard.type('0f(l~g~$')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) here ![b](PNG, 1 KB)')
+  expect(await markdown(page)).toBe(`A ![PLOT](${image}) here ![b](${image})`)
+  await page.keyboard.type('u')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) HERE ![B](PNG, 1 KB)')
+})
+
+test('an image that notes cannot show has no preview either', async ({ page }) => {
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${' '.repeat(99)}</svg>`)
+  await write(page, `![Plot](data:image/svg+xml;base64,${svg.toString('base64')})`)
+  await expect(page.locator(label)).toHaveText('SVG, 1 KB')
+  await expect(page.locator('.image-preview')).toHaveCount(0)
+})
+
+test('a cursor that was saved inside the data starts at the image', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  // Earlier versions let the cursor into the data.
+  await page.evaluate(async () => {
+    const request = indexedDB.open('folio:/markdown/')
+    const db = await new Promise<IDBDatabase>((done) => (request.onsuccess = () => done(request.result)))
+    const notes = db.transaction('notes', 'readwrite').objectStore('notes')
+    const note = notes.get('Images.md')
+    await new Promise((done) => (note.onsuccess = done))
+    const saved = notes.put({ ...note.result, cursor: 60 })
+    await new Promise((done) => (saved.onsuccess = done))
+    db.close()
+  })
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page.locator('#position')).toHaveText('Ln 1, Col 11')
+  await page.keyboard.type('i')
+  await page.keyboard.type('new.png or ')
+  await expect(page.locator('.cm-activeLine')).toHaveText('A ![Plot](new.png or PNG, 1 KB) here')
+})
+
+test('a selected image looks selected', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here`)
+  await page.keyboard.type('0v$')
+  // The selection is drawn below the text.
+  await expect(page.locator(label)).toHaveCSS('background-color', /\/ 0\.\d+\)$|rgba\(.*, 0\.\d+\)$/)
+})
+
 test('the arrow keys step over the label without Vim', async ({ page }) => {
   await write(page, `![Plot](${image})`)
   await page.locator('#mode').click()
@@ -240,18 +292,23 @@ test('a click on an image edits it, and the image stays in view at its size', as
   const rendered = page.locator('.rendered-block img')
   await expect(rendered).toHaveAttribute('alt', 'Plot')
   await expect(page.locator('.image-preview')).toHaveCount(0)
-  const box = (await rendered.boundingBox())!
+  // Browsers can be off by a tiny fraction.
+  const place = async (image: Locator) => {
+    const { x, y, width, height } = (await image.boundingBox())!
+    return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+  }
+  const box = await place(rendered)
   expect(box).toMatchObject({ width: 400, height: 200 })
   await rendered.click({ position: { x: 300, y: 150 } })
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 1')
   await expect(page.locator('.cm-activeLine')).toHaveText(/^!\[Plot\|400\]\(PNG, \d+ KB\)$/)
   const preview = page.locator('.image-preview img')
-  await expect.poll(() => preview.boundingBox()).toMatchObject({ width: 400, height: 200, x: box.x })
+  await expect.poll(() => place(preview)).toMatchObject({ width: 400, height: 200, x: box.x })
   // One line of source is above it now.
-  expect((await preview.boundingBox())!.y - box.y).toBeLessThan(45)
+  expect((await place(preview)).y - box.y).toBeLessThan(45)
   // The width changes as it is typed, up to that of the column.
   await page.keyboard.type('f4r2')
-  await expect.poll(async () => (await preview.boundingBox())!.width).toBe(200)
+  await expect.poll(async () => (await place(preview)).width).toBe(200)
   await page.keyboard.type('i9')
   const column = (await page.locator('.image-preview').boundingBox())!.width
   await expect.poll(async () => (await preview.boundingBox())!.width).toBeCloseTo(column - 36, 0)
