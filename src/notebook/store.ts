@@ -109,8 +109,9 @@ export async function openStore() {
       }
       try {
         localStorage.removeItem('lastNote')
+        localStorage.removeItem(dbName + 'folders') // Names from the file sidebar
       } catch {
-        // A blocked legacy store cannot undo a committed database clear.
+        // A blocked store cannot undo a committed database clear.
       }
     },
     async opened(path: string) {
