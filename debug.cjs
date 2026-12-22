@@ -1,7 +1,7 @@
 const { chromium } = require('@playwright/test'); const { spawn } = require('child_process')
 ;(async () => {
   const srv = spawn('npx', ['vite','preview','--port','4421','--strictPort','--bypass-lock'], { stdio: 'ignore', detached: true }); await new Promise(r => setTimeout(r, 4000))
-  const wide = Array.from({ length: 20 }, (_, i) => 'x_{' + i + '}').join(' + ')
+  const wide = Array.from({ length: 30 }, (_, i) => 'x_{' + i + '}').join(' + ')
   const measure = (page, sel) => page.locator(sel + ' .katex-display').evaluateAll(ds => ds.map(d => { const r = e => { const b = e.getBoundingClientRect(); return [b.left, b.right].map(x => +x.toFixed(1)) }; const all = s => [...d.querySelectorAll(s)].map(r); const st = getComputedStyle(d); return { display: r(d), katex: r(d.querySelector('.katex')), html: r(d.querySelector('.katex-html')), pad: getComputedStyle(d.querySelector('.katex-html')).padding, base: all('.katex-html > .katex-base'), tag: all('.katex-tag'), last: all('.katex-tag > *'), num: all('.katex-tag :is(.equation-number, .text)'), numSize: [...d.querySelectorAll('.katex-tag :is(.equation-number, .text)')].map(e => getComputedStyle(e).fontSize + ' ' + getComputedStyle(e).fontFamily), style: d.getAttribute('style'), size: st.fontSize } }))
   try {
     const b = await chromium.launch(); console.log(b.version())
