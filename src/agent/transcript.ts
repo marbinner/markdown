@@ -1,6 +1,7 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { allMacros } from '../core/macros'
+import { activePlugins } from '../core/syntax'
 import { renderer } from '../render/render'
 import { traceChannel } from '../notebook/store'
 import { plain, reasoning } from './context'
@@ -105,8 +106,8 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
   const queue = get('#chat-queue')
   let shown = 80
   let hasEarlier = false
-  let macros = allMacros()
-  let render = renderer(macros)
+  let rules: Parameters<typeof renderer> = [allMacros(), activePlugins()]
+  let render = renderer(...rules)
   let saved: number | undefined
   let beforeSearch: number | undefined
   // An undefined position follows the latest reply. Otherwise keep the
@@ -288,11 +289,11 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     restore(top)
   }
   function configure() {
-    const next = allMacros()
-    if (next === macros) return
+    const next: typeof rules = [allMacros(), activePlugins()]
+    if (String(next) === String(rules)) return
     const top = position()
-    macros = next
-    render = renderer(macros)
+    rules = next
+    render = renderer(...rules)
     draw()
     restore(top)
   }

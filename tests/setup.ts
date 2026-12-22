@@ -4,7 +4,8 @@ import { registerHooks } from 'node:module'
 // imports without an extension and turns stylesheets into side effects.
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.endsWith('.css')) return { url: 'data:text/javascript,', shortCircuit: true }
+    if (/\.css(\?inline)?$/.test(specifier))
+      return { url: 'data:text/javascript,export default ""', shortCircuit: true }
     if (!specifier.startsWith('.')) return next(specifier, context)
     for (const suffix of ['', '.ts', '/index.ts']) {
       try {

@@ -6,6 +6,11 @@ const layout =
 export function mountPage(html: string) {
   const article = document.createElement('article')
   article.innerHTML = html
+  // Some parts only help while writing. Their data can still name the page.
+  for (const part of article.querySelectorAll<HTMLElement>('.live-only')) {
+    Object.assign(article.dataset, part.dataset)
+    part.remove()
+  }
   article.style.cssText = layout
   document.body.append(article)
   return article
