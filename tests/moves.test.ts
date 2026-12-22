@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { moveLinks, prepareLinks } from '../src/notebook/links.ts'
 import { folderName, folderOf, moved, notesAt, planMove, restored } from '../src/notebook/moves.ts'
 import { retired, type Note } from '../src/notebook/notebook.ts'
-import { uploadOne, uploads, type Remote } from '../src/sync/reconcile.ts'
+import { reconcile, uploadOne, uploads, type Remote } from '../src/sync/reconcile.ts'
 
 const notebook = (...paths: string[]) =>
   new Map(paths.map((path): [string, Note] => [path, { path, text: path, cursor: 0 }]))
@@ -120,6 +120,49 @@ test('a move that is undone at any stage of a sync leaves one file on GitHub', a
     assert.deepEqual([...files.keys()], ['a/N.md'], 'after ' + stage)
     assert.deepEqual([...notes.keys()], ['a/N.md'], 'after ' + stage)
     assert.equal(notes.get('a/N.md')!.dirty, false)
+  }
+})
+
+test('a note comes back even if the reply about its deletion got lost', async () => {
+  for (const change of ['deletion', 'move']) {
+    const files = new Map([['a/N.md', 'v1']])
+    const original: Note = { path: 'a/N.md', text: 'text', cursor: 0, base: 'v1' }
+    const notes = new Map([[original.path, original]])
+    const apply = async (...changes: Note[]) => {
+      for (const note of changes)
+        if (note.deleted && !note.dirty) notes.delete(note.path)
+        else notes.set(note.path, note)
+    }
+    let connected = false
+    const api: Remote = {
+      tree: async () => files,
+      read: async () => 'text',
+      async write({ path, base, deleted }) {
+        assert.equal(files.get(path), base, path)
+        if (!deleted) files.set(path, 'v2')
+        else files.delete(path)
+        if (deleted && !connected) throw new Error('Connection lost')
+        return files.get(path)
+      },
+    }
+    if (change === 'move') {
+      await apply(moved(original, 'b/N.md'), retired(original))
+      await uploadOne(notes, api, apply)
+    } else await apply(retired(original))
+    await assert.rejects(uploadOne(notes, api, apply), /Connection lost/)
+
+    const gone = notes.get('a/N.md')
+    if (change === 'move') {
+      const copy = notes.get('b/N.md')!
+      await apply(moved(copy, 'a/N.md', gone), retired(copy))
+    } else await apply(restored(original, gone))
+    connected = true
+    do {
+      await reconcile(notes, api, apply)
+      await uploadOne(notes, api, apply)
+    } while (uploads(notes).length)
+    assert.deepEqual([...notes.keys()], ['a/N.md'], change)
+    assert.deepEqual([...files.keys()], ['a/N.md'], change)
   }
 })
 
