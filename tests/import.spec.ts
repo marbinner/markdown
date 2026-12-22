@@ -306,6 +306,11 @@ test('files and folders can be dropped anywhere, except for pictures', async ({ 
   // The text decides what to do with a picture.
   expect(await drop([['photo.png', 'image/png']])).toEqual({ visible: false, reached: true })
   await expect(filename(page)).toHaveText('Dropped.md')
+  // Other files get an answer.
+  expect(await drop([['paper.pdf', 'application/pdf']])).toEqual({ visible: true, reached: false })
+  await expect(page.locator('#toast')).toHaveText(
+    'No notes to import. paper.pdf is not Markdown or text.',
+  )
 })
 
 test('a dropped folder is imported like a picked one', { tag: '@chromium' }, async ({ page }, info) => {

@@ -13,7 +13,7 @@ import {
   referencePattern,
 } from './equations.ts'
 import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
-import { imageSize } from './images.ts'
+import { imageSize, isShown } from './images.ts'
 export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number; number?: string }
@@ -249,8 +249,7 @@ function drawing(
     const src = String(tokens[i].attrGet('src') || '')
     const { alt: text, width } = imageSize(tokens[i].content)
     const alt = md.utils.escapeHtml(text)
-    if (src === 'gaussian.svg' || /^data:image\/(png|gif|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src))
-      return `<img src="${src}" alt="${alt}"${width ? ` width="${width}"` : ''}>`
+    if (isShown(src)) return `<img src="${src}" alt="${alt}"${width ? ` width="${width}"` : ''}>`
     return '<span class="image-placeholder">[Image: ' + alt + ']</span>'
   }
   md.renderer.rules.link_open = (tokens, i, opts, _env, self) => {

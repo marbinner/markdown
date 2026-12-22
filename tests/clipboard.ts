@@ -33,3 +33,10 @@ export async function copied(page: Page) {
     return copied!
   })
 }
+
+/** Let the page copy with a button. Some versions of Chromium ask first, and only Chromium has this permission. */
+export async function allowCopying(page: Page) {
+  const context = page.context()
+  if (context.browser()?.browserType().name() === 'chromium')
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+}

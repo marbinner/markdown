@@ -146,9 +146,10 @@ test('a number sign is a sign, and # with a digit is an argument', () => {
 
 test('a long note with nothing but broken definitions is read quickly', () => {
   const text = '\\newcommand{\\a}{\n\\b = {\n'.repeat(50_000)
-  const start = performance.now()
+  // Time on the processor, so that a busy machine does not matter.
+  const start = process.cpuUsage()
   assert.equal(readDefinitions(text).mistakes.length, 100_000)
-  assert.ok(performance.now() - start < 3000)
+  assert.ok(process.cpuUsage(start).user < 3000_000)
 })
 
 test('macros from plugins win over config.json until they are taken back', (t) => {

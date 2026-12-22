@@ -117,9 +117,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   const vimKeys = () => (enabled ? vim() : [])
   function state(n: Note) {
-    return EditorState.create({
+    const created = EditorState.create({
       doc: n.text,
-      selection: { anchor: Math.min(n.cursor, lineFeeds(n.text).length) },
       extensions: [
         EditorState.allowMultipleSelections.of(true),
         vimMode.of(vimKeys()),
@@ -177,6 +176,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         }),
       ],
     })
+    // Move the cursor there, so that it follows the same rules as later. Earlier
+    // versions could leave it inside the data of an image.
+    return created.update({
+      selection: { anchor: Math.min(n.cursor, created.doc.length) },
+      annotations: Transaction.addToHistory.of(false),
+    }).state
   }
   const view = new MarkdownView({ state: state(note), parent })
   let mode = ''
