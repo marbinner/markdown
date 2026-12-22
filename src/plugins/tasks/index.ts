@@ -2,7 +2,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { liveBlocks, rendered } from '../../editor/live'
+import { rendered } from '../../editor/live'
 import { lineFeeds } from '../../notebook/notebook'
 import type { Block } from '../../render/render'
 import style from './style.css?inline'
@@ -12,9 +12,11 @@ import { toggleBox, toggleTask } from './toggle'
 // Tick a box in the rendered text. Take the click before the block does, which
 // would open its source.
 function clicks(editor: PluginEditor) {
-  let blocks: readonly Block[] = []
-  editor.onRender((next) => (blocks = next))
+  // The blocks on the screen, or none while newer ones are on their way.
+  let blocks: Block[] = []
+  editor.onRender((next) => (blocks = [...next]))
   editor.on('note.opened', () => (blocks = []))
+  editor.on('document.changed', () => (blocks = []))
 
   function tick(view: EditorView, box: HTMLElement) {
     const { doc } = view.state
@@ -25,20 +27,18 @@ function clicks(editor: PluginEditor) {
     const change = toggleBox(text, from)
     if (!change) return
     // An edited block shows its source until it is rendered again. Draw the
-    // new box right away, unless other edits are still being rendered.
-    const { pending } = view.state.field(liveBlocks)
-    if (!pending) {
-      const done = change.insert === 'x'
-      const swap = (html: string) => html.replace(taskBox(!done, offset), taskBox(done, offset))
-      blocks = blocks.map((block) =>
-        block.line === first - 1 ? { ...block, html: swap(block.html) } : block,
-      )
-    }
+    // new box right away instead.
+    const done = change.insert === 'x'
+    const next = blocks.map((block) => {
+      if (block.line !== first - 1) return block
+      return { ...block, html: block.html.replace(taskBox(!done, offset), taskBox(done, offset)) }
+    })
     view.dispatch({
       changes: change,
-      effects: pending ? [] : rendered.of([...blocks]),
+      effects: next.length ? rendered.of(next) : [],
       annotations: isolateHistory.of('full'),
     })
+    blocks = next
   }
   return ViewPlugin.define((view) => {
     let pressed: Element | undefined

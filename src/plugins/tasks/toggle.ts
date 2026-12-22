@@ -22,9 +22,9 @@ export function toggleBox(line: string, start: number): Change | undefined {
 /** The change for the list item around an offset. An item without a box gets one. */
 export function toggleTask(text: string, offset: number): Change | undefined {
   const { start, line } = lineAt(text, offset)
-  // The first word can be in a deeper list than the space in front of it.
-  const word = start + line.search(/[^ \t>]|$/)
-  let node = markdownLanguage.parser.parse(text).resolveInner(word, 1)
+  // One line can start several lists, as in "- - text". Its text is in the last.
+  const words = start + markers.exec(line)![0].length
+  let node = markdownLanguage.parser.parse(text).resolveInner(words, -1)
   while (node.name !== 'ListItem') {
     if (!node.parent) return undefined
     node = node.parent
@@ -32,6 +32,6 @@ export function toggleTask(text: string, offset: number): Change | undefined {
   const item = lineAt(text, node.from)
   const box = toggleBox(item.line, item.start)
   if (box) return box
-  const [prefix] = markers.exec(item.line)!
-  return { from: item.start + prefix.length, insert: /[ \t]$/.test(prefix) ? '[ ] ' : ' [ ] ' }
+  const [marker] = /^\s*\S+[ \t]*/.exec(item.line.slice(node.from - item.start))!
+  return { from: node.from + marker.length, insert: /[ \t]$/.test(marker) ? '[ ] ' : ' [ ] ' }
 }

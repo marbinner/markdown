@@ -75,6 +75,7 @@ test('the command ticks the item at the cursor or gives it a box', () => {
   assert.equal(toggled('- [ ] one\n\n  more te|xt'), '- [x] one\n\n  more text')
   assert.equal(toggled('> 1. on|e'), '> 1. [ ] one')
   assert.equal(toggled('- - on|e'), '- - [ ] one')
+  assert.equal(toggled('- a\n  - > on|e'), '- a\n  - [ ] > one')
   assert.equal(toggled('- |'), '- [ ] ')
   assert.equal(toggled('-|'), '- [ ] ')
   assert.equal(toggled('|Text'), undefined)

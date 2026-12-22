@@ -212,6 +212,40 @@ test('a box works right after a note opens and while other edits are drawn', asy
   await expect(page.locator('.cm-line').first()).toHaveText('Top changed')
 })
 
+test('a box in a note that was open before works at once, and the rest stays drawn', async ({
+  page,
+}) => {
+  await start(page, list + '\n\nMore')
+  await expect(boxes(page)).toHaveCount(4)
+  await run(page, 'e Other')
+  await expect(page.locator('#filename')).toHaveText('Other.md')
+  // Click as soon as the note is back, before it is drawn again.
+  await page.evaluate(() => {
+    const page = window as unknown as {
+      blocks: number[]
+      markdownEditor: { subscribe(listener: (event: { type: string }) => void): void }
+    }
+    const count = () => page.blocks.push(document.querySelectorAll('.live-block').length)
+    page.blocks = []
+    page.markdownEditor.subscribe(({ type }) => {
+      if (type !== 'note.opened') return
+      queueMicrotask(() => {
+        const box = document.querySelectorAll<HTMLElement>('.live-block .task-box')[3]
+        const at = { bubbles: true, cancelable: true }
+        count()
+        box.dispatchEvent(new MouseEvent('mousedown', at))
+        box.dispatchEvent(new MouseEvent('click', at))
+        count()
+      })
+    })
+  })
+  await run(page, 'previous')
+  await expect.poll(() => ticks(page)).toEqual([false, false, true, true])
+  // Only the block with the box may show its source for a moment.
+  const [before, after] = await page.evaluate(() => (window as unknown as { blocks: number[] }).blocks)
+  expect(after).toBe(before - 1)
+})
+
 test('the keyboard ticks the item at the cursor and makes new tasks', async ({ page }) => {
   await start(page, list)
   const line = page.locator('.cm-activeLine')
