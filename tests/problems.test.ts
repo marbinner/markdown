@@ -29,6 +29,15 @@ test('messages from the browser keep names from the code and nothing from a note
       new RangeError('Invalid position 12 in document of length 10'),
       'Invalid position 12 in document of length 10',
     ],
+    // Any other note could be the source of these.
+    [
+      new TypeError("Cannot use 'in' operator to search for 'x' in Every compact space"),
+      'Cannot use … operator to search for …',
+    ],
+    [
+      new TypeError("Cannot assign to read only property 'x1' of string 'Compactness'"),
+      "Cannot assign to read only property 'x1' of string …",
+    ],
     // The same word is in the note, so it may come from there.
     [
       new TypeError("Cannot read properties of undefined (reading 'salary')"),
@@ -40,7 +49,7 @@ test('messages from the browser keep names from the code and nothing from a note
     ],
     [
       new TypeError("Cannot use 'in' operator to search for 'a' in Let G be a finite group."),
-      'Cannot use … operator to search for … in …',
+      'Cannot use … operator to search for …',
     ],
   ]
   for (const [error, expected] of cases) assert.equal(clean(error), expected)

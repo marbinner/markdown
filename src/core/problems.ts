@@ -79,11 +79,14 @@ export function cleanMessage(error: unknown, { names, text }: Private, home: str
       )
   if (/\.md\b/i.test(clean)) return hidden // A note that is gone by now.
 
-  // Browsers quote names from the code. Everyone else may quote a note.
+  // Browsers quote names from the code, and in these two cases also any text.
+  // Everyone else may quote a note.
   if (isBug(error))
-    clean = clean.replace(/(?<!\w)["'`“‘]([\w$.[\]()]+)["'`”’](?!\w)/g, (_, code) =>
-      note.includes(code) ? hidden : `‹${code}›`,
-    )
+    clean = clean
+      .replace(/( to search for| (?:on|of) string) .*/, '$1 ' + hidden)
+      .replace(/(?<!\w)["'`“‘]([\w$.[\]()]+)["'`”’](?!\w)/g, (_, code) =>
+        note.includes(code) ? hidden : `‹${code}›`,
+      )
   else clean = clean.split(':')[0]
   clean = clean.replace(/(?<!\w)["'`“‘].*["'`”’]|(?<!\w)["'`“‘].*/, hidden)
 

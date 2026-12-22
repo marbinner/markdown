@@ -327,7 +327,8 @@ export function notebookSession(store: Store) {
       return saved(action)
     }
     async function undoMove() {
-      if (!takeBack) return notify('Nothing to undo. Use :recover for notes you deleted earlier.')
+      if (!takeBack)
+        return notify('Nothing to undo. Search the commands for “recover” to find deleted notes.')
       const run = takeBack
       takeBack = undefined
       try {
