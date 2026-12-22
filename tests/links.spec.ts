@@ -126,3 +126,29 @@ test('exported pages have working heading links', async ({ page }) => {
     'the-end-1',
   ])
 })
+
+test('renaming a widely linked note keeps the earlier drafts of other notes', async ({ page }) => {
+  await note(page, 'Thesis', 'A long first draft that matters\n\n' + 'More words\n'.repeat(20))
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.keyboard.type('ggdG')
+  await expect(page.locator('.cm-content')).not.toContainText('draft')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.locator('#upload').setInputFiles(
+    Array.from({ length: 60 }, (_, i) => ({
+      name: 'Note ' + i + '.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('See [notation](Notation.md)'),
+    })),
+  )
+  await expect(page.locator('#filename')).toHaveText('Note 59.md')
+  await note(page, 'Notation', 'Symbols')
+  await rename(page, 'Reference/Notation')
+  await expect(page.locator('#relink')).toContainText('Update links in 60 other notes')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Reference/Notation.md')
+  await expect(page.locator('dialog')).toBeHidden()
+  await page.keyboard.type(':recover')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('dialog')).toContainText('Thesis.md')
+  await expect(page.locator('dialog')).not.toContainText('Note 1.md')
+})

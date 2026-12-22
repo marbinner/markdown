@@ -6,7 +6,13 @@ import { expired, type Kept } from './retention'
 import { handedOff } from './unload'
 
 export type Snapshot = { path: string; text: string; time: number; deleted: boolean }
-export type Pending = { entry?: Change | Undo; notes: Note[]; before: (Note | undefined)[] }
+export type Pending = {
+  entry?: Change | Undo
+  notes: Note[]
+  before: (Note | undefined)[]
+  /** Notes where a rename changed only link addresses. */
+  relinked?: string[]
+}
 type Database = Awaited<ReturnType<typeof openDatabase>>
 
 // Cursor movement is local to each editor. A delayed cursor save must never
@@ -62,12 +68,13 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   // so a read/compare/write cannot hold up the next unload-time save.
   const writer = crypto.getRandomValues(new Uint32Array(2)).join('-')
   let sequence = 0
-  async function writeBatch(entry: Change | Undo | undefined, changes: Note[]) {
+  async function writeBatch(entry: Change | Undo | undefined, changes: Note[], relinked?: string[]) {
     const batch = changes.map((n) => ({ ...n }))
     const intent = {
       entry,
       notes: batch,
       before: batch.map((n) => latest.get(n.path) ?? saved.get(n.path)),
+      relinked,
     }
     const key = Date.now() + '-' + writer + '-' + String(++sequence).padStart(12, '0')
     unconfirmed.set(key, intent)
@@ -195,9 +202,12 @@ async function applyBatch(
       }
       // Store a bounded recovery history in the same transaction as the
       // overwrite. Always checkpoint deletions, bulk edits and agent writes.
+      // Skip changed link addresses. Renaming the note back reverses them, and
+      // a copy of every linking note would push out drafts of all the others.
       const previous = note.deleted && note.text ? note.text : visible(disk)?.text
       if (
         previous &&
+        !intent.relinked?.includes(path) &&
         (note.deleted || previous !== note.text) &&
         (note.deleted ||
           entry ||

@@ -117,7 +117,7 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 - Type `[label](` and choose a note with **Tab**. Use `:backlinks` to find incoming links.
 - Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Web pages open in a new tab.
 - Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
-- When you rename or move a note, the dialog offers to update the links to it. Earlier versions stay available with `:recover`.
+- When you rename or move a note, the dialog offers to update the links to it. To reverse that, rename the note back.
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
 - Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.
 

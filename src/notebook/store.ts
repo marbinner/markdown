@@ -127,10 +127,17 @@ export async function openStore() {
       }
     },
     async apply(...changes: Note[]) {
+      await this.save(changes)
+    },
+    /** Save a rename. `relinked` names the notes where only link addresses changed. */
+    async rename(changes: Note[], relinked: string[]) {
+      await this.save(changes, relinked)
+    },
+    async save(changes: Note[], relinked?: string[]) {
       // An agent edit is visible immediately. If its transaction failed,
       // retry the undo record with every affected file, using any newer text.
       const retry = this.failedEdit
-      if (!retry) return this.commit(undefined, ...changes)
+      if (!retry) return this.write(undefined, changes, relinked)
       this.failedEdit = undefined
       const batch = new Map(changes.map((note) => [note.path, note]))
       for (const [path, original] of this.failed)
@@ -139,6 +146,9 @@ export async function openStore() {
       traceChannel?.postMessage('append')
     },
     async commit(entry: Change | Undo | undefined, ...changes: Note[]) {
+      await this.write(entry, changes)
+    },
+    async write(entry: Change | Undo | undefined, changes: Note[], relinked?: string[]) {
       // Update the in-memory notebook synchronously. A failed transaction
       // stays visible until every affected path has been successfully saved.
       for (const note of changes) {
@@ -146,7 +156,7 @@ export async function openStore() {
         else notes.set(note.path, note)
       }
       try {
-        await writeBatch(entry, changes)
+        await writeBatch(entry, changes, relinked)
         for (const note of changes) this.failed.delete(note.path)
       } catch (error) {
         if (entry) this.failedEdit = entry

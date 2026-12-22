@@ -170,6 +170,7 @@ export function notebookSession(store: Store) {
       // buffer and its pending autosave alone in that case.
       if (active) local.cancel()
       const changes: Note[] = [{ ...note, dirty: !!note.base, deleted: true }]
+      const relinked: string[] = []
       if (destination) {
         const texts = updateLinks ? moveLinks(list(), note.path, destination) : new Map<string, string>()
         const text = texts.get(note.path) ?? note.text
@@ -178,10 +179,12 @@ export function notebookSession(store: Store) {
         const copy = { ...note, text, path: destination, dirty: true, base: undefined, example: false }
         changes.unshift(copy)
         for (const [path, text] of texts)
-          if (path !== note.path)
+          if (path !== note.path) {
             changes.push({ ...notes.get(path)!, text, dirty: true, example: false })
+            relinked.push(path)
+          }
       }
-      const saved = store.apply(...changes).catch(failSave)
+      const saved = store.rename(changes, relinked).catch(failSave)
       sync.edit()
       history.move(note.path, destination)
       if (destination) cm.remember(destination)
