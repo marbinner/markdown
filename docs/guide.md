@@ -129,7 +129,7 @@ The preview stays while you type `align`, `cases`, matrices and other environmen
 
 - In a formula, type a backslash and a letter or two, such as `\al`, and choose a command with **Tab** or **Enter**. Your own macros are in the list, too. **Tab** then moves to the next argument, out of brackets, to the next cell and finally out of the formula.
 - Type `$$` and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
-- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as $5 and intervals such as [0,1) stay as you type them. Select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
+- Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. Select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
 - Type `\eqref{` or `\ref{` to choose one of the labels in the note.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
 
