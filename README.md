@@ -11,7 +11,8 @@ A keyboard-first Markdown editor for mathematical notes. It runs in the browser,
 - **Live view.** You see formatted text, and the paragraph you are in shows its Markdown. The saved file is always plain Markdown.
 - **Math.** Previews while you type, suggestions for TeX commands, your own macros, numbered equations and references, theorem blocks.
 - **Vim** keys that you can remap, or none at all. Everything is also in the command palette under **Ctrl P**.
-- **Finding things.** One search box for names and text, links between notes with backlinks, and a heading outline.
+- **Connected notes.** One search box for names and text, links and equation references across notes with a preview on hover, backlinks, folders and a heading outline.
+- **Reading view.** The finished text of a note, safe from accidental edits. On a phone or tablet, writing gets a row of keys for math.
 - **Sync** through a private GitHub repository. Edits from two devices are combined, and you decide where they clash.
 - **An agent** that answers questions about your notes and edits them on request, with your own OpenRouter key.
 - **Plugins.** Most features are small plugins that you can turn off.
