@@ -35,6 +35,8 @@ import { appearance, hint, workspace } from './ui/workspace'
 import { editorEvents, exposeEditor } from './core/events'
 import { pluginEditors } from './core/pluginEditor'
 import { pluginHost } from './core/pluginHost'
+import { explain, isBug, logProblem, watchProblems } from './core/problems'
+import { showReport } from './ui/report'
 
 // "export pdf" and its siblings run `export` with an argument.
 type Handler = Exclude<CoreCommand, `${string} ${string}`>
@@ -55,6 +57,14 @@ export async function start() {
     message: notify,
   })
   await sync.init()
+  watchProblems(
+    () => ({ names: [...notes.keys(), sync.repo ?? ''], text: current().text }),
+    (error) =>
+      notify(isBug(error) ? 'Something went wrong, but you can keep writing.' : explain(error), {
+        label: 'Copy problem report',
+        run: () => command('report'),
+      }),
+  )
   const cm = editor($('#editor'), current(), {
     path: activePath,
     command,
@@ -133,11 +143,24 @@ export async function start() {
     )
       layout.focus()
   })
+  // Every key tries to save again. Say it once, until that works.
+  let warned = false
   function failSave(e: unknown) {
-    notify('Local save failed. Retry with Ctrl S or export a copy. ' + message(e))
+    logProblem('Saving failed', e)
+    if (!warned) unsaved(explain(e))
+    warned = true
     status()
   }
+  function unsaved(reason = '') {
+    const advice = 'Keep this window open and try again, or export a copy.'
+    notify(['Local save failed.', reason, advice].filter(Boolean).join(' '), {
+      label: 'Try again',
+      hint: 'Ctrl S',
+      run: () => command('write'),
+    })
+  }
   function status() {
+    if (!store.needsRetry) warned = false
     agent?.refreshAccess()
     showStatus(sync, store, current(), local.busy)
   }
@@ -156,7 +179,7 @@ export async function start() {
     linked: () => !!sync.repo,
   })
   $('#account').onclick = () => account(sync, store)
-  $('#status').onclick = () => backupDetails(sync, store)
+  $('#status').onclick = () => (store.needsRetry ? unsaved() : backupDetails(sync, store))
   $('#mode').onclick = () => command('togglevim')
   $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
@@ -198,13 +221,17 @@ export async function start() {
     else if (Object.hasOwn(handlers, id)) void handlers[id as Handler](arg ?? param)
     else textCommands[id]?.run(view)
   }
+  function write() {
+    warned = false
+    return save()
+  }
   const handlers: Record<Handler, (arg?: string) => unknown> = {
     ...layout.actions,
     findtext: cm.findText,
     search: () => openSearchPanel(view),
-    write: save,
+    write,
     wq: () => {
-      void save()
+      void write()
       command('open')
     },
     quit: () => command('open'),
@@ -227,6 +254,7 @@ export async function start() {
     rename: actions.rename,
     remove: actions.remove,
     undomove: book.undoMove,
+    report: () => showReport({ notes: list(), current: current(), sync: $('#status').textContent! }),
     copy: actions.copyMarkdown,
     import: actions.import,
     previous: book.previous,
@@ -273,6 +301,8 @@ export async function start() {
     return undefined
   })
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
+  if (!store.restored)
+    notify('Your last changes are not back yet. Make some space on this device, then reload the page.')
   title()
   status()
   if (current().cursor)

@@ -1,0 +1,19 @@
+dialog:has(#report) {
+  width: min(640px, 94vw);
+}
+#report textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+#report pre {
+  max-height: min(38dvh, 340px);
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--soft);
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}

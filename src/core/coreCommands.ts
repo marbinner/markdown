@@ -76,6 +76,12 @@ export const coreCommands = {
     phrases:
       'undo rename, undo move, undo delete, undo deletion, undo delete folder, put notes back, move folder back, revert rename',
   },
+  report: {
+    label: 'Copy problem report',
+    aliases: ['bug'],
+    phrases:
+      'report a bug, report a problem, something broke, something went wrong, not working, error log, error message, debug, diagnostics, version, about this app, help with a problem, send feedback',
+  },
   previous: {
     label: 'Switch to previous note',
     leader: 'b',
