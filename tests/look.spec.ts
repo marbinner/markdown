@@ -93,6 +93,33 @@ test('higher contrast makes quiet text and lines stronger', async ({ page }) => 
   }
 })
 
+test(
+  'selected things and matches stay readable in a high contrast theme',
+  { tag: '@chromium' },
+  async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await start(page)
+    await page.keyboard.press('Control+o')
+    await page.getByRole('combobox').fill('integral')
+    const row = page.getByRole('option', { selected: true })
+    await expect(row).toContainText('Gaussian integral')
+    const colors = (part: string) =>
+      page
+        .locator(part)
+        .first()
+        .evaluate((el) => {
+          const { color, backgroundColor } = getComputedStyle(el)
+          return { color, backgroundColor }
+        })
+    const plain = await colors('#results')
+    const selected = await colors('#results [aria-selected=true]')
+    expect(selected.backgroundColor).not.toBe(plain.backgroundColor)
+    expect(selected.color).not.toBe(selected.backgroundColor)
+    expect((await colors('#results mark')).color).toBe(selected.color)
+    expect((await colors('#excerpt mark')).color).toBe((await colors('#excerpt')).color)
+  },
+)
+
 test.describe('on a phone', { tag: '@chromium' }, () => {
   const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
   test.use(phone)

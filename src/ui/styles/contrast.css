@@ -16,6 +16,15 @@
 /* High contrast themes paint every background in one color. Use their color
    for selected things where a background is all that tells them apart. */
 @media (forced-colors: active) {
+  /* Icons and matches keep the colors of the page, so give them the right ones. */
+  :root,
+  :root[data-theme='dark'] {
+    --text: CanvasText;
+    --muted: CanvasText;
+    --weak: CanvasText;
+    --accent: CanvasText;
+    --danger: CanvasText;
+  }
   :root
     :is(
       #menu button[aria-pressed='true'],
@@ -35,6 +44,12 @@
     --accent: HighlightText;
     --muted: HighlightText;
     --weak: HighlightText;
+  }
+  :root :is(#picker mark, mark) {
+    forced-color-adjust: none;
+    color: var(--text);
+    background: none;
+    text-decoration: underline;
   }
   #mode,
   #toast,

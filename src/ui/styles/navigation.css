@@ -107,10 +107,12 @@ summary {
 #files details:not([open]):has(.current) > summary {
   color: var(--accent);
 }
+#files button.current {
+  background: var(--tint);
+}
 #files button.current,
 #files button.current svg {
   color: var(--accent);
-  background: var(--tint);
 }
 #files details {
   margin-bottom: 5px;
