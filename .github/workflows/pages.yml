@@ -39,6 +39,11 @@ jobs:
   # The browser tests, at the same time as the build. WebKit is the engine of Safari.
   browser:
     runs-on: ubuntu-latest
+    # Comes with the browsers. Keep the version of @playwright/test in package.json.
+    container: mcr.microsoft.com/playwright:v1.61.1-noble
+    env:
+      # Firefox needs a home that belongs to its user.
+      HOME: /root
     strategy:
       # Show every failure, not only the first one.
       fail-fast: false
@@ -54,7 +59,6 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run build
       - run: npx playwright test --project=${{ matrix.browser }} --retries=1 --shard=${{ matrix.half }}/2
   deploy:
