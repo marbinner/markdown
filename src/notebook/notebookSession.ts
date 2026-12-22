@@ -205,6 +205,13 @@ export function notebookSession(store: Store) {
       if (note.dirty) sync.edit()
       openNote(path)
     }
+    /** Write a note without opening it. If it is open, the change appears there. */
+    function put(path: string, text: string) {
+      // It reports a failed save by itself.
+      void changed(written(path, text, notes.get(path)?.cursor)).catch(() => {})
+      sync.edit()
+      status()
+    }
     // Tells whether that worked, and reports it if not.
     async function saved(action: Promise<void>) {
       try {
@@ -280,6 +287,7 @@ export function notebookSession(store: Store) {
         title()
       } else tree.draw()
       status()
+      editorEvents.publish({ type: 'notes.moved', moves: [...moves] })
       const back = new Map([...moves].map(([from, to]) => [to, from]))
       const [{ conflict }] = before
       takeBack = () => move(back, { ...options, ...('conflict' in options && { conflict }) })
@@ -371,6 +379,7 @@ export function notebookSession(store: Store) {
       agentCommit,
       add,
       addAll,
+      put,
       move,
       remove,
       undoMove,

@@ -10,6 +10,7 @@ type Payload =
   | ({ type: 'selection.changed' | 'note.opened' } & EditorPosition)
   | { type: 'mode.changed'; path: string; mode: string }
   | { type: 'note.persisted'; path: string; deleted: boolean; dirty: boolean }
+  | { type: 'notes.moved'; moves: readonly (readonly [from: string, to: string])[] }
   | { type: 'macros.changed' }
   | {
       type: 'settings.changed'
