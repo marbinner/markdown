@@ -27,7 +27,7 @@ import { showGuide } from './ui/guide'
 import { commandOwner, plugins } from './core/commands'
 import type { CoreCommand } from './core/coreCommands'
 import { textCommands } from './core/textCommands'
-import { saveSettings, settings } from './core/config'
+import { saveSettings, settings, touch } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
 import { offerUpdates } from './ui/update'
@@ -160,7 +160,7 @@ export async function start() {
   function unsaved(advice = retry) {
     notify('Local save failed. ' + advice, {
       label: 'Try again',
-      hint: 'Ctrl S',
+      hint: touch() ? undefined : 'Ctrl S',
       run: () => command('write'),
     })
   }
