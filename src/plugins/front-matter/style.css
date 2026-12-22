@@ -1,0 +1,12 @@
+.front-matter {
+  font:
+    0.72em/1.6 'JetBrains Mono',
+    monospace;
+  color: var(--muted, #627079);
+  white-space: pre-wrap;
+}
+#editor .front-matter-line,
+#editor .front-matter-line span {
+  color: var(--muted);
+  font-weight: inherit;
+}

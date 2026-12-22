@@ -32,6 +32,8 @@ export type PluginCommand = Command & {
  *
  * A plugin may import from the core. The core never imports a plugin. Leave
  * the page alone while the module loads and do all work in these functions.
+ *
+ * It can also teach notes new Markdown. See `Syntax` in `src/render/syntax.ts`.
  */
 export type Plugin = {
   /** Saved in config.json. Keep it stable. */
@@ -43,6 +45,11 @@ export type Plugin = {
   enabled?: boolean
   /** Command names are shared with Vim, so `template` also adds :template. */
   commands?: Record<string, PluginCommand>
+  /**
+   * CSS for the Markdown it adds, usually from `./style.css?inline`. It is in
+   * the page while the plugin is on, and in exported pages.
+   */
+  style?: string
   /** Changes how the editor itself behaves or looks. */
   extensions?(editor: PluginEditor): Extension
   /**

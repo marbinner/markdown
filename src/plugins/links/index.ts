@@ -22,7 +22,7 @@ function follow(editor: PluginEditor, target: Target) {
       : undefined
   editor.open(path, line)
   if (!heading || line) return
-  editor.notify(`There is no ${label ? 'equation' : 'heading'} “${label ?? heading}” in ${path}`)
+  editor.notify(`There is no ${label ? 'label' : 'heading'} “${label ?? heading}” in ${path}`)
 }
 
 function linkAt(editor: PluginEditor, offset: number) {

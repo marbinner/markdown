@@ -2,22 +2,30 @@ import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
 import { mathRenderer } from './math.ts'
+import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
 
 type Formula = { source: string; display: boolean; line: number }
 export type BrokenFormula = { line: number; source: string; reason: string }
 
 // Finds formulas the way render.ts does, without rendering the rest of the note.
 // Links have to match too, since a dollar sign in an address is not math.
-const parser = new MarkdownIt({ linkify: true })
-  .use(footnote)
-  .use(tex, { delimiters: 'all', mathFence: true, render: () => '' })
+function noteParser(plugins: readonly string[]) {
+  const md = new MarkdownIt({ linkify: true })
+    .use(footnote)
+    .use(tex, { delimiters: 'all', mathFence: true, render: () => '' })
+  addSyntax(md, plugins)
+  return (text: string) => {
+    const env: NoteEnv = { numbered: false, labels: new Map(), line: 0 }
+    return md.parse(text, env)
+  }
+}
 
 const breaks = (text: string) => text.split('\n').length - 1
 
-function formulas(text: string): Formula[] {
+function formulas(text: string, parse: ReturnType<typeof noteParser>): Formula[] {
   const lines = text.split('\n')
   let start = 0
-  return parser.parse(text, {}).flatMap((token): Formula[] => {
+  return parse(text).flatMap((token): Formula[] => {
     // Table cells have no lines of their own. Their row does. The text of an inline
     // footnote comes after everything else, so look up where it was written.
     const note = token.type === 'inline' && !token.map ? text.indexOf('^[' + token.content) : -1
@@ -39,11 +47,20 @@ function formulas(text: string): Formula[] {
 }
 
 /** The formulas of a new text that do not render and that the old text did not have. */
-export function brokenFormulas(before: string, after: string, macros: string): BrokenFormula[] {
+export function brokenFormulas(
+  before: string,
+  after: string,
+  macros: string,
+  plugins: string[] = [],
+): BrokenFormula[] {
   const id = ({ source, display }: Formula) => Number(display) + source
-  const seen = new Set(formulas(before).map(id))
+  const [known, current] = withPlugins(plugins, (ids) => {
+    const parse = noteParser(ids)
+    return [formulas(before, parse), formulas(after, parse)]
+  })
+  const seen = new Set(known.map(id))
   const { mistake } = mathRenderer(macros)
-  return formulas(after).flatMap((entry) => {
+  return current.flatMap((entry) => {
     if (seen.has(id(entry))) return []
     seen.add(id(entry))
     const { source, display, line } = entry

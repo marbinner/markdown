@@ -1,3 +1,4 @@
+import { isolateHistory } from '@codemirror/commands'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
 import { visible, type Note } from '../notebook/notebook'
@@ -68,14 +69,30 @@ export function pluginEditors({ cm, session, store, onRender, openNote, command 
         })
         view.focus()
       },
-      /** Insert Markdown that needs lines of its own, such as a code block. */
-      insertBlock(markdown: string) {
-        const { from, to } = view.state.selection.main
-        const prefix = view.state.doc.lineAt(from).from === from ? '' : '\n\n'
+      /** Change a part of the note as one undoable edit. The cursor stays where it is. */
+      replace(changes: { from: number; to?: number; insert: string }) {
+        const edit = view.state.changes(changes)
+        view.dispatch({
+          changes: edit,
+          selection: view.state.selection.map(edit, 1),
+          annotations: isolateHistory.of('full'),
+        })
+      },
+      /**
+       * Insert Markdown that needs lines of its own, such as a code block. The
+       * cursor goes to an offset in it, or to the line below.
+       */
+      insertBlock(markdown: string, cursor = markdown.length + 1) {
+        const { doc, selection } = view.state
+        const { from, to } = selection.main
+        // Leave a blank line above. Quotes and lists that touch become one.
+        let prefix = ''
+        if (doc.lineAt(from).from < from) prefix = '\n\n'
+        else if (from && doc.lineAt(from - 1).text.trim()) prefix = '\n'
         const insert = prefix + markdown + '\n'
         view.dispatch({
           changes: { from, to, insert },
-          selection: { anchor: from + insert.length },
+          selection: { anchor: from + prefix.length + cursor },
           scrollIntoView: true,
           userEvent: 'input',
         })
