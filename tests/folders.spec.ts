@@ -319,7 +319,7 @@ test('the mouse drags notes and folders into other folders', async ({ page }) =>
   await page.mouse.up()
   await expect(page.locator('#dragged')).toHaveCount(0)
   await expect(row(page, 'Archive/Index.md')).toBeVisible()
-  await expect(toast(page)).toContainText('Now Archive/Index.md')
+  await expect(toast(page)).toContainText('Now called Archive/Index.md')
   await expect(page.locator('.cm-content')).toBeFocused()
   // It was dropped, not opened.
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
@@ -358,6 +358,25 @@ test('the mouse drags notes and folders into other folders', async ({ page }) =>
   await expect(page.locator('dialog .error')).toHaveText('Archive/Rings.md already exists.')
   await page.keyboard.press('Escape')
   await expect(row(page, 'Algebra/Rings.md')).toBeVisible()
+})
+
+test('links of a moved note stay right, even if other notes keep theirs', async ({ page }) => {
+  await seed(page, linked)
+  await open(page, 'Algebra/Rings.md')
+  await ex(page, 'rename')
+  await field(page).fill('Rings')
+  await page.locator('#relink input').uncheck()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#filename')).toHaveText('Rings.md')
+  await expect(page.locator('dialog')).toBeHidden()
+  const { 'Algebra/Rings.md': text, ...others } = linked
+  expect(await saved(page)).toEqual({
+    ...others,
+    'Rings.md': text.replace('Groups/', 'Algebra/Groups/'),
+  })
+  await undo(page).click()
+  await expect(page.locator('#filename')).toHaveText('Algebra/Rings.md')
+  await expect.poll(() => saved(page)).toEqual(linked)
 })
 
 test('rows open the same menu by mouse, touch and keyboard', async ({ page }) => {

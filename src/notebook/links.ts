@@ -1,6 +1,6 @@
 import { markdownLanguage } from '@codemirror/lang-markdown'
 import type { Moves } from './moves.ts'
-import { lineFeeds, type Note } from './notebook.ts'
+import { isNote, lineFeeds, type Note } from './notebook.ts'
 
 type Text = Pick<Note, 'path' | 'text'>
 /** A place in the notebook, with a heading after `#`, or a page on the web. */
@@ -152,8 +152,9 @@ const sampleImage = 'gaussian.svg'
 // Returns the text of a note as it should read after the move. Pictures stay
 // where they are on GitHub, so their addresses change like those of other notes.
 // Finding links takes a while, so it remembers the notes that it has seen.
-function follower(moves: Moves): Follow {
+function follower(notes: Iterable<Text>, moves: Moves): Follow {
   const linksThere = mayLink([...moves.keys()])
+  const paths = new Set(Array.from(notes, ({ path }) => path))
   const known = new Map<string, { before: string; after: string }>()
   function follow(note: Text) {
     let text = lineFeeds(note.text)
@@ -164,6 +165,9 @@ function follower(moves: Moves): Follow {
       const old = text.slice(href.from, href.to)
       if (old.startsWith('#') || old === sampleImage) continue
       const path = moves.get(target.path) ?? target.path
+      // A note that is only planned stays next to those that mention it.
+      const planned = isNote(path) && !paths.has(target.path) && !moves.has(target.path)
+      if (planned && !old.startsWith('../')) continue
       const address = relativePath(home, path)
       const now = resolveLink(home, old)
       const detour = moves.has(note.path) && climbs(old) > climbs(address)
@@ -187,7 +191,7 @@ function follower(moves: Moves): Follow {
  * links have to change, under its old path. That includes the moved notes,
  * whose own links would otherwise lead astray from their new folder.
  */
-export function moveLinks(notes: Iterable<Text>, moves: Moves, follow = follower(moves)) {
+export function moveLinks(notes: Iterable<Text>, moves: Moves, follow = follower(notes, moves)) {
   const changed = new Map<string, string>()
   for (const note of notes) {
     const text = follow(note)
@@ -201,7 +205,7 @@ export function moveLinks(notes: Iterable<Text>, moves: Moves, follow = follower
  * for the moment of the move, which looks again at notes that changed since.
  */
 export async function prepareLinks(notes: () => Iterable<Text>, moves: Moves) {
-  const follow = follower(moves)
+  const follow = follower(notes(), moves)
   let start = performance.now()
   for (const note of notes()) {
     follow(note)

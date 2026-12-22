@@ -123,6 +123,22 @@ test('a move that is undone at any stage of a sync leaves one file on GitHub', a
   }
 })
 
+test('a planned note stays next to the notes that mention it', () => {
+  const notes = [
+    { path: 'A/x.md', text: '[later](Planned.md#a) [other](../B/Planned.md) [y](y.md) ![](plot.png)' },
+    { path: 'A/y.md', text: '' },
+  ]
+  assert.deepEqual(
+    [...moveLinks(notes, new Map([['A/x.md', 'C/D/x.md']]))],
+    [
+      [
+        'A/x.md',
+        '[later](Planned.md#a) [other](../../B/Planned.md) [y](../../A/y.md) ![](../../A/plot.png)',
+      ],
+    ],
+  )
+})
+
 test('a note comes back even if the reply about its deletion got lost', async () => {
   for (const change of ['deletion', 'move']) {
     const files = new Map([['a/N.md', 'v1']])

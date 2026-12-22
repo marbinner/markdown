@@ -68,7 +68,10 @@ export function fileActions(options: Options) {
     // A note with a name of its own settles its conflict.
     const saved = await move(moves, isFolder(from) ? { relink } : { relink, conflict: undefined })
     if (saved)
-      notify((isFolder(from) ? count(moves.size, 'note') + ' now in ' : 'Now ') + shown(to), undo())
+      notify(
+        (isFolder(from) ? count(moves.size, 'note') + ' now in ' : 'Now called ') + shown(to),
+        undo(),
+      )
   }
 
   /** `name` is a new path to suggest, for example after a drop. */

@@ -26,7 +26,7 @@ type SessionUI = {
 export type NewNote = { cursor?: number; draft?: boolean }
 
 export type MoveOptions = {
-  /** Update the links between these notes and others. */
+  /** Whether links in other notes follow. Those in the moved notes always do. */
   relink?: boolean
   /** A new conflict mark. Without this field, notes keep theirs. */
   conflict?: Note['conflict']
@@ -246,13 +246,12 @@ export function notebookSession(store: Store) {
     // transaction. The originals wait there until the copies can sync. Tells
     // whether everything is saved.
     async function move(moves: Moves, options: MoveOptions = {}) {
-      const { relink = true } = options
-      const links = relink ? await prepareLinks(list, moves) : undefined
+      const links = await prepareLinks(list, moves)
       // From here on nothing may wait, since sync and typing change notes, too.
       const before = [...moves.keys()].flatMap((path) => visible(notes.get(path)) ?? [])
       if (before.length < moves.size || [...moves.values()].some((path) => visible(notes.get(path))))
         throw new Error('These notes just changed. Try again.')
-      const texts = links?.() ?? new Map<string, string>()
+      const texts = links()
       const changes: Note[] = []
       for (const note of before) {
         const path = moves.get(note.path)!
@@ -263,6 +262,7 @@ export function notebookSession(store: Store) {
         changes.push(copy)
       }
       changes.push(...before.map(retired))
+      if (options.relink === false) texts.clear()
       for (const [path, text] of texts)
         changes.push({ ...notes.get(path)!, text, dirty: true, example: false })
       const affected = moves.has(selected) || texts.has(selected)
@@ -278,7 +278,7 @@ export function notebookSession(store: Store) {
       status()
       const back = new Map([...moves].map(([from, to]) => [to, from]))
       const [{ conflict }] = before
-      takeBack = () => move(back, { relink, ...('conflict' in options && { conflict }) })
+      takeBack = () => move(back, { ...options, ...('conflict' in options && { conflict }) })
       return saved(action)
     }
     // Expects the notes as they were shown, in case sync changed one meanwhile.
