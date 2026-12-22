@@ -268,7 +268,7 @@ test('a save reports the formulas it broke, and only those', async () => {
     call('edit', { path: 'A.md', edits: [{ oldText, newText }] })
   assert.equal(
     await edit('$x$', '$x \\in \\RR$'),
-    'Saved A.md (38 characters).\n\nThis formula does not render:\n- Line 2: x \\in \\RR\n  Undefined control sequence: \\RR',
+    'Saved A.md (38 characters).\n\nThis formula does not render:\n- Line 2: x \\in \\RR\n  Unknown command \\RR',
   )
   assert.equal(await edit('\\RR', '\\R'), 'Saved A.md (37 characters).')
   assert.match(await call('write', { path: 'New.md', content: '$x^2^3$ $\\a^2^3$' }), /These formulas/)

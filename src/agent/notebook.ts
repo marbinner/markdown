@@ -1,6 +1,6 @@
 import type { RequestEntry } from './requests'
 import type { Message, Usage } from '@earendil-works/pi-ai'
-import { visible, type Note } from '../notebook/notebook.ts'
+import { retired, visible, type Note } from '../notebook/notebook.ts'
 
 export type Change = {
   kind: 'change'
@@ -67,7 +67,7 @@ export function undoRun(log: Entry[], notes: Map<string, Note>) {
         changes.push(
           before
             ? { ...current, ...before, dirty: !!current.base || !before.example }
-            : { ...current, dirty: !!current.base, deleted: true },
+            : retired(current),
         )
       }
       // Someone may have taken the change back by hand already. That counts too.

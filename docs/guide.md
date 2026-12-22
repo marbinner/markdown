@@ -41,7 +41,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `outline` | Show the heading outline on desktop |
 | `keys` | Vim shortcuts after Space. See Shortcuts. |
 | `macros` | One TeX definition per string. See Writing. |
-| `agent.model` | OpenRouter model ID with tool support |
+| `agent.model` | OpenRouter model ID with tool support. Use `/model` in chat to pick one from a list. |
 | `agent.instructions` | Personal guidance for future replies and edits |
 
 Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long lines and set the width to 940 pixels.” The agent can read your preferences and update individual settings. You review changes to the agent model or personal instructions before they take effect. It reports if the browser cannot save them. Use `/undo-settings` in the same chat tab to revert the last update before reloading.
@@ -91,6 +91,8 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 
 With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press **Enter**. Use `n` for the next match and `N` for the previous one. For replacements, type `:search` or choose **Find and replace in this note** from the command palette. With Vim off, **Ctrl F** opens find and replace directly.
 
+With Vim off, **Ctrl P** shows only keys that work without Vim. It also offers undo (**Ctrl Z**), redo (**Ctrl Shift Z**), delete line (**Ctrl Shift K**) and the start or end of the note (**Ctrl Home**, **Ctrl End**).
+
 **Customize Vim keys**
 
 Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"outline": "z"` for Space z. Use an empty string to disable a binding. Choose up to four characters from lowercase a–z, digits, `?`, `+`, `-`, `[` and `]`. Each binding must be unique and cannot start with another binding. The Ctrl and Cmd shortcuts stay available.
@@ -99,7 +101,11 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 
 **Math**
 
-Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source. Guessed braces and arguments stay out of your note.
+Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source.
+
+The preview stays while you type `align`, `cases`, matrices and other environments, also in lists and quotes. A small square marks what is still missing, and guesses stay out of your note. If something is wrong, a short message such as “Unknown command `\foo`” appears at the preview. In finished text, point at the red source to see the reason.
+
+Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A red name with a question mark means that no equation in this note has that label.
 
 Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. Ask the agent to add a macro while keeping your other definitions.
 
@@ -109,13 +115,14 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 
 - Headings from `#` through `######` follow the outline hierarchy. For example, `# Results`, `## Trial A`, `## Trial B` and `# Discussion` become **1 Results**, **1.1 Trial A**, **1.2 Trial B** and **2 Discussion**.
 - Display equations such as `$$x^2$$` get right-aligned labels **(1)**, **(2)** and so on across sections. A manual `\tag{A}` keeps its label and skips the automatic count. Inline math stays unnumbered.
+- Each row of `align` and `gather` gets its own number. Use `\notag` to skip a row, or a starred form such as `align*` to skip them all. An equation with an error takes no number once you leave it. With numbered mode off, a reference shows the name of its label.
 - Numbers update as you edit. They appear in live view, the heading outline and HTML or PDF exports. Your Markdown and ZIP backups keep the original text.
 
 **Links and structure**
 
 - Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
 - Type `[label](` and choose a note with **Tab**. Use `:backlinks` to find incoming links.
-- Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Web pages open in a new tab.
+- Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Both also work on `\eqref` and `\ref`, and take you to the equation. Web pages open in a new tab.
 - Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
 - When you rename or move a note, the dialog offers to update the links to it. To reverse that, rename the note back.
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
@@ -125,13 +132,25 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 
 **Find or create**
 
-Press **Ctrl O** and type a filename or a few words from a passage. Preview a match and press **Enter** to open it. To create a note, type a path like `Research/Ideas` and press **Ctrl Enter**. Use the filename menu in the bottom bar to rename, move, export or delete a note.
+Press **Ctrl O** and type a few words from the folder, name or text of a note, in any order. For example, “converse spectral” finds the line about the converse in *Spectral theorem*. You can leave out accents, and names also match abbreviations and small typos. Among equal matches, notes you opened recently come first. Press **Enter** to open the selected note.
+
+To create a note, type its name or a path like `Research/Ideas` and press **Ctrl Enter**. When nothing matches, **Enter** also creates a note from a single word or a path. Several words count as a search, so the first **Enter** only selects **Create** and the second one makes the note.
+
+Use the filename menu in the bottom bar to rename, move, export or delete a note. After you delete the open note, the one you had open before comes back.
 
 Press **Ctrl D** in the file picker to delete the highlighted note. Check the filename, then choose **Delete note** or press **Esc** to cancel. The picker keeps your search. Deleting a different note leaves your current draft open.
+
+**Browse files**
+
+Press **Ctrl B** to show the file sidebar. When you open a note, the sidebar opens its folders and scrolls to it. Click a folder or press **Tab** to move into the sidebar. Then use **↑** and **↓** to move, **→** to open a folder and **←** to close it. **Home** and **End** jump to the first and last row. With Vim on, `h` `j` `k` `l` work too. This browser remembers the folders you open and close. In a notebook with more than 60 notes, the other folders start closed.
 
 **Save and recover**
 
 Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. Use **Recover deleted notes and earlier drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
+
+You can edit the same note on two devices. If the edits touch different parts, sync combines them and tells you. If they touch the same or neighboring lines, the bottom bar shows **Conflict**. Click it, or run **Review conflicting notes**, to see both versions with their differences. Keep one, keep both as separate notes, or edit your version and save the result. Closing the review settles nothing, and the recovery list keeps the version you leave out.
+
+If most of your notes disappear from GitHub at once, sync stops and the bottom bar shows **Sync paused**. Open it to keep your notes and save them to GitHub again, or to remove them from this device too.
 
 **Back up and export**
 
@@ -151,18 +170,27 @@ With chat focused, press **Page Up** or **Page Down** to scroll through messages
 
 While the agent works, the bar above the message box shows the current action and elapsed time. Click it to see details. If you hide chat, the activity moves to the bottom bar. Click it to reopen chat.
 
+Each note the agent changes appears in chat as a short diff. Click the note name to open it at the change. If a formula the agent wrote does not render, the diff says why and the agent is told too.
+
 **What the agent sees**
 
 Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.
 
-The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
+
+**Saved prompts**
+
+Keep prompts you use often as notes in a `Prompts` folder. Type `/` in chat to find them by name. Choosing one fills the message box, so you can change it before you send it. Write `{{selection}}` where the selected text should go. For example, `Prompts/Check derivation.md` could say “Check each step of {{selection}} and name the theorem it uses.”
+
+With Vim on, you can also start a message from the editor. Type `:agent` followed by your text, and it waits in the message box. To include a selection, open chat with **Space a** or **Ctrl K** instead.
 
 | Chat command | What it does |
 | --- | --- |
 | `/guide` | Open this guide locally |
 | `/context` | Preview nearby text and recent edits locally |
 | `/undo-settings` | Revert the last agent settings update in this tab |
-| `/undo` | Reverse the last run that edited notes |
+| `/undo` | Reverse the last run that edited notes. Notes you changed since stay as they are and are listed. |
+| `/model` | Choose a model by name, context size and price |
 | `/instructions` | Edit your personal instructions |
 | `/usage` | Review token use and cost |
 | `/trace` | Inspect model requests and tool results |
@@ -171,7 +199,9 @@ The agent can look up this guide, read settings and edit notes. Questions can be
 | `/clear` | Choose **Clear chat** to erase the conversation, trace and agent undo history in this browser. Open chat windows clear immediately. Your notes stay unchanged. |
 | `/key` or `/forget` | Change or remove the browser key |
 
-OpenRouter and the model provider receive messages, editor context, personal instructions, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
+Long chats are summarized to keep them affordable, at about 65,000 tokens or earlier for smaller models. The agent then works from the summary and can read your notes again. Your full conversation stays in this browser.
+
+OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
 
 ## Integrations
 

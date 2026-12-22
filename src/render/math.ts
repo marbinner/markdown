@@ -120,5 +120,10 @@ export function mathRenderer(input: string) {
       return { html, error: position + length < text.length ? explain(problems[0]) : undefined }
     })
   }
-  return { formula, draft, settle }
+  /** Why a formula cannot be drawn, and the place in its source. */
+  function mistake(source: string, displayMode: boolean) {
+    const { problem } = typeset(source, displayMode)
+    return problem && { reason: explain(problem), position: problem.position ?? 0 }
+  }
+  return { formula, draft, mistake, settle }
 }

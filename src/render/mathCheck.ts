@@ -1,8 +1,7 @@
-import katex from 'katex'
 import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
-import { mathRenderer, parseMacros } from './math.ts'
+import { mathRenderer } from './math.ts'
 
 type Formula = { source: string; display: boolean; line: number }
 export type BrokenFormula = { line: number; source: string; reason: string }
@@ -39,36 +38,19 @@ function formulas(text: string): Formula[] {
   })
 }
 
-function problem({ source, display, line }: Formula, macros: Record<string, string>): BrokenFormula {
-  let reason = 'KaTeX cannot render this.'
-  let position = 0
-  try {
-    katex.renderToString(source, {
-      macros: { ...macros },
-      displayMode: display,
-      strict: 'ignore',
-      maxExpand: 500,
-    })
-  } catch (error) {
-    if (error instanceof katex.ParseError) {
-      reason = error.rawMessage
-      position = Math.min(error.position ?? 0, source.trimEnd().length)
-    }
-  }
-  const before = source.slice(0, position)
-  return { line: line + breaks(before), source: source.split('\n')[breaks(before)].trim(), reason }
-}
-
 /** The formulas of a new text that do not render and that the old text did not have. */
 export function brokenFormulas(before: string, after: string, macros: string): BrokenFormula[] {
   const id = ({ source, display }: Formula) => Number(display) + source
   const seen = new Set(formulas(before).map(id))
-  const { formula } = mathRenderer(macros)
-  return formulas(after)
-    .filter((entry) => {
-      if (seen.has(id(entry))) return false
-      seen.add(id(entry))
-      return !formula(entry.source, entry.display)
-    })
-    .map((entry) => problem(entry, parseMacros(macros)))
+  const { mistake } = mathRenderer(macros)
+  return formulas(after).flatMap((entry) => {
+    if (seen.has(id(entry))) return []
+    seen.add(id(entry))
+    const { source, display, line } = entry
+    const found = mistake(source, display)
+    if (!found) return []
+    // KaTeX may stop past the end. Report the last line with content then.
+    const above = breaks(source.slice(0, Math.min(found.position, source.trimEnd().length)))
+    return [{ line: line + above, source: source.split('\n')[above].trim(), reason: found.reason }]
+  })
 }

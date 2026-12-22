@@ -88,14 +88,14 @@ test('the agent learns which formulas it broke and which macros it can use', asy
   const result = last(requests[1].messages)
   expect(result).toContain('This formula does not render')
   expect(result).toContain('Line 3: x')
-  expect(result).toContain('Undefined control sequence')
+  expect(result).toContain('Unknown command')
   expect(result).not.toContain('broken')
   expect(last(requests[2].messages)).not.toContain('does not render')
   const prompt = JSON.stringify(requests[0].messages[0])
   expect(prompt).toContain('KaTeX')
   expect(prompt).toContain('macros')
   await expect(page.locator('.chat-report')).toHaveCount(1)
-  await expect(page.locator('.chat-report')).toContainText('Undefined control sequence: \\RR')
+  await expect(page.locator('.chat-report')).toContainText('Unknown command \\RR')
 })
 
 test('the agent waits for an answer before it changes AGENTS.md', async ({ page }) => {

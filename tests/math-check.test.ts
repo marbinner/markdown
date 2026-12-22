@@ -50,17 +50,17 @@ test('broken formulas come with the reason and the line of the mistake', () => {
   assert.deepEqual(
     found.map(({ line, reason }) => [line, reason]),
     [
-      [1, 'Undefined control sequence: \\bad'],
-      [4, 'Undefined control sequence: \\RR'],
+      [1, 'Unknown command \\bad'],
+      [4, 'Unknown command \\RR'],
       [5, 'Double superscript'],
       [10, 'Double superscript'],
-      [15, "Unexpected end of input in a macro argument, expected '}'"],
-      [18, 'Undefined control sequence: \\foo'],
-      [21, 'Undefined control sequence: \\oops'],
-      [27, 'Undefined control sequence: \\cell'],
-      [31, 'Undefined control sequence: \\fence'],
-      [37, 'Undefined control sequence: \\note'],
-      [35, 'Undefined control sequence: \\aside'],
+      [15, 'Missing } or argument'],
+      [18, 'Unknown command \\foo'],
+      [21, 'Unknown command \\oops'],
+      [27, 'Unknown command \\cell'],
+      [31, 'Unknown command \\fence'],
+      [37, 'Unknown command \\note'],
+      [35, 'Unknown command \\aside'],
     ],
   )
 })
@@ -76,7 +76,7 @@ test('the check finds exactly the formulas that the preview cannot render', () =
 test('only new or changed formulas are reported, each one once', () => {
   assert.deepEqual(brokenFormulas(note, 'Moved up\n\n' + note, macros), [])
   assert.deepEqual(brokenFormulas(note, note + '\n$\\new$ and $\\new$ again', macros), [
-    { line: note.split('\n').length + 1, source: '\\new', reason: 'Undefined control sequence: \\new' },
+    { line: note.split('\n').length + 1, source: '\\new', reason: 'Unknown command \\new' },
   ])
 })
 
