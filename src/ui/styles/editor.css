@@ -145,8 +145,10 @@
 #editor .cm-searchMatch {
   background: #e9bd6555;
 }
-#editor .cm-searchMatch-selected {
-  background: #e9bd65bb;
+/* Dark text on yellow, in both themes. */
+#editor :is(.cm-searchMatch-selected, .cm-searchMatch-selected *) {
+  background: #e9bd65;
+  color: #18242a;
 }
 #editor .cm-scroller,
 #files {

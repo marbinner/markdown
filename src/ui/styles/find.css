@@ -1,7 +1,8 @@
 /* Find and replace, and the line to go to, at the end of the writing column. */
 #editor :is(.cm-search, .cm-dialog) {
+  --control: 30px;
   margin: 0 12px 12px;
-  padding: 10px 10px 6px;
+  padding: 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
   background: var(--bg);
@@ -12,18 +13,18 @@
   letter-spacing: normal;
 }
 #editor .cm-search {
-  --control: 30px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px;
+  padding-bottom: 6px;
 }
-/* CodeMirror brings a few rules for its own panel. */
-#editor .cm-search :is(button, input, label) {
+/* CodeMirror brings a few rules for its own panels. */
+#editor :is(.cm-search, .cm-dialog) :is(button, input, label) {
   position: static;
   margin: 0;
   font-size: 1em;
 }
-.cm-search :is(button, input:not([type='checkbox'])) {
+:is(.cm-search, .cm-dialog) :is(button, input:not([type='checkbox'])) {
   height: var(--control);
 }
 :is(.cm-search, .cm-dialog) input:not([type='checkbox']) {
@@ -34,9 +35,25 @@
   border-radius: var(--r);
   background: var(--soft);
 }
-:is(.cm-search, .cm-dialog) ::placeholder {
-  color: var(--muted);
-  opacity: 1;
+/* The line to go to is a word, a field and two buttons in one row. */
+.cm-dialog,
+.cm-dialog :is(form, label) {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+#editor .cm-dialog button {
+  padding: 0 10px;
+}
+#editor .cm-dialog .cm-button {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: none;
+}
+#editor .cm-dialog .cm-dialog-close {
+  font-size: 1.4em;
 }
 /* The number of matches sits inside the field, after the words. */
 .find-field {
@@ -53,6 +70,7 @@
 .cm-search .find-field input {
   flex: 1;
   height: calc(var(--control) - 2px);
+  padding-right: 4px;
   border: 0;
   outline: 0;
   background: none;
@@ -95,8 +113,16 @@
   margin-left: auto;
   color: var(--text);
 }
+@media (max-width: 350px) {
+  .find-buttons button {
+    padding: 0 5px;
+  }
+  .find-field output {
+    padding-right: 6px;
+  }
+}
 @media (pointer: coarse) {
-  #editor .cm-search {
+  #editor :is(.cm-search, .cm-dialog) {
     --control: 40px;
   }
   .find-options {

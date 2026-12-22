@@ -10,6 +10,7 @@ import {
   selectMatches,
   setSearchQuery,
 } from '@codemirror/search'
+import { EditorState } from '@codemirror/state'
 import { runScopeHandlers, type EditorView, type Panel } from '@codemirror/view'
 import { icon } from '../ui/icons'
 
@@ -47,7 +48,8 @@ const buttons = {
   close: closeSearchPanel,
   replaceNext,
   replaceAll,
-  select: selectMatches,
+  // They are there to type over.
+  select: (view: EditorView) => selectMatches(view) && view.focus(),
 }
 
 function panel(view: EditorView): Panel {
@@ -97,7 +99,7 @@ function panel(view: EditorView): Panel {
   let timer: ReturnType<typeof setTimeout> | undefined
   function result() {
     if (!query.search) return ''
-    if (!query.valid) return 'Not a valid expression'
+    if (!query.valid) return 'Not valid'
     if (!matches) return ''
     if (!matches.length) return 'No matches'
     const total = matches.length + (matches.length === manyMatches ? '+' : '')
@@ -144,4 +146,8 @@ function panel(view: EditorView): Panel {
 }
 
 /** Find and replace, instead of the plain panel that CodeMirror has. */
-export const find = search({ createPanel: panel })
+export const find = [
+  search({ createPanel: panel }),
+  // The line to go to has a panel, too. See find.css.
+  EditorState.phrases.of({ go: 'Go', close: 'Close' }),
+]
