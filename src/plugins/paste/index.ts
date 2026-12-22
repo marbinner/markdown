@@ -89,6 +89,10 @@ function handlers(view: EditorView, editor: PluginEditor) {
     })
     void embed(images)
   }
+  // Without this, the browser leaves the editor and opens the file.
+  function dragover(e: DragEvent) {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+  }
   function take(e: Event) {
     e.preventDefault()
     e.stopPropagation()
@@ -96,6 +100,9 @@ function handlers(view: EditorView, editor: PluginEditor) {
   // Capture both events, so they arrive here before Vim sees them.
   view.dom.addEventListener('keydown', keydown, true)
   view.dom.addEventListener('paste', paste, true)
+  // These also happen beside the text, such as on the line numbers.
+  view.dom.addEventListener('dragover', dragover)
+  view.dom.addEventListener('drop', drop)
   return {
     drop,
     update({ changes }: ViewUpdate) {
@@ -105,6 +112,8 @@ function handlers(view: EditorView, editor: PluginEditor) {
       closed = true
       view.dom.removeEventListener('keydown', keydown, true)
       view.dom.removeEventListener('paste', paste, true)
+      view.dom.removeEventListener('dragover', dragover)
+      view.dom.removeEventListener('drop', drop)
     },
   }
 }
@@ -117,8 +126,7 @@ export const paste: Plugin = {
   extensions: (editor) =>
     ViewPlugin.define((view) => handlers(view, editor), {
       eventHandlers: {
-        // Without this, the browser opens the file instead.
-        dragover: (e) => e.dataTransfer?.types.includes('Files'),
+        // On the text, this has to come before CodeMirror inserts the file.
         drop(e) {
           this.drop(e)
         },
