@@ -127,10 +127,12 @@ test('unexpected errors show one calm message that leads to the report', async (
   await page.keyboard.type(' still')
   for (let i = 0; i < 3; i++) await throwLater(page, 'row is undefined')
   await page.evaluate(() => void Promise.reject(new Error('Nope')))
+  await page.evaluate(() => void Promise.reject(new File([], 'Diary')))
   await expect(content(page)).toContainText('The Gaussian integral still')
   await page.getByRole('button', { name: 'Copy problem report' }).click()
   await expect(report(page)).toContainText('Unexpected error, 4 times\n  TypeError: row is undefined')
   await expect(report(page)).toContainText('Error: Nope')
+  await expect(report(page)).not.toContainText('Diary')
   expect(await toasts(page)).toBe('1')
 })
 

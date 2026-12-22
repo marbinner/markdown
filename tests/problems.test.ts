@@ -61,6 +61,8 @@ test('no message lets note text, names, addresses, keys or formulas through', ()
     'GET https://api.github.com/repos/someone/private-notes/contents/Diary.md failed',
     'Rejected sk-or-v1-0123456789abcdef and ghp_abc',
     'Rejected 0123456789abcdef0123456789abcdef0123456789',
+    'Cannot parse salary',
+    'Cannot parse line finite group',
     'Prompt was: tell me about my salary',
   ]
   const leaks =

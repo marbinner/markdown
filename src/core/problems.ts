@@ -47,6 +47,12 @@ export function explain(error: unknown) {
   return message || String(error)
 }
 
+// Words from browsers and CodeMirror that say what broke. A note may have them, too.
+const usual = new Set(
+  `access before call cannot constructor defined document evaluating exceeded failed function
+  initialization invalid iterable length maximum null object outside points position properties
+  property range read reading selection setting size stack undefined value`.split(/\s+/),
+)
 const escaped = (text: string) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 const hidden = '…'
 
@@ -77,11 +83,15 @@ export function cleanMessage(error: unknown, { names, text }: Private, home: str
   else clean = clean.split(':')[0]
   clean = clean.replace(/(?<!\w)["'`“‘].*["'`”’]|(?<!\w)["'`“‘].*/, hidden)
 
-  // Three words in a row that the note has as well, formulas, and keys.
+  // Words that the note has as well, also short ones in a row, formulas and keys.
   const list = clean.split(' ')
   const own = new Set<number>()
   for (let i = 0; i + 2 < list.length; i++)
     if (note.includes(list.slice(i, i + 3).join(' '))) for (const at of [i, i + 1, i + 2]) own.add(at)
+  for (const [i, word] of list.entries()) {
+    const plain = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    if (plain.length > 3 && !usual.has(plain.toLowerCase()) && note.includes(plain)) own.add(i)
+  }
   return list
     .map((word, i) => (own.has(i) || /[\\^{}$#*|=@~]|[\w-]{20,}|^sk-|^gh\w_/.test(word) ? hidden : word))
     .join(' ')
@@ -123,7 +133,9 @@ function keep(where: string, thrown: Thrown) {
   let problem = known.get(id)
   if (!problem) {
     const home = new URL(import.meta.env.BASE_URL, location.href).href
-    const text = [thrown.name, cleanMessage(thrown, secrets(), home)].filter(Boolean).join(': ')
+    // A file that was thrown has a name, too.
+    const name = /^\w*Error$/.test(thrown.name ?? '') && thrown.name
+    const text = [name, cleanMessage(thrown, secrets(), home)].filter(Boolean).join(': ')
     const stack = cleanStack(thrown, home)
     problem = kept.find((p) => p.where === where && p.text === text && p.stack[0] === stack[0])
     problem ??= { time: 0, where, text, stack, count: 0 }
