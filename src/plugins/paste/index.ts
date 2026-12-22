@@ -17,9 +17,6 @@ function destination(text: string) {
 }
 
 const isImage = ({ type }: File) => type.startsWith('image/')
-// The editor inserts plain text itself, and notes can be imported.
-const isText = ({ type, name }: File) =>
-  type.startsWith('text/') || /\.(md|markdown|txt|tex|zip)$/i.test(name)
 
 function handlers(view: EditorView, editor: PluginEditor) {
   // Where images go once they are ready. People can keep typing until then.
@@ -82,11 +79,10 @@ function handlers(view: EditorView, editor: PluginEditor) {
     insert('[' + label + '](' + link + ')', selection.main)
   }
   function drop(e: DragEvent) {
-    const files = [...(e.dataTransfer?.files ?? [])]
-    const images = files.filter(isImage)
-    if (!files.length || (!images.length && files.some(isText))) return
+    // Everything else is an import.
+    const images = [...(e.dataTransfer?.files ?? [])].filter(isImage)
+    if (!images.length) return
     take(e)
-    if (!images.length) return editor.notify('Drop an image or a Markdown file here.')
     view.dispatch({
       selection: { anchor: view.posAtCoords({ x: e.clientX, y: e.clientY }, false) },
       userEvent: 'select.pointer',

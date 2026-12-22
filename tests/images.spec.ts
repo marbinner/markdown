@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copied } from './clipboard'
 import { connect, open, repository } from './github'
 
@@ -17,7 +17,7 @@ async function write(page: Page, text: string) {
 
 type Sample = { name?: string; type: string; width?: number; height?: number; text?: string }
 
-/** Paste or drop files, as the browser would. Pictures are noise, which is hard to compress. */
+/** Paste or drop files, as the browser would. Pictures are as hard to compress as photos. */
 async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over = '.cm-activeLine') {
   const target = page.locator(over).last()
   return target.evaluate(
@@ -29,7 +29,8 @@ async function send(page: Page, how: 'paste' | 'drop', samples: Sample[], over =
           const canvas = new OffscreenCanvas(width, height)
           const context = canvas.getContext('2d')!
           const pixels = context.createImageData(width, height)
-          for (let i = 0; i < pixels.data.length; i++) pixels.data[i] = (i * i * 7919) >> 8
+          for (let i = 0; i < pixels.data.length; i++)
+            pixels.data[i] = i % 4 === 3 ? 255 : (200 * i) / pixels.data.length + 32 * Math.random()
           // The upper left corner is transparent.
           for (let y = 0; y < 40; y++) pixels.data.fill(0, y * width * 4, y * width * 4 + 160)
           context.putImageData(pixels, 0, 0)
@@ -102,21 +103,14 @@ test('dropped images land where they are dropped, also several at once', async (
   await expect(page.locator(label)).toHaveCount(0)
 })
 
-test('a file that is not an image gets a hint, and text is left to the editor', async ({ page }) => {
-  await write(page, 'Text')
-  expect(await send(page, 'drop', [{ name: 'a.pdf', type: 'application/pdf', text: '%PDF' }])).toBe(true)
-  await expect(page.locator('#toast')).toHaveText('Drop an image or a Markdown file here.')
-  await expect(page.locator('.cm-content')).toHaveText('Text')
-  await send(page, 'drop', [{ name: 'a.txt', type: 'text/plain', text: 'More ' }])
-  await expect(page.locator('.cm-content')).toHaveText('More Text')
-})
-
-test('large images are saved smaller, and keep their transparency', async ({ page }) => {
+test('large images are saved smaller, and keep their transparency', async ({ page, browserName }) => {
   await write(page, 'Photo: ')
   await send(page, 'paste', [{ type: 'image/png', width: 2000, height: 500 }])
-  await expect(page.locator(label)).toHaveText(/^WebP, /)
+  // Safari cannot write WebP.
+  const type = browserName === 'webkit' ? 'png' : 'webp'
+  await expect(page.locator(label)).toHaveText(new RegExp(`^${type}, `, 'i'))
   const { corner, ...result } = await saved(page, await markdown(page))
-  expect(result).toMatchObject({ type: 'webp', width: 1600, height: 400 })
+  expect(result).toMatchObject({ type, width: 1600, height: 400 })
   expect(corner).toBe(0)
 })
 
@@ -240,18 +234,23 @@ test('a click on an image edits it, and the image stays in view at its size', as
   const rendered = page.locator('.rendered-block img')
   await expect(rendered).toHaveAttribute('alt', 'Plot')
   await expect(page.locator('.image-preview')).toHaveCount(0)
-  const box = (await rendered.boundingBox())!
+  // Browsers can be off by a tiny fraction.
+  const place = async (image: Locator) => {
+    const { x, y, width, height } = (await image.boundingBox())!
+    return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
+  }
+  const box = await place(rendered)
   expect(box).toMatchObject({ width: 400, height: 200 })
   await rendered.click({ position: { x: 300, y: 150 } })
   await expect(page.locator('#position')).toHaveText('Ln 3, Col 1')
   await expect(page.locator('.cm-activeLine')).toHaveText(/^!\[Plot\|400\]\(PNG, \d+ KB\)$/)
   const preview = page.locator('.image-preview img')
-  await expect.poll(() => preview.boundingBox()).toMatchObject({ width: 400, height: 200, x: box.x })
+  await expect.poll(() => place(preview)).toMatchObject({ width: 400, height: 200, x: box.x })
   // One line of source is above it now.
-  expect((await preview.boundingBox())!.y - box.y).toBeLessThan(45)
+  expect((await place(preview)).y - box.y).toBeLessThan(45)
   // The width changes as it is typed, up to that of the column.
   await page.keyboard.type('f4r2')
-  await expect.poll(async () => (await preview.boundingBox())!.width).toBe(200)
+  await expect.poll(async () => (await place(preview)).width).toBe(200)
   await page.keyboard.type('i9')
   const column = (await page.locator('.image-preview').boundingBox())!.width
   await expect.poll(async () => (await preview.boundingBox())!.width).toBeCloseTo(column - 36, 0)
