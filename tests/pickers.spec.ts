@@ -82,4 +82,25 @@ test.describe('on a phone', { tag: '@chromium' }, () => {
     await field(page).fill('zebra')
     await expect(message(page)).toHaveText('No matches. Try “bigger text”.')
   })
+
+  test('a long folder wraps in front of the name', async ({ page }) => {
+    const run = async (command: string) => {
+      await page.locator('#commands').tap()
+      await field(page).fill(command)
+      await page.keyboard.press('Enter')
+    }
+    await page.goto('./')
+    await expect(page.locator('.live-block').first()).toBeVisible()
+    await run('new note')
+    await field(page).fill(
+      'Research/Convergence of measures/A long name about weak convergence on Polish spaces',
+    )
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#filename')).toContainText('A long name')
+    await run('find or create')
+    const row = page.getByRole('option', { name: /A long name/ })
+    await expect(row).toBeVisible()
+    // Three lines at most, and not one letter on each.
+    expect((await row.boundingBox())!.height).toBeLessThan(90)
+  })
 })

@@ -68,6 +68,10 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  /* The name follows its folder like words in a sentence. */
+  #results .path {
+    display: block;
+  }
   .config-area {
     display: block;
   }
