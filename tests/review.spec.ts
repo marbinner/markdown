@@ -351,11 +351,14 @@ test('a card is followed from the start, before anyone opens a review', async ({
   await expect(question(page)).toHaveText('Null set')
 })
 
-test('a folder that moves stays in review, with the answers of each note', async ({ page }) => {
-  await page.clock.setFixedTime(day(22))
-  // The same card twice, and names that sort the other way around after the move.
-  const card = '> [!theorem] Zorn\n> Text\n'
-  const review = `# Review
+for (const when of ['from the start', 'also after a look at the cards'])
+  test(`a folder that moves stays in review, with the answers of each note, ${when}`, async ({
+    page,
+  }) => {
+    await page.clock.setFixedTime(day(22))
+    // The same card twice, and names that sort the other way around after the move.
+    const card = '> [!theorem] Zorn\n> Text\n'
+    const review = `# Review
 
 - [x] [F](F/ "all cards")
 
@@ -364,23 +367,27 @@ test('a folder that moves stays in review, with the answers of each note', async
 - [Zorn](F/A.md "aaaaaaa") · theorem · due 2026-12-30 · 2026-12-20 good
 - [Zorn](F/B.md "bbbbbbb") · theorem · due 2027-01-30 · 2026-12-20 easy
 `
-  const github = repository({ 'F/A.md': card, 'F/B.md': card, 'C.md': 'C', 'Review.md': review })
-  await github.install(page)
-  await connect(page)
-  await openNote(page, 'F/A.md')
-  await run(page, 'rename folder')
-  await page.locator('[name=name]').fill('G/H')
-  await page.keyboard.press('Enter')
-  await expect(page.locator('#filename')).toHaveText('G/H/A.md')
-  await expect(page.locator('dialog')).toBeHidden()
-  const moved = await file(page)
-  expect(moved.replace(/ \w{7}"\)/g, '")')).toBe(
-    review.replace('[F](F/', '[G/H](G/H/').replaceAll('F/', 'G/H/'),
-  )
-  await run(page, 'undomove')
-  await expect.poll(() => text(page)).toContain('- [x] [F](F/ "all cards")')
-  await expect.poll(() => text(page)).toContain('(F/B.md "bbbbbbb')
-})
+    const github = repository({ 'F/A.md': card, 'F/B.md': card, 'C.md': 'C', 'Review.md': review })
+    await github.install(page)
+    await connect(page)
+    await openNote(page, 'F/A.md')
+    if (when === 'also after a look at the cards') {
+      await run(page, 'review')
+      await expect(toast(page)).toContainText('Nothing left for today.')
+    }
+    await run(page, 'rename folder')
+    await page.locator('[name=name]').fill('G/H')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('#filename')).toHaveText('G/H/A.md')
+    await expect(page.locator('dialog')).toBeHidden()
+    const moved = await file(page)
+    expect(moved.replace(/ \w{7}"\)/g, '")')).toBe(
+      review.replace('[F](F/', '[G/H](G/H/').replaceAll('F/', 'G/H/'),
+    )
+    await run(page, 'undomove')
+    await expect.poll(() => text(page)).toContain('- [x] [F](F/ "all cards")')
+    await expect.poll(() => text(page)).toContain('(F/B.md "bbbbbbb')
+  })
 
 test('a deleted card that comes back has its answers', async ({ page }) => {
   await open(page)

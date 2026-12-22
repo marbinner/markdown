@@ -39,16 +39,17 @@ export function reviewBook(editor: PluginEditor) {
   let deck: Deck | undefined
   let fresh = false
 
+  /** Take over what sync, another window or the person has changed in the file. */
+  function load() {
+    const now = lineFeeds(editor.notes().find(({ path }) => path === file)?.text ?? newFile)
+    if (now === text) return
+    doc = carry(read(text), doc, read(now))
+    text = now
+  }
   function current() {
     if (deck && fresh) return deck
-    const notes = editor.notes()
-    const now = lineFeeds(notes.find(({ path }) => path === file)?.text ?? newFile)
-    if (now !== text) {
-      // Sync, another window or the person has changed it.
-      doc = carry(read(text), doc, read(now))
-      text = now
-    }
-    const others = notes.filter(({ path }) => path !== file)
+    load()
+    const others = editor.notes().filter(({ path }) => path !== file)
     deck = deckOf(doc, others, editor.position().path, cardsOf, deck)
     doc = deck.doc
     fresh = true
@@ -97,7 +98,7 @@ export function reviewBook(editor: PluginEditor) {
     timer ||= window.setTimeout(look, 1000)
   })
   editor.on('notes.moved', ({ moves }) => {
-    if (!deck) current()
+    load()
     // Before looking for the cards, since two notes can have the same ones.
     doc = edit(doc, follow(doc, new Map(moves), editor.notes()))
     forget()
