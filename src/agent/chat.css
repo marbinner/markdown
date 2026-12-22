@@ -3,9 +3,13 @@
     /* Align the header with the writing column and the single-line input
        just below the viewport midpoint. Longer prompts grow upward. */
     --chat-top: max(12px, calc(var(--writing-top) - 10px));
+    --chat-least: 272px;
     align-self: flex-start;
     margin-top: var(--chat-top);
-    height: min(calc(100% - var(--chat-top)), max(272px, calc(56dvh + 31px - var(--chat-top))));
+    height: min(
+      calc(100% - var(--chat-top)),
+      max(var(--chat-least), calc(56dvh + 31px - var(--chat-top)))
+    );
     flex: 0 0 var(--chat-width);
     border-left: 1px solid var(--border);
   }
@@ -498,8 +502,12 @@
   min-height: 0;
   max-height: 65%;
 }
+/* The change to agree to has to be readable, also in a low window. On a phone it
+   takes the room of the messages and some of the note. */
+#chat:has(#chat-question:not([hidden])) {
+  --chat-least: 360px;
+}
 @media (max-width: 720px) {
-  /* The change to agree to needs the room of the messages and some of the note. */
   #chat:has(#chat-question:not([hidden])) {
     flex-basis: min(75%, 480px);
   }

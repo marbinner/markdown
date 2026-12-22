@@ -151,7 +151,7 @@ test('removing most of a long note waits, also while chat is closed, and Stop me
   expect(errors).toEqual([])
 })
 
-test('the change to agree to can be read on a small phone', async ({ page }) => {
+test('the change to agree to can be read on a small phone and in a low window', async ({ page }) => {
   const lines = Array.from({ length: 12 }, (_, i) => 'Rule ' + i)
   await router(page, [[['write', { path: 'AGENTS.md', content: lines.join('\n') }]], 'Saved.'])
   await start(page)
@@ -160,6 +160,9 @@ test('the change to agree to can be read on a small phone', async ({ page }) => 
   const before = (await chat.boundingBox())!.height
   await ask(page, 'Remember these rules.')
   await expect(question(page).getByText('Rule 5')).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 1400, height: 480 })
+  await expect(question(page).getByText('Rule 3')).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 320, height: 568 })
   await question(page).getByRole('button', { name: 'Allow', exact: true }).click()
   await expect(page.locator('#chat-log')).toContainText('Saved.')
   expect((await chat.boundingBox())!.height).toBe(before)
