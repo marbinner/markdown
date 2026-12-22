@@ -52,23 +52,29 @@ export function undoRun(log: Entry[], notes: Map<string, Note>) {
     if (e.kind === 'undo') undone.set(e.run, new Set([...(undone.get(e.run) ?? []), ...e.paths]))
   const runs = new Set(log.flatMap((e) => (e.kind === 'change' ? e.run : [])))
   for (const run of [...runs].reverse()) {
-    const changes: Note[] = []
+    const paths: string[] = []
     const kept: string[] = []
+    const changes: Note[] = []
     for (const [path, { first, after, mixed }] of runChanges(log, run)) {
       if (undone.get(run)?.has(path)) continue
+      const { before } = first
       const current = visible(notes.get(path))
-      if (!current || current.text !== after || current.conflict || mixed) {
-        kept.push(path)
-        continue
+      if (current?.text !== before?.text) {
+        if (!current || current.text !== after || current.conflict || mixed) {
+          kept.push(path)
+          continue
+        }
+        changes.push(
+          before
+            ? { ...current, ...before, dirty: !!current.base || !before.example }
+            : { ...current, dirty: !!current.base, deleted: true },
+        )
       }
-      changes.push(
-        first.before
-          ? { ...current, ...first.before, dirty: !!current.base || !first.before.example }
-          : { ...current, dirty: !!current.base, deleted: true },
-      )
+      // Someone may have taken the change back by hand already. That counts too.
+      paths.push(path)
     }
-    if (changes.length) {
-      const entry: Undo = { kind: 'undo', run, paths: changes.map((n) => n.path) }
+    if (paths.length) {
+      const entry: Undo = { kind: 'undo', run, paths }
       if (kept.length) entry.kept = kept
       return { entry, changes }
     }

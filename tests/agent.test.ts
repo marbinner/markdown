@@ -178,6 +178,24 @@ test('undo restores what it can, then reaches the kept notes and earlier runs in
   assert.equal(notes.get('C.md')!.text, 'c 2')
 })
 
+test('a change that was already taken back by hand counts as undone', async () => {
+  const { notes, log, call } = fixture()
+  await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'One' }] })
+  log.unshift({ ...log[0], run: 'earlier', path: 'Math/B.md' } as Entry)
+  notes.get('Math/B.md')!.text = 'One\nSecond'
+  await call('write', { path: 'New.md', content: 'new' })
+  await call('edit', { path: 'Math/More/C.md', edits: [{ oldText: 'First', newText: 'One' }] })
+  // Undone in the editor, deleted by hand and changed since.
+  notes.get('A.md')!.text = 'First\nSecond'
+  notes.delete('New.md')
+  notes.get('Math/More/C.md')!.text += ' mine'
+  const { entry, changes } = undoRun(log, notes)
+  assert.deepEqual([entry.run, entry.paths, entry.kept], ['run', ['A.md', 'New.md'], ['Math/More/C.md']])
+  assert.deepEqual(changes, [])
+  // It took a separate /undo to reach the earlier run.
+  assert.deepEqual(undoRun([...log, entry], notes).entry.paths, ['Math/B.md'])
+})
+
 test('undo never skips to an earlier run when nothing of the latest one can be restored', async () => {
   const { notes, log, call } = fixture()
   await call('edit', { path: 'A.md', edits: [{ oldText: 'First', newText: 'One' }] })

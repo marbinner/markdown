@@ -52,6 +52,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
   } else if (event.kind === 'undo') {
     label.textContent = 'Undo'
     text(event.paths.join('\n'))
+    if (event.kept) extra('Left as is because of later changes', event.kept.join('\n'))
   } else if (event.kind === 'summary') {
     label.textContent = 'Context summary · ' + event.count + ' messages'
     text(event.text)
