@@ -81,3 +81,20 @@ test('references offer the labels of the note with their equations', async ({ pa
   await type(page, 'sec<Tab>.')
   expect((await written(page)).split('\n').at(-1)).toBe('By \\eqref{eq:second}.‸')
 })
+
+test('own macros and commands from the note come before rare ones, with their symbols', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('macros', '\\Hom = \\mathrm{Hom}(#1, #2)'))
+  await open(page)
+  await put(page, '$\\varkappa$ and ‸')
+  const options = list(page).getByRole('option')
+  await type(page, '$\\ho')
+  const own = options.filter({ hasText: '\\Hom{}{}' })
+  await expect(own).toContainText('\\mathrm{Hom}(#1, #2)')
+  await expect(own.locator('.katex')).toBeVisible()
+  await type(page, '<Backspace><Backspace>va')
+  await expect(options).toContainText(['\\varepsilon', '\\varphi', '\\varkappa', '\\vartheta'])
+  await type(page, '<Backspace><Backspace>Ho<Tab>A<Tab>B<Tab>')
+  expect(await written(page)).toBe('$\\varkappa$ and $\\Hom{A}{B}‸$')
+})
