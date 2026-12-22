@@ -1,4 +1,4 @@
-import { EditorState, type Extension } from '@codemirror/state'
+import { EditorState, Transaction, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { getCM, Vim } from '@replit/codemirror-vim'
 import type { Plugin } from '../../core/plugin'
@@ -79,8 +79,14 @@ function follow(view: EditorView) {
   if (start + here.bottom > top && start + here.top < bottom) return
   const x = contentDOM.getBoundingClientRect().left + 30
   const anchor = view.posAtCoords({ x, y: (top + bottom) / 2 }, false)
-  view.dispatch({ selection: { anchor }, userEvent: 'select' })
+  view.dispatch({ selection: { anchor } })
 }
+
+// The browser puts its own cursor beside a block that is drawn again, and
+// CodeMirror takes that for a move.
+const stay = EditorState.transactionFilter.of((tr) =>
+  tr.annotation(Transaction.userEvent) === 'select' && tr.newSelection.main.empty ? [] : tr,
+)
 
 /** Vim shouldn't be in the middle of something when it gets the note back. */
 function finishVim(view: EditorView) {
@@ -123,6 +129,7 @@ const readOnly = (editor: PluginEditor): Extension => [
   EditorView.editable.of(false),
   EditorView.contentAttributes.of({ role: 'document', tabindex: '0', 'aria-label': 'Note' }),
   EditorView.editorAttributes.of({ class: 'cm-reading' }),
+  stay,
   reader(editor),
   // Someone chose another layout.
   EditorView.updateListener.of(({ transactions }) => {

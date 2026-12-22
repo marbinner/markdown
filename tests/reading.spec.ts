@@ -85,6 +85,32 @@ test('editing goes on where the page is', async ({ page }) => {
   expect(await text(page)).not.toBe(long)
 })
 
+test('a block that is drawn again leaves the place alone', async ({ page }) => {
+  await open(page)
+  await upload(page, 'Short', 'Hello')
+  await content(page).focus()
+  await page.keyboard.type('$')
+  await page.keyboard.press('Control+Shift+E')
+  await expect(page.locator('.live-block')).toHaveText('Hello')
+  // Browsers put their cursor beside the block when it is replaced.
+  await page.evaluate(async () => {
+    const note = document.querySelector('.cm-content')!
+    const selection = getSelection()!
+    for (const side of [0, 1]) {
+      if (selection.anchorNode === note && selection.anchorOffset === side) continue
+      const moved = new Promise((resolve) =>
+        document.addEventListener('selectionchange', resolve, { once: true }),
+      )
+      selection.collapse(note, side)
+      await moved
+    }
+  })
+  await page.keyboard.press('Control+Shift+E')
+  await expect(reading(page)).toHaveCount(0)
+  await page.keyboard.type('x')
+  await expect.poll(() => text(page)).toBe('Hell')
+})
+
 test('the layout menu goes to the reading view and back', async ({ page }) => {
   await open(page)
   const menu = async (name: string) => {
