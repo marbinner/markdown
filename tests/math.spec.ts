@@ -142,7 +142,7 @@ test('references lead to their equation with Ctrl click and gf', async ({ page }
   await page.keyboard.type('ggfqgf')
   await expect(active).toHaveText('E = mc^2 \\label{main}')
   await page.keyboard.type('gg$gf')
-  await expect(page.locator('#toast')).toHaveText('There is no label “gone” in Math.md')
+  await expect(page.locator('#toast')).toHaveText('No note has the label “gone”')
 })
 
 const wide = Array.from({ length: 30 }, (_, i) => 'x_{' + i + '}').join(' + ')

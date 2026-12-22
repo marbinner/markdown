@@ -110,8 +110,8 @@ test('environments nest, and headings come with their names and lines', () => {
     ['a', 'c'],
   )
   assert.deepEqual(headings('# A *b*\n\n```\n# no\n```\n\nC\n---\n\n## A *b*'), [
-    { title: 'A *b*', name: 'a-b', line: 1 },
-    { title: 'C', name: 'c', line: 7 },
-    { title: 'A *b*', name: 'a-b-1', line: 10 },
+    { title: 'A *b*', level: 1, name: 'a-b', line: 1 },
+    { title: 'C', level: 2, name: 'c', line: 7 },
+    { title: 'A *b*', level: 2, name: 'a-b-1', line: 10 },
   ])
 })

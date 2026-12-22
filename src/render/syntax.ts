@@ -20,7 +20,7 @@ export type Syntax = (md: MarkdownIt) => void
 export type NoteEnv = Env & {
   /** Numbered mode is on. */
   numbered: boolean
-  /** Give a name its number here, and `\ref{name}` shows it. */
+  /** Use `labels.define(name, number)`, and `\ref{name}` shows the number. */
   labels: Labels
   /** The first line of the block that is being drawn, counted from 0. */
   line: number

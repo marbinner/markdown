@@ -3,7 +3,7 @@ import type { EditorState, TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { allMacros } from '../../core/macros'
 import type { Suggestion, Suggestions } from '../../editor/completion'
-import { formulaAt, inCode } from '../../editor/math'
+import { formulaAt } from '../../editor/math'
 import { edit } from '../../editor/vim'
 import { commonCommands, otherCommands, type Command } from './commands'
 import { environmentNames, environments, newEnvironment, unclosed } from './environments'
@@ -22,7 +22,7 @@ function pick(view: EditorView, option: Suggestion, spec: TransactionSpec) {
 }
 
 /** Match before the cursor, but not after a backslash that belongs to \\. */
-function typedBefore(context: CompletionContext, pattern: RegExp) {
+export function typedBefore(context: CompletionContext, pattern: RegExp) {
   const match = context.matchBefore(pattern)
   if (!match || escaped.test(context.state.sliceDoc(Math.max(0, match.from - 20), match.from)))
     return null
@@ -166,44 +166,4 @@ function environmentNamesIn(context: CompletionContext): Suggestions | null {
   return { from, options, validFor }
 }
 
-// What stands next to a label, or on the nearest line if it stands alone.
-function describe(text: string, at: number) {
-  const plain = (line = '') =>
-    line
-      .replace(/\\(?:begin|end)\s*\{[^{}]*\}|\\label\s*\{[^{}]*\}|\$\$|\\[[\]\\]|&/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-  const start = text.lastIndexOf('\n', at - 1) + 1
-  const [line, ...after] = text.slice(start, start + 1000).split('\n')
-  const before = text
-    .slice(Math.max(0, start - 1000), start)
-    .split('\n')
-    .slice(1)
-    .reverse()
-  const found = [line, ...after.slice(0, 2), ...before.slice(0, 2)].map(plain).find(Boolean) ?? ''
-  return found.length > 48 ? found.slice(0, 47) + '…' : found
-}
-
-function labels(context: CompletionContext): Suggestions | null {
-  const { state, pos } = context
-  const group = typedBefore(context, /\\(?:eq)?ref\s*\{[^{}\n]*$/)
-  if (!group || inCode(state, pos)) return null
-  const text = state.doc.toString()
-  const options = new Map<string, Suggestion>()
-  for (const { 1: label, index } of text.matchAll(/\\label\s*\{([^{}\n]+)\}/g))
-    if (!options.has(label) && !inCode(state, index + 1))
-      options.set(label, {
-        label,
-        detail: describe(text, index),
-        close: '}',
-        sortText: String(options.size).padStart(6, '0'),
-      })
-  if (!options.size) return null
-  return {
-    from: group.from + group.text.indexOf('{') + 1,
-    options: [...options.values()],
-    validFor: /^[^{}\n]*$/,
-  }
-}
-
-export const suggestions = [commands, environmentNamesIn, labels]
+export const suggestions = [commands, environmentNamesIn]

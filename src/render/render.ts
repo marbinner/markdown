@@ -4,7 +4,14 @@ import { tex } from '@mdit/plugin-tex'
 import { mathRenderer, type Drawing } from './math.ts'
 import { onlyDefines } from './definitions.ts'
 import { documentNumbers, numberEquation } from './numbering.ts'
-import { equationAddress, fillReferences, findLabels, referencePattern } from './equations.ts'
+import {
+  equationAddress,
+  fillOutside,
+  fillReferences,
+  findLabels,
+  Labels,
+  referencePattern,
+} from './equations.ts'
 import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
 import { imageSize, isShown } from './images.ts'
 export { parseMacros } from './math.ts'
@@ -21,6 +28,8 @@ export type Block = {
   math?: Equation
   /** Display equations inside a list or a quote. */
   nested?: Equation[]
+  /** Labels it refers to that this note does not have. See `fillOutside`. */
+  outside?: string[]
 }
 // Lines count from the start of the block.
 export type Equation = {
@@ -39,7 +48,8 @@ export type Equation = {
   /** Broken for now, but the other equations keep their numbers. */
   held?: boolean
 }
-export type MathDraft = { line: number; endLine: number }
+export type Lines = { line: number; endLine: number }
+export type MathDraft = Lines
 export type RenderInput = {
   text: string
   macros: string
@@ -49,6 +59,8 @@ export type RenderInput = {
   draft?: MathDraft
   /** The line being edited, counted from 0. */
   cursor?: number
+  /** Count the whole note, but only draw and return the blocks on these lines. */
+  only?: Lines
 }
 
 const label = /(\((?:c|r|tm)\))/i
@@ -62,28 +74,38 @@ type RenderEnvironment = NoteEnv & {
   equations: Equation[]
 }
 
+type Draw = ReturnType<typeof drawing>
+
 // Reuse the formula cache until the macros change, and the parser as long as
 // the same plugins are on.
 export function documentRenderer() {
   let macros: string | undefined
   let ids: string | undefined
   let math: ReturnType<typeof mathRenderer>
-  let render: ReturnType<typeof renderer>
-  return ({ text, plugins = [], ...input }: RenderInput) => {
+  let draw: Draw
+  /** Draw a note. Its labels end up in `labels` with their numbers. */
+  return (input: RenderInput, labels?: Labels) => {
+    const { plugins = [] } = input
     const changed = macros !== input.macros
     if (changed) math = mathRenderer(input.macros)
-    if (changed || ids !== plugins.join()) render = renderer(input.macros, plugins, math)
+    if (changed || ids !== plugins.join()) draw = safeDrawing(input.macros, plugins, math)
     macros = input.macros
     ids = plugins.join()
-    return render(text, input.draft, input.numbered, input.cursor)
+    return draw(input, labels)
   }
 }
 
-/** Draws notes with the given macros and the rules of the given plugins. */
-export function renderer(macros: string, plugins: string[] = [], math = mathRenderer(macros)) {
+/** Draws texts on their own with the given macros and the rules of the given plugins. */
+export function renderer(macros: string, plugins: string[] = []) {
+  const draw = safeDrawing(macros, plugins, mathRenderer(macros))
+  return (text: string, draft?: MathDraft, numbered?: boolean, cursor?: number) =>
+    draw({ text, draft, numbered, cursor }).map((block) => fillOutside(block))
+}
+
+function safeDrawing(macros: string, plugins: string[], math: ReturnType<typeof mathRenderer>): Draw {
   // One parser for each set of plugins. A second one is only needed after a rule threw.
-  const drawings = new Map<string, ReturnType<typeof drawing>>()
-  return (...note: Parameters<ReturnType<typeof drawing>>) =>
+  const drawings = new Map<string, Draw>()
+  return (...note) =>
     withPlugins(plugins, (ids) => {
       const draw = drawings.get(ids.join()) ?? drawing(macros, ids, math)
       drawings.set(ids.join(), draw)
@@ -140,9 +162,8 @@ function drawing(
     })
     let anchors = ''
     for (const { name, row } of findLabels(content)) {
-      if (env.labels.has(name)) continue
-      env.labels.set(name, rows[rows.length > 1 ? row : 0])
-      anchors += `<span id="${equationAddress(name)}"></span>`
+      if (env.labels.define(name, rows[rows.length > 1 ? row : 0]))
+        anchors += `<span id="${equationAddress(name)}"></span>`
     }
     if (done) return anchors + html
     // Leave guesses out of the finished note.
@@ -239,36 +260,51 @@ function drawing(
     return self.renderToken(tokens, i, opts)
   }
   addSyntax(md, plugins)
-  return (source: string, activeDraft?: MathDraft, numbered = false, cursor?: number): Block[] => {
+  // Without drawing a block, its equations still count.
+  function count(tokens: Token[], env: RenderEnvironment) {
+    for (const token of tokens)
+      if (token.type === 'math_block' || (token.type === 'fence' && token.info.trim() === 'math'))
+        equation(token, env)
+  }
+  return (input: Omit<RenderInput, 'macros' | 'plugins'>, labels = new Labels()): Block[] => {
+    const { text, numbered = false, only } = input
+    labels.clear()
+    labels.repeated.clear()
     const env: RenderEnvironment = {
-      draft: activeDraft,
-      cursor,
+      draft: input.draft,
+      cursor: input.cursor,
       numbered,
       numbers: numbered ? documentNumbers() : undefined,
-      labels: new Map(),
+      labels,
       line: 0,
       equations: [],
     }
-    const tokens = md.parse(source, env)
+    const tokens = md.parse(text, env)
     const blocks: Block[] = []
     let start = 0
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i]
       if (t.level !== 0 || t.nesting === 1) continue
-      const first = tokens[start]
+      const parts = tokens.slice(start, i + 1)
+      const [first] = parts
+      start = i + 1
       const range = first.map
       const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
       env.section =
         first.type === 'heading_open' ? env.numbers?.section(Number(first.tag[1])) : undefined
       env.line = line
       env.equations = []
-      const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
+      if (only && !(range && range[0] < only.endLine && range[1] > only.line)) {
+        count(parts, env)
+        continue
+      }
+      const html = md.renderer.render(parts, md.options, env)
       const block: Block = { line, endLine: range?.[1], html }
       if (first.type === 'fence' && first.info && first.content.length <= 64000) {
         const name = first.info.trim().split(/\s+/)[0].toLowerCase()
         if (name && !html.includes('katex-display')) block.fence = { name, text: first.content }
       }
-      for (const token of tokens.slice(start, i + 1))
+      for (const token of parts)
         if (token.type === 'inline' || token.type === 'math_draft') unclosed(token, env)
       if (env.equations.length) {
         if (first.nesting === 0 || first.type === 'paragraph_open') block.math = env.equations[0]
@@ -277,7 +313,7 @@ function drawing(
       // Reuse the Markdown parser so fenced code, quotes and formulas
       // cannot produce phantom sections. Strip inline formatting for labels.
       if (first.type === 'heading_open') {
-        const title = tokens[start + 1].children
+        const title = parts[1].children
           ?.map((child) =>
             child.type === 'softbreak' || child.type === 'hardbreak' ? ' ' : child.content,
           )
@@ -291,11 +327,11 @@ function drawing(
         if (env.section) block.heading.number = env.section
       }
       blocks.push(block)
-      start = i + 1
     }
-    settle()
+    // Another note must not push the formulas of the open one out of the cache.
+    if (!only) settle()
     // Macros can contain references, too.
-    if (/ref/.test(source + macros)) for (const block of blocks) fillReferences(block, env.labels)
+    if (/ref/.test(text + macros)) for (const block of blocks) fillReferences(block, labels)
     return blocks
   }
 }

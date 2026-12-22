@@ -203,6 +203,14 @@ article > :first-child {
 :is(article, .live-block) .equation-link {
   text-decoration: none;
 }
+/* The note that has the label, as in "3 in Measure theory". A formula only
+   has room for the number. */
+:is(article, .live-block) .elsewhere:not(.equation-link) {
+  color: var(--muted, #687778);
+}
+:is(article, .live-block) .equation-link.elsewhere {
+  text-decoration: underline dotted;
+}
 :is(article, .live-block) .equation-link.missing {
   color: var(--danger, #b74437);
   text-decoration: underline dotted;

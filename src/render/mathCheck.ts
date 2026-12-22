@@ -1,6 +1,7 @@
 import MarkdownIt from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
+import { Labels } from './equations.ts'
 import { mathRenderer } from './math.ts'
 import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
 
@@ -15,7 +16,7 @@ function noteParser(plugins: readonly string[]) {
     .use(tex, { delimiters: 'all', mathFence: true, render: () => '' })
   addSyntax(md, plugins)
   return (text: string) => {
-    const env: NoteEnv = { numbered: false, labels: new Map(), line: 0 }
+    const env: NoteEnv = { numbered: false, labels: new Labels(), line: 0 }
     return md.parse(text, env)
   }
 }

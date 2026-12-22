@@ -1,6 +1,37 @@
+import { headingNames, resolveLink } from '../notebook/links'
+import { equationAddress } from './equations'
+
 // The width that @page leaves for the text on A4, and the size it has there.
 const layout =
   'display:block;position:fixed;visibility:hidden;width:170mm;max-width:none;font-size:11.5pt'
+
+/** Let links lead to their place on the page. Those that lead to other notes become text. */
+function settleLinks(article: HTMLElement) {
+  // Give headings the names that [links](#like-this) use.
+  const name = headingNames()
+  for (const heading of article.querySelectorAll<HTMLElement>(':is(h1, h2, h3, h4, h5, h6):not([id])')) {
+    const title = heading.cloneNode(true) as HTMLElement
+    title.querySelector('.section-number')?.remove()
+    heading.id = name(title.textContent ?? '')
+  }
+  const places = new Set(Array.from(article.querySelectorAll('[id]'), ({ id }) => id))
+  for (const link of article.querySelectorAll('a')) {
+    const href = link.getAttribute('href') ?? ''
+    if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) continue
+    const target = resolveLink('', href)
+    const heading = target && 'path' in target && !target.path ? target.heading : ''
+    const place = [heading, heading.toLowerCase(), equationAddress(heading)].find((id) => places.has(id))
+    if (place) {
+      link.setAttribute('href', '#' + place)
+      continue
+    }
+    const text = document.createElement('span')
+    text.append(...link.childNodes)
+    if (link.className) text.className = link.className
+    if (link.title) text.title = link.title
+    link.replaceWith(text)
+  }
+}
 
 /** Lay out a finished note as on paper, out of sight. */
 export function mountPage(html: string) {
@@ -11,6 +42,7 @@ export function mountPage(html: string) {
     Object.assign(article.dataset, part.dataset)
     part.remove()
   }
+  settleLinks(article)
   article.style.cssText = layout
   document.body.append(article)
   return article
