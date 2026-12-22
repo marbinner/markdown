@@ -120,7 +120,7 @@ test('a model that cannot read images gets none, and another one only those mess
 })
 
 test('nobody knows whether a model reads images, so the person decides', async ({ page }) => {
-  const { requests } = await router(page, ['I do.'])
+  const { requests } = await router(page, ['I do.', 'I still do.'])
   await open(page)
   await enterKey(page)
   await give(chat(page), 'paste', await photo(page))
@@ -132,6 +132,9 @@ test('nobody knows whether a model reads images, so the person decides', async (
   const sent = parts(requests[0].messages[1])
   expect(sent.map(({ type }) => type)).toEqual(['text', 'image_url'])
   await expect(mine(page).locator('img')).toHaveCount(1)
+  await ask(page, 'Sure?')
+  await reply(page, 'I still do.')
+  expect(images(requests[1].messages[1])).toHaveLength(1)
 })
 
 test('files that are no image say so, and a message takes eight images at most', async ({ page }) => {

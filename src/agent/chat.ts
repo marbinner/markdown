@@ -504,8 +504,8 @@ export async function createChat(host: Host) {
         log,
         apiKey,
         limits,
-        // If nobody knows, only the person can decide to send some.
-        images: limits.images ?? forImages,
+        // If nobody knows, the person has decided by sending images to this model.
+        images: limits.images ?? limits.id === imageModel(),
         instructions: settings.agent.instructions,
         ask,
         capture,

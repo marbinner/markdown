@@ -56,7 +56,9 @@ export async function readPhotos(
       thinking,
       progress(answer) {
         update(answer)
-        progress(plain(answer))
+        // Chat keeps it, also if the rest never comes.
+        entry.text = plain(answer)
+        progress(entry.text)
       },
     })
     entry.text = result.text

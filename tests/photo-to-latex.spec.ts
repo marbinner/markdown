@@ -197,6 +197,25 @@ test('a file that the browser cannot read says so', async ({ page }) => {
   await expect(jobs(page)).toBeHidden()
 })
 
+test('chat keeps what arrived before the connection broke', async ({ page }) => {
+  await router(page, [])
+  await listModels(page, seeing)
+  await useKey(page)
+  await put(page, 'One‸.')
+  const half = { choices: [{ index: 0, delta: { content: 'Half of a page' }, finish_reason: null }] }
+  const body = 'data: ' + JSON.stringify(half) + '\n\n'
+  const headers = { 'Access-Control-Allow-Origin': '*' }
+  await page.route(url, (route) => route.fulfill({ headers, contentType: 'text/event-stream', body }))
+  await send(page)
+  await expect(jobs(page)).toContainText(
+    'Could not add the text of the photo. The answer broke off. Try again.',
+  )
+  expect(await text(page)).toBe('One.')
+  await page.keyboard.press('Control+k')
+  await page.locator('.chat-photo summary').click()
+  await expect(page.locator('.chat-photo pre')).toHaveText('Half of a page')
+})
+
 test('stopping leaves the note alone, from the note and from chat', async ({ page }) => {
   const never = [later().reply, later().reply]
   const { requests } = await router(page, never)

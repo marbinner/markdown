@@ -8,6 +8,10 @@ const advice: Record<string, string> = {
 
 /** Show what OpenRouter says about a failure instead of its raw answer. The trace keeps that. */
 export function explain(error: string) {
+  // The words of the model client and of the browser, which help nobody.
+  if (/^Connection error\.:/.test(error))
+    return 'Could not reach OpenRouter. Check your internet connection, then try again.'
+  if (/^Stream ended/.test(error)) return 'The answer broke off. Try again.'
   const [, status, json] = /^(\d{3}):?\s*(\{.*\})$/s.exec(error) ?? []
   try {
     const data = JSON.parse(json)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import type { Message } from '@earendil-works/pi-ai'
-import { editorPrompt, promptText, serializeForSummary, user } from '../src/agent/context.ts'
+import { editorPrompt, imagesWait, promptText, serializeForSummary, user } from '../src/agent/context.ts'
 import { explain } from '../src/agent/errors.ts'
 import { latestPictures, maxPictures, picturesOf, type Picture } from '../src/agent/images.ts'
 import { modelLimits, parseModels, rememberLimits } from '../src/agent/models.ts'
@@ -69,6 +69,31 @@ test('an error about images leads to the model for images', () => {
     'OpenRouter: No endpoints found that support image input (404). Choose a model for images with /image-model in chat.',
   )
   assert.equal(explain(error('No such model')), 'OpenRouter: No such model (404).')
+})
+
+test('a broken connection says what to do, not what the browser calls it', () => {
+  // Chromium, Firefox and Safari each have their own words.
+  for (const words of ['Failed to fetch', 'NetworkError when attempting to fetch.', 'Load failed'])
+    assert.equal(
+      explain('Connection error.: ' + words),
+      'Could not reach OpenRouter. Check your internet connection, then try again.',
+    )
+  assert.equal(explain('Stream ended without finish_reason'), 'The answer broke off. Try again.')
+})
+
+test('images without an answer still wait for one', () => {
+  const log = (...messages: Message[]) =>
+    messages.map((message) => ({ kind: 'message' as const, message }))
+  const answer = (stopReason: string) =>
+    ({ role: 'assistant', content: [{ type: 'text', text: 'Yes.' }], stopReason }) as unknown as Message
+  assert.equal(imagesWait([]), false)
+  assert.equal(imagesWait(log(prompt('Why?', 'a'), answer('error'))), true)
+  assert.equal(imagesWait(log(prompt('Why?', 'a'), answer('aborted'), prompt('Again'))), true)
+  assert.equal(imagesWait(log(prompt('Why?', 'a'), answer('stop'))), false)
+  assert.equal(
+    imagesWait(log(prompt('Why?', 'a'), answer('stop'), prompt('So?'), answer('error'))),
+    false,
+  )
 })
 
 test('photos that became text count in the usage, but not in the conversation', () => {

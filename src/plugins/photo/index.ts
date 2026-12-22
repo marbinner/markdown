@@ -8,7 +8,7 @@ export const photo: Plugin = {
   id: 'photo',
   label: 'Photo to LaTeX',
   description:
-    'Writes down in your note what a photo of handwriting or print says, as text and formulas. It asks the agent’s model for images.',
+    'Writes down in your note what a photo of handwriting or print says, as text and formulas. It needs the agent and a model that reads images.',
   commands: {
     transcribe: {
       label: 'Photo to LaTeX',
