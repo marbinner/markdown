@@ -3,7 +3,7 @@ import { visibleNotes, type Note } from '../notebook/notebook.ts'
 const folder = 'Prompts/'
 const slot = /\{\{\s*selection\s*\}\}/gi
 
-export type Prompt = { command: string; label: string; text: string }
+export type Prompt = { path: string; command: string; label: string; text: string }
 
 // The first sentence says more than a title that repeats the file name.
 function describe(text: string) {
@@ -20,6 +20,7 @@ export function savedPrompts(notes: ReadonlyMap<string, Note>): Prompt[] {
   return visibleNotes(notes)
     .filter(({ path, text }) => path.startsWith(folder) && text.trim())
     .map(({ path, text }) => ({
+      path,
       command: '/' + path.slice(folder.length, -'.md'.length).toLowerCase().replace(/\s+/g, '-'),
       label: describe(text),
       text: text.trim(),
