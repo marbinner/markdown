@@ -2,6 +2,7 @@ import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
 import { equationsOf } from '../render/equations'
 import { renderFences } from '../render/fences'
+import { fitToPage, mountPage } from '../render/paper'
 import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from '../render/render'
 import { notify } from '../ui/ui'
@@ -123,10 +124,9 @@ export function preview(view: EditorView, text: () => string) {
   let printed: HTMLElement | undefined
   window.addEventListener('beforeprint', () => {
     const content = markup()
-    printed = document.createElement('article')
+    printed = mountPage(content ?? '')
     if (content === undefined) printed.textContent = view.state.doc.toString()
-    else printed.innerHTML = content
-    document.body.append(printed)
+    fitToPage(printed)
   })
   window.addEventListener('afterprint', () => {
     printed?.remove()

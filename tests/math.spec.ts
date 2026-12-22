@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 test.beforeEach(async ({ page }) => {
@@ -128,4 +129,66 @@ test('references lead to their equation with Ctrl click and gf', async ({ page }
   await expect(active).toHaveText('E = mc^2 \\label{main}')
   await page.keyboard.type('gg$gf')
   await expect(page.locator('#toast')).toHaveText('There is no equation “gone” in Math.md')
+})
+
+const wide = Array.from({ length: 30 }, (_, i) => 'x_{' + i + '}').join(' + ')
+const matrix =
+  '\\begin{align} M &= \\begin{pmatrix} ' +
+  Array.from({ length: 9 }, (_, i) => 'aaaaaaaa_' + i).join(' & ') +
+  ' \\end{pmatrix} \\end{align}'
+const long = `# Paper\n\nBy \\eqref{sum}\n\n$$${wide} \\label{sum}$$\n\n$$\n${matrix}\n$$\n\n$$short$$\n\nEnd`
+
+test('a printed note has the size of paper, and wide equations fit on it', async ({ page }) => {
+  await note(page, long)
+  await expect(page.locator('.live-block .katex-display')).toHaveCount(3)
+  // The width between the margins of A4.
+  await page.setViewportSize({ width: 643, height: 900 })
+  await page.evaluate(() => document.fonts.ready.then(() => dispatchEvent(new Event('beforeprint'))))
+  await page.emulateMedia({ media: 'print' })
+  const article = page.locator('body > article')
+  await expect(article).toHaveCSS('font-size', '15.3333px')
+  await expect(article).toHaveCSS('max-width', 'none')
+  await expect(article.locator('.katex-display').first()).toHaveCSS('overflow-x', 'visible')
+  const equations = await article.locator('.katex-display').evaluateAll((displays) =>
+    displays.map((display) => {
+      const terms = [...display.querySelectorAll('.katex-html > .katex-base')]
+      const boxes = terms.map((term) => term.getBoundingClientRect())
+      return {
+        right: Math.max(...boxes.map((box) => box.right)),
+        room: display.getBoundingClientRect().right,
+        lines: new Set(boxes.map((box) => Math.round(box.bottom / 20))).size,
+        size: parseFloat(getComputedStyle(display).fontSize),
+      }
+    }),
+  )
+  for (const { right, room } of equations) expect(right).toBeLessThanOrEqual(room + 1)
+  const [sum, table, short] = equations
+  expect(sum.lines).toBeGreaterThan(1)
+  expect(sum.size).toBe(short.size)
+  expect(table.size).toBeLessThan(short.size)
+  await expect(article.locator('.equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+  await page.evaluate(() => dispatchEvent(new Event('afterprint')))
+  await expect(article).toHaveCount(0)
+})
+
+test('an exported page keeps numbers, references and the fit on paper', async ({ page, context }) => {
+  await note(page, long)
+  const downloading = page.waitForEvent('download')
+  await page.keyboard.type(':export html')
+  await page.keyboard.press('Enter')
+  const html = await readFile(await (await downloading).path(), 'utf8')
+  const tab = await context.newPage()
+  await tab.setContent(html)
+  await expect(tab.locator('.equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+  const link = tab.locator('a.equation-link')
+  await expect(link).toHaveText('(1)')
+  const address = (await link.getAttribute('href'))!
+  await expect(tab.locator(`[id="${address.slice(1)}"]`)).toHaveCount(1)
+  const fits = await tab
+    .locator('.katex-display')
+    .evaluateAll((all) => all.map((el) => (el as HTMLElement).style.getPropertyValue('--fit')))
+  expect(fits[0]).toBe('')
+  expect(Number(fits[1])).toBeLessThan(1)
+  expect(Number(fits[1])).toBeGreaterThan(0.2)
+  expect(fits[2]).toBe('')
 })

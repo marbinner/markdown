@@ -1,5 +1,6 @@
 import type { Note } from '../notebook/notebook'
 import { headingNames } from '../notebook/links'
+import { fitToPage, mountPage } from './paper'
 
 export function download(binary: Blob, name: string) {
   const a = document.createElement('a')
@@ -63,12 +64,12 @@ export async function exportNote(
     return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
   }
   if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
-  const html = await render()
-  if (format === 'pdf') {
-    await document.fonts.ready
-    window.print()
-    return
-  }
+  const page = mountPage(await render())
+  // Parts of the note that were never on screen load their fonts only now.
+  await document.fonts.ready
+  fitToPage(page)
+  page.remove()
+  if (format === 'pdf') return window.print()
   const doc = document.implementation.createHTMLDocument(filename.replace(/\.md$/i, ''))
   doc.head.insertAdjacentHTML(
     'afterbegin',
@@ -77,8 +78,7 @@ export async function exportNote(
   const style = doc.createElement('style')
   style.textContent = (await inlineStyles()) + '\n@media screen {body{margin:clamp(20px,6vw,90px)}}'
   doc.head.append(style)
-  const copy = doc.createElement('article')
-  copy.innerHTML = html
+  const copy = doc.adoptNode(page)
   // Give headings the names that [links](#like-this) use.
   const name = headingNames()
   for (const heading of copy.querySelectorAll<HTMLElement>(':is(h1, h2, h3, h4, h5, h6):not([id])')) {

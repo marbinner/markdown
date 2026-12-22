@@ -213,25 +213,6 @@ article > :first-child {
   size: A4;
   margin: 20mm;
 }
-@media print {
-  article {
-    font-size: 11.5pt;
-    max-width: none;
-    color: #202326;
-  }
-  article p {
-    widows: 3;
-    orphans: 3;
-  }
-  article .katex-display,
-  article table {
-    overflow: visible;
-  }
-  article tr,
-  article blockquote {
-    break-inside: avoid;
-  }
-}
 
 :is(article, .live-block) blockquote blockquote {
   border-color: var(--blue, #385faa);
@@ -267,4 +248,39 @@ article > :first-child {
 :is(article, .live-block) .tok-comment {
   color: var(--muted, #627079);
   font-style: italic;
+}
+/* Last, so that paper wins over the rules for the screen. */
+@media print {
+  :is(article, .live-block) {
+    font-size: 11.5pt;
+    max-width: none;
+    color: #202326;
+  }
+  :is(article, .live-block) p {
+    widows: 3;
+    orphans: 3;
+  }
+  :is(article, .live-block) :is(tr, blockquote) {
+    break-inside: avoid;
+  }
+  :is(article, .live-block) :is(.katex-display, table) {
+    overflow: visible;
+  }
+  /* A wide equation wraps between its terms. What is still too wide shrinks,
+     see paper.ts. */
+  :is(article, .live-block) .katex-display {
+    font-size: calc(1.14em * var(--fit, 1));
+  }
+  :is(article, .live-block) .katex-display > .katex {
+    white-space: normal;
+  }
+  :is(article, .live-block) .katex-display .katex-html {
+    min-width: 0;
+  }
+  :is(article, .live-block) .katex-html:not(:has(> .katex-tag)) > .katex-base {
+    margin-block: 0.15em;
+  }
+  :is(article, .live-block) .katex-tag :is(.equation-number, .text) {
+    font-size: calc(0.82em / var(--fit, 1));
+  }
 }
