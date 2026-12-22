@@ -40,9 +40,9 @@ const start = /^ {0,3}(?:(?:(?:[-*+]|\d{1,9}[.)]) +)?(`{3,}|~{3,})(.*)|>[ \t]{0,
 const quoteEnd = /\n(?=[ \t]*(?:\n|$)| {0,3}(?:```|~~~|#))/g
 const reference = /\\ref\s*\{([^{}]+)\}/
 
-/** Where the code ends that starts with these marks. */
+/** Where the code ends that starts with these marks. In a list, they stand further in. */
 function fenceEnd(text: string, marks: string, from: number) {
-  const close = new RegExp(`^ {0,3}${marks[0]}{${marks.length},}[ \\t]*$`, 'gm')
+  const close = new RegExp(`^[ \\t]*${marks[0]}{${marks.length},}[ \\t]*$`, 'gm')
   close.lastIndex = from
   return close.test(text) ? close.lastIndex : text.length
 }

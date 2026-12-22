@@ -199,6 +199,22 @@ test('named definitions, theorems and cards are found with their proofs', () => 
   assert.deepEqual(windows.cards, cards)
 })
 
+test('code in a list hides nothing below it', () => {
+  const card = '> [!theorem] Fatou\n> Text'
+  for (const code of [
+    '- a\n  - ```\n    code\n    ```',
+    '10. ```\n    code\n    ```',
+    '- ```\n  > [!theorem] In code\n  ```',
+  ]) {
+    const { cards } = cardsIn(note('A.md', code, '', card))
+    assert.deepEqual(
+      cards.map(({ title }) => title),
+      ['Fatou'],
+      code,
+    )
+  }
+})
+
 test('a proof somewhere else says what it proves', () => {
   const { cards } = cardsIn(
     note(

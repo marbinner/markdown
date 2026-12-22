@@ -80,11 +80,10 @@ export function reviewBook(editor: PluginEditor) {
   let edited = false
   function look() {
     timer = 0
-    const before = read(text)
-    if (!entriesOf(before).length) return
+    if (!editor.notes().some(({ path }) => path === file)) return
     current()
     // Other devices do the same for their own edits.
-    if (edited && renamed(before, doc)) save()
+    if (edited && renamed(read(text), doc)) save()
     edited = false
   }
   const forget = () => (fresh = false)

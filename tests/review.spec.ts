@@ -303,6 +303,27 @@ test('a card keeps its answers when its name, its note or its folder changes', a
   await expect(review(page)).toContainText('2 left')
 })
 
+test('a card is followed from the start, before anyone opens a review', async ({ page }) => {
+  await open(page)
+  await upload(page, { 'Measure.md': measure })
+  await run(page, 'review note')
+  await start(page)
+  await give(page, 'Fatou', '3')
+  await end(page)
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('ggjjA lemma')
+  await page.keyboard.press('Escape')
+  await openNote(page, 'Review.md')
+  await expect.poll(() => text(page)).toContain('[Fatou lemma](Measure.md "')
+  await openNote(page, 'Measure.md')
+  await page.keyboard.type('4GA Then')
+  await page.keyboard.press('Escape')
+  await start(page)
+  await expect(review(page)).toContainText('2 left')
+  await expect(question(page)).toHaveText('Null set')
+})
+
 test('a folder that moves stays in review, with the answers of each note', async ({ page }) => {
   await page.clock.setFixedTime(day(22))
   // The same card twice, and names that sort the other way around after the move.
