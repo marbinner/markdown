@@ -66,7 +66,7 @@ test('a refused token and a failed sync say what to do', async ({ page }) => {
   await command(page, 'sync')
   await expect(page.locator('#status')).toHaveText('Sync failed')
   await page.locator('#status').click()
-  await expect(page.locator('#details')).toContainText('GitHub returned 500. Try again later.')
+  await expect(page.locator('#details')).toContainText('GitHub has a problem (500). Try again later.')
   // The sign-in still works, so there is nothing to enter again.
   await expect(page.locator('[name=token]')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sync now' })).toBeVisible()

@@ -64,7 +64,7 @@ async function request(token: string, path: string, method = 'GET', body?: objec
       422: 'GitHub rejected this note. Check its name, size and the repository rules.',
       409: 'The repository changed at the same moment. The next sync tries again.',
     }
-    const text = messages[res.status] || 'GitHub returned ' + res.status + '. Try again later.'
+    const text = messages[res.status] || 'GitHub has a problem (' + res.status + '). Try again later.'
     const error = rejected.has(res.status) ? new NoteError(text) : new Error(text)
     throw Object.assign(error, { status: res.status })
   }

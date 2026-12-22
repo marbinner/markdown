@@ -88,7 +88,7 @@ export function account(sync: Sync, store: Store) {
       } catch (e) {
         if (!(e instanceof SignInRequired)) throw e
         throw new Error(
-          'GitHub did not accept this token. Check that it has not expired and has read and write access to Contents of this repository.',
+          'GitHub did not accept this token. Check that it has not expired and has read and write access to the contents of this repository.',
         )
       }
     })
@@ -131,7 +131,7 @@ export async function chooseRepository(sync: Sync, access: Access) {
     `
     <p id="repo-info" role="status">Loading private repositories…</p>
     <form id="repo-picker" hidden>
-      <input id="repo-search" type="search" aria-label="Filter repositories" placeholder="Filter repositories" autocomplete="off" hidden>
+      <input id="repo-search" type="search" aria-label="Filter repositories" placeholder="Filter repositories…" autocomplete="off" hidden>
       <div id="repo-list" role="radiogroup" aria-label="Private repositories"></div>
       <p id="repo-empty" hidden>No matching repositories.</p>
       <button type="submit" class="accent" disabled>Sync notes</button>

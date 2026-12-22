@@ -356,3 +356,12 @@ dialog details form {
   font-weight: 600;
   pointer-events: none;
 }
+#sync-issues {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+#sync-issues li + li {
+  margin-top: 6px;
+}
