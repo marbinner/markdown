@@ -75,9 +75,20 @@ test('without Vim the palette lists only keys that work and rows that run', () =
     ['turn on vim', 'togglevim'],
   ])
     assert.equal(plain(query)[0].action.execute, id, query)
-  // With Vim on, its own keys are listed instead.
-  assert.ok(!search('').some(({ action }) => action.execute === 'undo'))
-  assert.equal(search('undo or redo')[0].action.keys[0], 'u / Ctrl R')
+})
+
+test('the palette runs undo, redo and other simple edits with Vim, too', () => {
+  for (const [query, id, key] of [
+    ['undo', 'undo', 'u'],
+    ['redo', 'redo', 'Ctrl R'],
+    ['delete line', 'deleteline', 'dd'],
+    ['jump to start', 'start', 'gg'],
+    ['bottom of page', 'end', 'G'],
+  ]) {
+    const [{ action }] = search(query)
+    assert.equal(action.execute, id, query)
+    assert.deepEqual(action.keys, [key])
+  }
 })
 
 test('search phrases preserve original shortcuts, reference rows and label offsets', () => {
