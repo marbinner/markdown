@@ -141,6 +141,7 @@ test(
   'printing shows the whole note and leaves nothing behind',
   { tag: '@chromium' },
   async ({ page }) => {
+    await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
     await page.evaluate(() => {
       window.addEventListener('beforeprint', () => {
         document.body.dataset.printed =
@@ -150,7 +151,7 @@ test(
       })
     })
     expect((await page.pdf({ preferCSSPageSize: true })).length).toBeGreaterThan(30000)
-    await expect(page.locator('body')).toHaveAttribute('data-printed', 'The Gaussian integral/3')
+    await expect(page.locator('body')).toHaveAttribute('data-printed', '1 The Gaussian integral/3')
     await expect(page.locator('article')).toHaveCount(0)
     await expect(page.locator('#editor')).toBeVisible()
   },

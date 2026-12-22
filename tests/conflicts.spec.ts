@@ -173,6 +173,8 @@ test('an edited note that was deleted elsewhere can be kept or deleted', async (
   const github = repository({ 'A.md': 'one', 'B.md': 'two', 'C.md': 'three' })
   await github.install(page)
   await connect(page)
+  // Keep the edits here until the notes are gone there.
+  github.refuse = () => 413
   for (const name of ['A.md', 'B.md']) {
     await open(page, name)
     await page.keyboard.type('A changed')
@@ -180,6 +182,7 @@ test('an edited note that was deleted elsewhere can be kept or deleted', async (
   }
   github.tree.delete('A.md')
   github.tree.delete('B.md')
+  github.refuse = undefined
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Conflict')
   // Sync may still be looking at the second note.

@@ -54,14 +54,19 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | --- | --- |
 | Document outline | The headings of the note beside the text |
 | Math editing | Formula colors in the source and a preview while you type |
+| Macros note | TeX macros from the note `Macros.md`, opened with `:macros` |
+| Theorems and notes | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one |
+| Task lists | Boxes to tick in lists, and `:check` |
+| Front matter | Shows the fields at the start of a note in small print and leaves them out of exports |
 | Links between notes | Path completion, following links and `:backlinks` |
 | Smart paste | Embedded images and links from pasted addresses |
-| Templates | `:template` inserts a note from the Templates folder |
+| Templates | `:template` inserts a note from the Templates folder and fills in the date, title and selection |
+| Daily notes | `:daily` opens a note for today |
 | Diagram examples | `:diagram` inserts a starter to edit |
 | Word count | The length of the note in the bottom bar |
 | Spelling | Your browser’s spelling checker. Off until you turn it on |
 
-Turning off a plugin never changes your notes. Math and diagrams still render.
+Turning off a plugin never changes your notes. Math and diagrams still render. Theorem blocks, task boxes and front matter show as ordinary Markdown until you turn their plugin on again.
 
 ## Shortcuts
 
@@ -85,6 +90,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Settings | Ctrl , | Space c |
 | Toggle live view | | Space vl |
 | Toggle numbered mode | | Space vn or `:numbered` |
+| Tick or clear a task | | Space k or `:check` |
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
 | Reset width and zoom | | Space 0 |
@@ -105,9 +111,11 @@ Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the 
 
 The preview stays while you type `align`, `cases`, matrices and other environments, also in lists and quotes. A small square marks what is still missing, and guesses stay out of your note. If something is wrong, a short message such as “Unknown command `\foo`” appears at the preview. In finished text, point at the red source to see the reason.
 
-Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A red name with a question mark means that no equation in this note has that label.
+Name a display equation with `\label{energy}`. Then `\eqref{energy}` shows **(1)** and `\ref{energy}` shows **1**, in a sentence or inside math. A red name with a question mark means that nothing in this note has that label.
 
-Define macros as strings in the `macros` array. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. Ask the agent to add a macro while keeping your other definitions.
+Type `:macros` to define your own commands in the note `Macros.md`. Write one per line, as `\N = \mathbb{N}` or as you would in LaTeX with `\newcommand`, `\def` or `\DeclareMathOperator`. Other lines count as explanation. The macros work in all notes, exports and chat, and they sync with your notes. A list below the text shows an example of each macro and says what is wrong with a broken one. Click an entry to go to its line.
+
+You can also define macros for this browser only, as strings in the `macros` array of `config.json`. For example, `"\\N = \\mathbb{N}"` in JSON lets you type `$\N$` in Markdown. If both define the same name, the note wins.
 
 **Numbered mode**
 
@@ -118,6 +126,27 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 - Each row of `align` and `gather` gets its own number. Use `\notag` to skip a row, or a starred form such as `align*` to skip them all. An equation with an error takes no number once you leave it. With numbered mode off, a reference shows the name of its label.
 - Numbers update as you edit. They appear in live view, the heading outline and HTML or PDF exports. Your Markdown and ZIP backups keep the original text.
 
+**Theorems and notes**
+
+Start a quote with a word in `[!...]`. A name after it is optional.
+
+```markdown
+> [!theorem] Fatou \label{thm:fatou}
+> Let $f_n \ge 0$ be measurable. Then ...
+
+> [!proof]
+> Set $g_k = \inf_{n \ge k} f_n$ ...
+
+By Theorem \ref{thm:fatou}, ...
+```
+
+- Use `theorem`, `lemma`, `proposition`, `corollary`, `definition`, `example`, `exercise`, `conjecture` or `axiom`. In numbered mode they share one count, as in **Theorem 1** (Fatou) and **Lemma 2**.
+- `proof`, `remark`, `note`, `tip`, `important` and `warning` have no number. A proof ends with a small box. Any other word works, too.
+- Write `> [!proof] of Lemma \ref{lem:main}` to say what you prove.
+- Put `\label{...}` in the first line, next to the name. Then `\ref{...}` shows the number and leads to the block.
+- Formulas, lists and other blocks work inside. Headings inside stay out of the outline.
+- `:theorem` inserts a block at the cursor. `:theorem lemma` picks another kind.
+
 **Links and structure**
 
 - Start a heading with `# ` or `## `. The faint number on the right of each outline entry shows the heading’s starting line, even with numbered mode off. Click the heading or its line number to jump there, or use **Alt ↑** and **Alt ↓** with the outline open.
@@ -125,7 +154,10 @@ Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, sear
 - Follow a link with **Ctrl** and a click, or **Cmd** on a Mac. In Vim, `gf` follows the link at the cursor. Both also work on `\eqref` and `\ref`, and take you to the equation. Web pages open in a new tab.
 - Link to a heading with `[label](Note.md#the-heading)`. Write the heading in lowercase with dashes for spaces, as on GitHub. Leave out the note to link within the same one.
 - When you rename or move a note, the dialog offers to update the links to it. To reverse that, rename the note back.
-- Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor.
+- Write `- [ ] Read chapter 3` for a task. Click its box in live view to tick it. The cursor stays where it is, and undo takes the tick back. **Space k** or `:check` ticks the item at the cursor and turns a plain list item into a task.
+- Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor. `{{date}}`, `{{time}}` and `{{title}}` fill in the date, the time and the name of the note. `{{cursor}}` marks the place to go on writing. To put a template around selected text, use `{{selection}}` in it and open the palette with **Ctrl P**. For another date format, write `{{date:D MMMM YYYY}}`.
+- Type `:daily` to open today’s note in the `Daily` folder. It starts from `Templates/Daily.md` if you have that note, and syncs once you write in it. `:daily previous` and `:daily next` go to the daily notes before and after it.
+- A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
 - Paste an image to embed it. Add a language name to a code fence for highlighting. Search **diagram** in the palette to insert an editable Mermaid example.
 
 ## Notes
@@ -152,9 +184,15 @@ You can edit the same note on two devices. If the edits touch different parts, s
 
 If most of your notes disappear from GitHub at once, sync stops and the bottom bar shows **Sync paused**. Open it to keep your notes and save them to GitHub again, or to remove them from this device too.
 
+**Import**
+
+Press **Space i** or search for **import** to bring in Markdown and text files or a ZIP, such as a backup you exported here. **Import a folder of notes** takes a whole folder. You can also drop files, a ZIP or a folder anywhere on the window. Folders and links between notes stay as they are.
+
+Before a ZIP or a folder is saved, a summary shows how many notes are new, already here, different from yours or left out, and why. Notes that differ are saved beside yours with “(imported)” in their name. Choose **Replace mine** to use the imported text instead. The recovery list keeps your old text. A single file imports right away.
+
 **Back up and export**
 
-Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To export just the current note, search for Markdown, HTML or PDF export in the palette. Settings and chat history stay out of note exports.
+Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To export just the current note, search for Markdown, HTML or PDF export in the palette. Settings and chat history stay out of note exports.
 
 **Updates**
 
@@ -229,7 +267,8 @@ Every event has a `type`, a schema `version`, a per-tab `sequence` number and a 
 | `selection.changed` | Current position after moving, selecting or editing |
 | `mode.changed` | Note `path` and editing `mode` |
 | `document.changed` | Active note `path`, `origin`, `from`, `to`, `rangeCount`, `inserted`, `removed` and resulting `length` |
-| `note.persisted` | Local save of changed note data, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
+| `macros.changed` | Plugins changed the TeX macros in use, for example after an edit to `Macros.md`. No other data. |
+| `note.persisted` | Local save of changed note data, here or in another window, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
 | `settings.changed` | Changed top-level `fields`, `origin` (user or agent) and whether the browser `saved` them |
 
 A position contains `path`, `mode`, `line`, `column`, `offset`, `rangeCount` and optional selected `lines`. Lines and columns start at 1. Offsets and lengths count UTF-16 code units in Markdown with LF line endings. Offsets start at 0.

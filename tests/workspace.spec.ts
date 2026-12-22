@@ -927,6 +927,7 @@ test('outline nests real headings, follows edits, folds, navigates and survives 
   await page.getByRole('button', { name: /Document outline/ }).click()
   await expect(nav).toBeVisible()
   await page.setViewportSize({ width: 390, height: 710 })
+  await expect(nav).toBeHidden()
   await page.keyboard.press('Control+Shift+o')
   await headings.first().click()
   await expect(nav).toBeHidden()
