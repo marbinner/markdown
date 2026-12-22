@@ -326,8 +326,14 @@ test.describe('on a phone', () => {
     await listModels(page, blind)
     await page.keyboard.press('Control+k')
     await enterKey(page)
-    await give(chat(page), 'paste', await photo(page), await photo(page), await photo(page))
-    await expect(previews(page)).toHaveCount(3)
+    const one = await photo(page)
+    await give(chat(page), 'paste', ...Array(8).fill(one))
+    await expect(previews(page)).toHaveCount(8)
+    // Next to the keyboard there is only room for one row.
+    const tops = await previews(page).evaluateAll((all) =>
+      all.map((img) => img.getBoundingClientRect().y),
+    )
+    expect(new Set(tops).size).toBe(1)
     const choose = page.getByRole('button', { name: 'Choose a model for images' })
     // What a finger gets at the middle of the button and at a distance from it.
     const hits = (button: typeof choose, x = 0, y = 0) =>
@@ -343,10 +349,10 @@ test.describe('on a phone', () => {
     await choose.tap()
     await expect(page.getByRole('option')).toHaveText([/^Eyes/])
     await page.getByRole('option').tap()
-    await expect(previews(page)).toHaveCount(3)
+    await expect(previews(page)).toHaveCount(8)
     await expect(about(page)).toContainText('demo/eyes')
-    await page.getByRole('button', { name: 'Remove image 2' }).tap()
-    await expect(previews(page)).toHaveCount(2)
+    await page.getByRole('button', { name: 'Remove image 7' }).tap()
+    await expect(previews(page)).toHaveCount(7)
     // The keyboard of the phone would hide the images.
     await expect(page.getByLabel('Message agent')).not.toBeFocused()
   })

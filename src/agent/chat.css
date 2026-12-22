@@ -310,10 +310,19 @@
     inset: -9px;
   }
   #chat-images p {
-    margin-bottom: 14px;
+    margin-bottom: 6px;
   }
+  /* One row to swipe, since the keyboard leaves little room. */
   #chat-images .chat-pictures {
+    flex-wrap: nowrap;
     gap: 14px;
+    margin: 0;
+    padding: 8px 10px 6px 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #chat-images .chat-pictures div {
+    flex: none;
   }
   /* Over its own image, not over the line above or the next image. */
   #chat-images .chat-pictures button::after {

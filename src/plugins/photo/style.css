@@ -56,6 +56,10 @@
   }
 }
 @media (pointer: coarse) {
+  #photo-to-text .check {
+    min-height: 44px;
+    margin-block: 4px;
+  }
   #photo-jobs button {
     min-height: 44px;
   }
