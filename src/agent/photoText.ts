@@ -1,6 +1,6 @@
 import type { Message } from '@earendil-works/pi-ai'
 import { lineFeeds, visible } from '../notebook/notebook'
-import { find, insertAt, type Place } from '../notebook/places'
+import type { Place } from '../notebook/places'
 import type { Store } from '../notebook/store'
 import { message } from '../ui/ui'
 import { plain } from './context'
@@ -83,7 +83,7 @@ export async function writeText(
   const { path, example, cursor } = note
   const now = lineFeeds(note.text)
   const markdown = [text, below].filter(Boolean).join('\n\n')
-  const { text: after, from } = insertAt(now, find(place, now), markdown)
+  const { text: after, from } = place.insert(now, markdown)
   const change: Change = {
     kind: 'change',
     run: crypto.randomUUID(),

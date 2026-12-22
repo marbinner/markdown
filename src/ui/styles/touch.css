@@ -16,9 +16,6 @@
   #toast {
     bottom: calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%) + 56px);
   }
-  #app:has(> .bar:not([hidden])) ~ #toast {
-    margin-bottom: 46px;
-  }
   /* The keyboard covers the edge of the screen, too. */
   [data-keyboard] #app > :is(footer, .bar) {
     padding-bottom: 0;
@@ -67,4 +64,11 @@
 }
 footer:has(~ .bar:not([hidden])) {
   padding-bottom: 0;
+}
+/* Messages stay above the bottom bar, whatever stands below that. */
+#app:has(> .bar:not([hidden])) ~ #toast {
+  margin-bottom: 46px;
+}
+#app:has(> .bar:not([hidden]) ~ .bar:not([hidden])) ~ #toast {
+  margin-bottom: 92px;
 }

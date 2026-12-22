@@ -360,6 +360,32 @@ test('the text waits in chat while its note is gone', async ({ page }) => {
   expect(requests).toHaveLength(1)
 })
 
+test('two photos at the same cursor keep their order and leave the bottom bar free', async ({
+  page,
+}) => {
+  const [first, second] = [later(), later()]
+  await router(page, [first.reply, second.reply])
+  await listModels(page, seeing)
+  await useKey(page)
+  await put(page, 'One‸.')
+  await send(page)
+  await expect(jobs(page)).toContainText('Reading the photo…')
+  await run(page, 'transcribe')
+  // The page behind a dialog is out of reach, also for messages.
+  await give(dialog(page), 'drop', ...Array(9).fill(await photo(page, 'a.jpg', 60, 80)))
+  await expect(dialog(page)).toContainText('Choose up to 8 photos at once.')
+  await give(dialog(page), 'drop', await photo(page))
+  await expect(jobs(page)).toContainText('Waiting for the agent…')
+  first.answer('Page 1.\n\nMore.')
+  await expect(toast(page)).toContainText(added)
+  const box = async (selector: string) => (await page.locator(selector).boundingBox())!
+  const { y, height } = await box('#toast')
+  expect(y + height).toBeLessThanOrEqual((await box('footer')).y + 1)
+  second.answer('Page 2.\n\nMore.')
+  await expect(jobs(page)).toBeHidden()
+  expect(await text(page)).toBe('One.\n\nPage 1.\n\nMore.\n\nPage 2.\n\nMore.')
+})
+
 test('a photo waits until the agent has answered', async ({ page }) => {
   const { reply, answer } = later()
   const { requests } = await router(page, [reply, page1])

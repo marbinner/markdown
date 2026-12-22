@@ -2,7 +2,7 @@ import type { PluginEditor } from '../../core/pluginEditor'
 import { imageReader } from '../../agent/reader'
 import { maxPictures } from '../../agent/images'
 import { touch } from '../../core/config'
-import { $, dialog, item, modal, notify } from '../../ui/ui'
+import { $, dialog, item, modal } from '../../ui/ui'
 import { chooseImages, receiveImages } from '../../ui/photos'
 
 type Place = NonNullable<ReturnType<PluginEditor['place']>>
@@ -28,53 +28,48 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
     'Photo to LaTeX',
     `<div id="photo-to-text">
       <p>Writes down at your cursor what a page says, as text and formulas. It copies mistakes, too, and marks what it cannot read with [?].</p>
+      <p class="error" role="alert"></p>
       <label class="check"><input type="checkbox"><span>Keep the photo below the text</span></label>
     </div>`,
   )
   const form = $('#photo-to-text')
-  const keep = form.querySelector('input')!
+  const problem = form.querySelector('.error')!
+  const keep = form.querySelector('label')!
   const closed = new AbortController()
+  const { signal } = closed
   let chosen = false
 
   function take(photos: File[]) {
     if (!photos.length || chosen) return
-    if (photos.length > maxPictures) return notify('Choose up to ' + maxPictures + ' photos at once.')
+    if (photos.length > maxPictures) {
+      problem.textContent = 'Choose up to ' + maxPictures + ' photos at once.'
+      return
+    }
     chosen = true
     dialog.close()
-    start({ photos, place: place!, keep: keep.checked })
+    start({ photos, place: place!, keep: keep.querySelector('input')!.checked })
   }
   async function takeCopied() {
     const photos = await copiedImages().catch(() => [])
     if (photos.length) take(photos)
-    else notify('There is no copied image. Copy one first, or choose a file.')
+    else problem.textContent = 'There is no copied image. Copy one first, or choose a file.'
+  }
+  const pages = item('Take or choose photos', 'Several are read as pages, in order', () =>
+    chooseImages(take),
+  )
+  keep.before(pages)
+  if ('read' in (navigator.clipboard ?? {})) {
+    const others = touch() ? 'From the clipboard' : 'Ctrl V and dropped files work, too'
+    keep.before(item('Use the copied image', others, takeCopied))
   }
   const reader = imageReader(() => {
     dialog.close()
     editor.run('model images')
   })
-  const pages = item('Take or choose photos', 'Several are read as pages, in order', () =>
-    chooseImages(take),
-  )
-  pages.autofocus = true
-  form
-    .querySelector('label')!
-    .before(
-      pages,
-      ...('read' in (navigator.clipboard ?? {})
-        ? [
-            item(
-              'Use the copied image',
-              touch() ? 'From the clipboard' : 'Ctrl V and dropped files work, too',
-              takeCopied,
-            ),
-          ]
-        : []),
-    )
   form.append(reader.line)
   void reader.check()
   pages.focus()
-  receiveImages(document, take, closed.signal)
-  const { signal } = closed
+  receiveImages(document, take, signal)
   dialog.addEventListener(
     'close',
     () => {

@@ -4,12 +4,27 @@ import { container } from '../editor/math'
 import type { Moves } from './moves'
 
 /** Where something will go once it is ready, while people write on or open another note. */
-export type Place = { path: string; text: string; at: number; release(): void }
+export type Place = ReturnType<ReturnType<typeof places>['add']>
+type Spot = { path: string; text: string; at: number }
 
 export function places() {
-  const all = new Set<Place>()
+  const all = new Set<Spot>()
   function add(path: string, text: string, at: number) {
-    const place = { path, text, at, release: () => all.delete(place) }
+    const place = {
+      path,
+      text,
+      at,
+      /** Put Markdown there. Whatever else waits for the same place goes below it. */
+      insert(now: string, markdown: string) {
+        const at = find(place, now)
+        const result = insertAt(now, at, markdown)
+        for (const other of all)
+          if (other !== place && other.path === place.path && find(other, now) === at)
+            Object.assign(other, { text: result.text, at: result.to })
+        return result
+      },
+      release: () => all.delete(place),
+    }
     all.add(place)
     return place
   }
@@ -21,7 +36,7 @@ export function places() {
 }
 
 /** The offset of a place in what the note says now. */
-export function find({ text, at }: Pick<Place, 'text' | 'at'>, now: string) {
+function find({ text, at }: Spot, now: string) {
   const changes = diff(text, now, { timeout: 500 }).map(({ fromA, toA, fromB, toB }) => ({
     from: fromA,
     to: toA,
@@ -41,19 +56,15 @@ const ends = /^[\s>]*(?:$|#{1,6}\s|[-*+]\s|\d+[.)]\s)/
 
 /**
  * Put Markdown into a note. A phrase goes right there, anything longer below the
- * paragraph, inside the same quote or list item. Tells where it starts.
+ * paragraph, inside the same quote or list item. Tells where it starts and ends.
  */
 export function insertAt(text: string, at: number, markdown: string) {
   const start = text.slice(0, at).lastIndexOf('\n') + 1
   const [line, ...below] = text.slice(start).split('\n')
   if (!block.test(markdown) && !alone.test(line)) {
-    const before = /[^\s([{]$/.test(text.slice(0, at)) ? ' ' : ''
-    const after = /^[^\s)\]},.;:!?]/.test(text.slice(at)) ? ' ' : ''
-    const from = at + before.length
-    return {
-      text: text.slice(0, from - before.length) + before + markdown + after + text.slice(at),
-      from,
-    }
+    const before = text.slice(0, at) + (/[^\s([{]$/.test(text.slice(0, at)) ? ' ' : '')
+    const after = (/^[^\s)\]},.;:!?]/.test(text.slice(at)) ? ' ' : '') + text.slice(at)
+    return joined(before, markdown, after)
   }
   const mark = container.exec(line)![0]
   const inside = mark.replace(/[^\s>]/g, ' ')
@@ -67,9 +78,16 @@ export function insertAt(text: string, at: number, markdown: string) {
   const gap = inside.trimEnd()
   if (above.length && !empty.test(above.at(-1)!) && (!waiting || mark === inside)) above.push(gap)
   const own = markdown.split('\n').map((next, i) => ((waiting && !i ? mark : inside) + next).trimEnd())
-  if (tail.length && !empty.test(tail[0])) own.push(gap)
-  return {
-    text: [...above, ...own, ...tail].join('\n'),
-    from: above.join('\n').length + (above.length && 1),
-  }
+  if (tail.length && !empty.test(tail[0])) tail.unshift(gap)
+  return joined(
+    above.map((line) => line + '\n').join(''),
+    own.join('\n'),
+    tail.map((line) => '\n' + line).join(''),
+  )
 }
+
+const joined = (before: string, own: string, after: string) => ({
+  text: before + own + after,
+  from: before.length,
+  to: before.length + own.length,
+})

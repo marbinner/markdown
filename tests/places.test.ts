@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { find, insertAt, places } from '../src/notebook/places.ts'
+import { insertAt, places } from '../src/notebook/places.ts'
 
 // The bar marks a place.
 const split = (marked: string) => ({ text: marked.replace('|', ''), at: marked.indexOf('|') })
@@ -14,20 +14,18 @@ const insert = (marked: string, markdown: string) => {
 }
 
 test('a place stays between the same words', () => {
-  const place = split('One two.\n\nThree| four.')
-  const now = (text: string) => {
-    const at = find(place, text)
-    return text.slice(0, at) + '|' + text.slice(at)
-  }
-  assert.equal(now('One two.\n\nThree four.'), 'One two.\n\nThree| four.')
+  const { text, at } = split('One two.\n\nThree| four.')
+  const place = places().add('A.md', text, at)
+  const now = (text: string) => place.insert(text, '$x$').text
+  assert.equal(now('One two.\n\nThree four.'), 'One two.\n\nThree $x$ four.')
   assert.equal(
     now('# Title\n\nOne two.\n\nThree four. Five.'),
-    '# Title\n\nOne two.\n\nThree| four. Five.',
+    '# Title\n\nOne two.\n\nThree $x$ four. Five.',
   )
   // What someone types right there comes after it.
-  assert.equal(now('One two.\n\nThree and four.'), 'One two.\n\nThree| and four.')
-  assert.equal(now('One two.'), 'One two.|')
-  assert.equal(now(''), '|')
+  assert.equal(now('One two.\n\nThree and four.'), 'One two.\n\nThree $x$ and four.')
+  assert.equal(now('One two.'), 'One two. $x$')
+  assert.equal(now(''), '$x$')
 })
 
 test('a place goes along when its note is renamed, until nobody needs it', () => {
@@ -39,6 +37,21 @@ test('a place goes along when its note is renamed, until nobody needs it', () =>
   one.release()
   move(new Map([['Math/A.md', 'C.md']]))
   assert.equal(one.path, 'Math/A.md')
+})
+
+test('what waits for the same place keeps its order', () => {
+  const { add } = places()
+  const note = 'One.\n\nTwo.'
+  const [first, second, below] = [add('A.md', note, 4), add('A.md', note, 4), add('A.md', note, 10)]
+  const other = add('B.md', note, 4)
+  const { text } = first.insert(note, 'Page 1.\n\n$x$')
+  assert.equal(text, 'One.\n\nPage 1.\n\n$x$\n\nTwo.')
+  assert.equal(
+    second.insert(text, 'Page 2.\n\n$y$').text,
+    'One.\n\nPage 1.\n\n$x$\n\nPage 2.\n\n$y$\n\nTwo.',
+  )
+  assert.equal(below.insert(text, '$z$').text, text + ' $z$')
+  assert.equal(other.insert(note, '$z$').text, 'One. $z$\n\nTwo.')
 })
 
 test('a phrase goes into the line, with spaces around it', () => {
