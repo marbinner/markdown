@@ -52,5 +52,6 @@ test('copies are made for text that exists nowhere else', () => {
   assert.equal(needsCopy(synced, next(synced, { deleted: true }), {}), true)
   // Sync changed a draft, or another version was chosen after a conflict.
   assert.equal(needsCopy({ ...synced, dirty: true }, next(synced, { ...typed, base: 'v2' }), {}), true)
-  assert.equal(needsCopy(synced, next(synced, { ...typed, replaces: 'copy.md' }), {}), true)
+  assert.equal(needsCopy(synced, next(synced, typed), { settled: true }), true)
+  assert.equal(needsCopy(synced, next(synced, { dirty: false }), { settled: true }), false)
 })

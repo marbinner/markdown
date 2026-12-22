@@ -99,7 +99,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
         if (local && changes.includes(local)) {
           local.base = note.base
           local.sent = note.sent
-          if (note.conflict) local.conflict = true
+          if (note.conflict) local.conflict = note.conflict
           if (local.text === note.text) local.dirty = note.dirty
         }
       }
@@ -155,6 +155,8 @@ async function applyBatch(
   const published: string[] = []
   const now = Date.now()
   const checked: string[] = []
+  // Settling a conflict removes the copy that carries its mark.
+  const settled = batch.some((note) => note.deleted && note.conflict)
   let archived = false
   try {
     const applied = tx.objectStore('applied')
@@ -212,7 +214,7 @@ async function applyBatch(
       if (before?.text && !intent.relinked?.includes(path)) {
         const age = now - (checkpoints.get(path) ?? 0)
         const deleted = !!note.deleted
-        if (needsCopy(before, note, { age, agent: !!entry })) {
+        if (needsCopy(before, note, { age, agent: !!entry, settled })) {
           const { text } = before
           const key = await recovery.add({ path, text, time: now, deleted })
           snapshots.set(key, { key, path, deleted, size: text.length })

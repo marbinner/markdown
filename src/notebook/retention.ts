@@ -50,12 +50,12 @@ function trim(groups: Kept[][], limit: number, weigh: (copy: Kept) => number) {
 export const onGitHub = (note?: Note) => !!note?.base && !note.dirty
 
 // Whether to keep a copy of the text that `next` replaces. `age` is the time in
-// milliseconds since the last copy of this note, and `agent` marks its edits.
-export function needsCopy(before: Note, next: Note, { age = 0, agent = false }) {
+// milliseconds since the last copy of this note, `agent` marks its edits, and
+// `settled` a version that was chosen in a conflict.
+export function needsCopy(before: Note, next: Note, { age = 0, agent = false, settled = false }) {
   if (next.deleted) return true
   if (before.text === next.text) return false
-  // Another version of this note was chosen to settle a conflict.
-  if (next.replaces && next.replaces !== before.replaces) return true
+  if (settled) return true
   if (onGitHub(before)) return false
   const removed = Math.abs(before.text.length - next.text.length)
   return (

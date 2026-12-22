@@ -29,5 +29,5 @@ export function settle(notes: ReadonlyMap<string, Note>, copy: Note, text: strin
     // The copy may be on GitHub already. It can go once this text has arrived.
     replaces: copy.path,
   }
-  return [note, { ...retired(copy), conflict: false }]
+  return [note, retired(copy)]
 }
