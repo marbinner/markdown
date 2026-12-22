@@ -3,7 +3,7 @@ import { settings, touch } from '../core/config'
 import { problems, type Problem } from '../core/problems'
 import type { Note } from '../notebook/notebook'
 import { count } from './importNotes'
-import { $, dialog, modal, notify, submit } from './ui'
+import { $, modal, notify, submit } from './ui'
 import './styles/report.css'
 
 // The commit of this build and its date. See vite.config.ts.
@@ -76,35 +76,44 @@ const describe = ({ time: at, where, text, stack, count: times }: Problem) =>
     ...[text, ...stack].filter(Boolean).map((line) => '  ' + line),
   ].join('\n')
 
+async function collect(notebook?: Notebook) {
+  const known = await facts(notebook)
+  const latest = [...problems()].reverse().map(describe)
+  return [
+    ...known.map(([name, value]) => name + ': ' + value),
+    '\nLatest errors',
+    ...(latest.length ? latest : ['None']),
+  ].join('\n')
+}
+
 /** Show the report, exactly as it will be copied. */
-export async function showReport(notebook?: Notebook) {
+export function showReport(notebook?: Notebook) {
   modal(
     'Problem report',
     `<form id="report"><label>What happened?<textarea name="happened" rows="3" placeholder="What did you do, and what went wrong?"></textarea></label>
-     <p>This is exactly what will be copied. It has no text or names from your notes, no keys and no chats.</p>
+     <p>This is exactly what will be copied. Text and names from your notes, keys and chats are left out. Look it over before you send it.</p>
      <pre tabindex="0" aria-label="Report"></pre>
      <button type="submit" class="accent">Copy report</button></form>`,
   )
   const form = $<HTMLFormElement>('#report')
   const field = form.querySelector('textarea')!
   const report = form.querySelector('pre')!
-  field.focus()
-  const known = await facts(notebook)
-  const latest = [...problems()].reverse().map(describe)
-  const details = [
-    known.map(([name, value]) => name + ': ' + value).join('\n'),
-    'Latest errors\n' + (latest.join('\n') || 'None'),
-  ]
+  let details = 'Collecting the rest …'
   const show = () => {
-    report.textContent = ['What happened\n' + (field.value.trim() || '—'), ...details].join('\n\n')
+    report.textContent = 'What happened\n' + (field.value.trim() || '—') + '\n\n' + details
   }
+  const collected = collect(notebook).then((text) => {
+    details = text
+    show()
+  })
   field.oninput = show
   field.onkeydown = (e) => {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit()
   }
+  field.focus()
   show()
-  if (!dialog.contains(form)) return
   submit(async () => {
+    await collected
     try {
       await navigator.clipboard.writeText(report.textContent!)
     } catch {

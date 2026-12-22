@@ -54,8 +54,14 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   const unconfirmed = new Map<string, Pending>()
   // Saves that failed. If the page closes before they work, the next page tries.
   const unsaved = new Map<string, Pending>()
-  // Journal entries of failed saves that are still being removed.
+  // Journal entries of failed saves. The next page would repeat those that stay.
   const discarded = new Set<string>()
+  async function clearDiscarded() {
+    for (const key of discarded) {
+      await db.delete('pending', key)
+      discarded.delete(key)
+    }
+  }
   // Only paths travel on this channel. Re-read the published version and
   // leave unsaved local drafts for the atomic comparison in writeBatch.
   async function refresh(paths: string[], moved: Moved = []) {
@@ -128,6 +134,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       void db
         .delete('pending', key)
         .then(() => db.delete('applied', key))
+        .then(clearDiscarded)
         .catch(failed)
       for (const note of savedNow) put(saved, note.path, note)
       settle(true)
@@ -156,10 +163,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
         later.before = later.before.map((note) => (note && batch.includes(note) ? before(note) : note))
       settle(false)
       discarded.add(key)
-      await db.delete('pending', key).then(
-        () => discarded.delete(key),
-        () => {},
-      )
+      await clearDiscarded().catch(() => {}) // Tried again after the next save.
       throw error
     }
   }

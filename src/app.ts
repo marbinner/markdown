@@ -35,7 +35,7 @@ import { appearance, hint, workspace } from './ui/workspace'
 import { editorEvents, exposeEditor } from './core/events'
 import { pluginEditors } from './core/pluginEditor'
 import { pluginHost } from './core/pluginHost'
-import { explain, isBug, logProblem, watchProblems } from './core/problems'
+import { explain, isBug, isCutOff, logProblem, watchProblems } from './core/problems'
 import { showReport } from './ui/report'
 
 // "export pdf" and its siblings run `export` with an argument.
@@ -145,15 +145,20 @@ export async function start() {
   })
   // Every key tries to save again. Say it once, until that works.
   let warned = false
+  const retry = 'Keep this window open and try again, or export a copy.'
   function failSave(e: unknown) {
     logProblem('Saving failed', e)
-    if (!warned) unsaved(explain(e))
+    if (!warned)
+      unsaved(
+        isCutOff(e)
+          ? 'The browser lost its connection to your notes. Export a copy, then reload the page.'
+          : explain(e) + ' ' + retry,
+      )
     warned = true
     status()
   }
-  function unsaved(reason = '') {
-    const advice = 'Keep this window open and try again, or export a copy.'
-    notify(['Local save failed.', reason, advice].filter(Boolean).join(' '), {
+  function unsaved(advice = retry) {
+    notify('Local save failed. ' + advice, {
       label: 'Try again',
       hint: 'Ctrl S',
       run: () => command('write'),

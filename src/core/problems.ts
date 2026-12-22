@@ -34,6 +34,10 @@ const isMissing = (error: unknown) =>
     parts(error).message ?? '',
   )
 
+/** iOS can cut a page in the background off from its database. Only a reload helps. */
+export const isCutOff = (error: unknown) =>
+  ['InvalidStateError', 'UnknownError'].includes(parts(error).name ?? '')
+
 /** What to tell people about an error, and what they can do. */
 export function explain(error: unknown) {
   if (isMissing(error))

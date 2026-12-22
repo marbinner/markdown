@@ -56,7 +56,7 @@ boot().catch((e) => {
       dialog.close()
       dialog.oncancel = null
       $('.dialog-head button').hidden = false
-      void showReport()
+      showReport()
     }
     body.append(report)
   }

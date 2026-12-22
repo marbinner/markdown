@@ -14,7 +14,7 @@ const prefix = (name: string) => name + ':unsaved:'
 
 export function handOff(name: string, id: string, handoff: Handoff) {
   try {
-    if (handoff.intents.length || handoff.recent)
+    if (handoff.intents.length || handoff.discarded?.length || handoff.recent)
       localStorage.setItem(prefix(name) + id, JSON.stringify(handoff))
   } catch {
     // Full or blocked storage. IndexedDB usually still finishes on its own.

@@ -117,6 +117,28 @@ test('a report can be copied by hand where the browser blocks copying', async ({
   expect(selected).toContain('Latest errors')
 })
 
+test('a report waits for its details before it is copied', async ({ page }) => {
+  await page.addInitScript(() => {
+    const writeText = async (text: string) => void (document.body.dataset.copied = text)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
+    StorageManager.prototype.estimate = () =>
+      new Promise((resolve) =>
+        document.addEventListener('measured', () => resolve({ usage: 5e6, quota: 1e9 })),
+      )
+  })
+  await ready(page)
+  await ex(page, 'report')
+  await page.keyboard.type('Too quick')
+  await page.keyboard.press('Control+Enter')
+  await expect(page.getByRole('button', { name: 'Copy report' })).toBeDisabled()
+  await page.evaluate(() => document.dispatchEvent(new Event('measured')))
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    /Too quick[^]*Storage: 5.0 MB of 1000 MB[^]*Latest errors/,
+  )
+})
+
 test('unexpected errors show one calm message that leads to the report', async ({ page }) => {
   await ready(page)
   await countToasts(page, 'Something went wrong')
@@ -221,6 +243,47 @@ for (const step of ['transaction', 'put'] as const)
     await page.keyboard.press('Control+b')
     await expect(page.locator('#files button')).toHaveText(['Gaussian integral.md'])
   })
+
+test('saves that failed leave nothing behind for the next start', async ({ page }) => {
+  await ready(page)
+  // The device is so full that not even the journal can be cleaned up.
+  await fillDevice(page, 'put')
+  await page.evaluate(() => {
+    const { delete: remove } = IDBObjectStore.prototype
+    IDBObjectStore.prototype.delete = function (key) {
+      if (sessionStorage.getItem('full') !== null) throw new DOMException('Full', 'QuotaExceededError')
+      return remove.call(this, key)
+    }
+  })
+  await page.keyboard.type('A one')
+  await expect(page.locator('#status')).toHaveText('Save failed')
+  await page.evaluate(() => sessionStorage.removeItem('full'))
+  await page.keyboard.type(' two')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.reload()
+  await expect(content(page)).toContainText('The Gaussian integral one two')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+  await page.keyboard.press('Control+b')
+  await expect(page.locator('#files button')).toHaveText(['Gaussian integral.md'])
+})
+
+test('a browser that lost its connection to the notes asks for a reload', async ({ page }) => {
+  page.on('dialog', (question) => question.accept())
+  await ready(page)
+  await page.evaluate(() => {
+    IDBDatabase.prototype.transaction = () => {
+      throw new DOMException('The database connection is closing.', 'InvalidStateError')
+    }
+  })
+  await page.keyboard.type('A one')
+  await expect(toast(page)).toContainText(
+    'Local save failed. The browser lost its connection to your notes. Export a copy, then reload the page.',
+  )
+  await page.keyboard.type(' two')
+  await page.reload()
+  await expect(content(page)).toContainText('The Gaussian integral one two')
+  await expect(page.locator('#status')).toHaveText('Saved locally')
+})
 
 test('clearing the device forgets the errors as well', async ({ page }) => {
   await repository({ 'Index.md': 'text' }).install(page)
