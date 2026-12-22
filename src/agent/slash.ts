@@ -6,6 +6,7 @@ const commands = [
   ['/trace', 'Open full trace', 'Ctrl Shift Enter'],
   ['/search', 'Search chat', 'Ctrl F'],
   ['/instructions', 'Agent preferences'],
+  ['/model', 'Choose a model'],
   ['/usage', 'Tokens and cost'],
   ['/undo', 'Undo last note edits'],
   ['/undo-settings', 'Undo last settings change'],

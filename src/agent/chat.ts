@@ -13,6 +13,7 @@ import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
+import { modelLimits } from './models'
 import { fillPrompt, savedPrompts } from './prompts'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
@@ -155,7 +156,10 @@ export async function createChat(host: Host) {
     return allowed
   }
 
-  const panels = chatPanels(root, host, log)
+  const panels = chatPanels(root, host, log, ({ name }) => {
+    configure()
+    info('Now using ' + name + '. It answers your next message.')
+  })
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
   let logChanged = false
@@ -313,7 +317,7 @@ export async function createChat(host: Host) {
       await showGuide()
       return
     }
-    const panel = (['instructions', 'usage'] as const).find((name) => text === '/' + name)
+    const panel = (['instructions', 'usage', 'model'] as const).find((name) => text === '/' + name)
     if (panel) {
       reset()
       panels.show(panel)
@@ -415,7 +419,10 @@ export async function createChat(host: Host) {
       // The conversation, guide and context preview work without loading
       // the model client or search engine. Stop can cancel a cold start.
       status('Loading')
-      const { createRun } = await import('./runtime')
+      const [{ createRun }, limits] = await Promise.all([
+        import('./runtime'),
+        modelLimits(settings.agent.model),
+      ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
       run = createRun({
@@ -423,7 +430,7 @@ export async function createChat(host: Host) {
         editorTools: editor.tools,
         log,
         apiKey,
-        modelId: settings.agent.model,
+        limits,
         instructions: settings.agent.instructions,
         ask,
         capture,

@@ -145,7 +145,14 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     if (entry.kind === 'summary') {
       const row = element('div')
       if (entry.thinking) row.append(thought(entry.thinking, expanded, entry.usage?.reasoning))
-      row.append(detail('Earlier context summarized', entry.text))
+      row.append(
+        detail('Earlier context summarized', entry.text),
+        element(
+          'div',
+          'The agent now works from this summary. It may no longer have the full text of notes it read earlier, and can read them again.',
+          'chat-event',
+        ),
+      )
       return row
     }
     if (entry.kind === 'undo') {

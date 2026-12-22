@@ -6,6 +6,7 @@ export const key = 'sk-or-v1-fake-openrouter-key'
 export const sample = 'Gaussian integral.md'
 export const model = 'deepseek/deepseek-v4.1-flash-1214'
 export const url = 'https://openrouter.ai/api/v1/chat/completions'
+export const modelsUrl = 'https://openrouter.ai/api/v1/models'
 type Request = {
   model: string
   messages: { role: string; content: unknown }[]
@@ -21,6 +22,7 @@ export async function router(
   const requests: Request[] = []
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
+  await page.route(modelsUrl, (route) => route.abort())
   await page.route(url, async (route) => {
     const body = route.request().postDataJSON()
     requests.push(body)

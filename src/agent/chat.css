@@ -417,6 +417,37 @@
   align-items: center;
   justify-content: space-between;
 }
+#chat-panel > input {
+  flex: none;
+}
+#chat-panel #chat-models {
+  display: block;
+  flex: 1;
+  min-height: 60px;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+#chat-models button {
+  width: 100%;
+  flex-direction: column;
+  align-items: start;
+  gap: 1px;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#chat-models small {
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--muted);
+}
+#chat-models [aria-selected='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
 #chat-panel dl {
   margin: 4px 0;
   display: grid;

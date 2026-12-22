@@ -204,6 +204,7 @@ export async function start() {
     instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
     usage: () => agent?.open({ panel: 'usage' }),
+    model: () => agent?.open({ panel: 'model' }),
     agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,
