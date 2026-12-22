@@ -1,5 +1,6 @@
 import { editorEvents } from '../core/events'
 import { settings } from '../core/config'
+import { equationsOf } from '../render/equations'
 import { renderFences } from '../render/fences'
 import { liveBlocks, rendered } from './live'
 import type { Block, documentRenderer, RenderInput } from '../render/render'
@@ -50,9 +51,15 @@ export function preview(view: EditorView, text: () => string) {
   const listeners = new Set<(blocks: readonly Block[]) => void>()
   let timer = 0
   let revision = 0
+  // The equation being edited, if it is broken but still counts as numbered.
+  let held: { line: number; endLine: number } | undefined
 
   function display(next: Block[]) {
     for (const listener of [...listeners]) listener(next)
+    held = undefined
+    for (const block of next)
+      for (const { line, endLine, held: holds } of equationsOf(block))
+        if (holds) held = { line: block.line + line, endLine: block.line + endLine }
     // The first inline render changes the height of the whole document.
     // Reapply the restored cursor once, without moving the view as edits arrive.
     const { enabled, all } = view.state.field(liveBlocks)
@@ -85,7 +92,8 @@ export function preview(view: EditorView, text: () => string) {
     })
     return running
   }
-  function update() {
+  const cursor = () => view.state.doc.lineAt(view.state.selection.main.head).number - 1
+  function update(editing = true) {
     last = undefined
     revision++
     pending = {
@@ -93,6 +101,7 @@ export function preview(view: EditorView, text: () => string) {
       macros: settings.macros.join('\n'),
       numbered: settings.numbered,
       draft: view.state.field(liveBlocks).draft,
+      cursor: editing ? cursor() : undefined,
     }
     if (!timer && !running) timer = window.setTimeout(ready, 20)
   }
@@ -103,6 +112,7 @@ export function preview(view: EditorView, text: () => string) {
     return last?.map((block) => block.html).join('')
   }
   async function html() {
+    if (held) update(false)
     const requested = revision
     await ready()
     if (requested !== revision) throw new Error('Note changed during rendering. Try exporting again.')
@@ -122,8 +132,11 @@ export function preview(view: EditorView, text: () => string) {
     printed?.remove()
     printed = undefined
   })
-  editorEvents.on('note.opened', update)
-  editorEvents.on('document.changed', update)
+  editorEvents.on('note.opened', () => update())
+  editorEvents.on('document.changed', () => update())
+  editorEvents.on('selection.changed', () => {
+    if (held && last && (cursor() < held.line || cursor() >= held.endLine)) update()
+  })
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('macros') || fields.includes('numbered')) update()
   })

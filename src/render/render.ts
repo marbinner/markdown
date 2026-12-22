@@ -1,8 +1,15 @@
-import MarkdownIt, { type Env } from 'markdown-it'
+import MarkdownIt, { type Env, type Token } from 'markdown-it'
 import footnote from 'markdown-it-footnote'
 import { tex } from '@mdit/plugin-tex'
-import { mathRenderer } from './math.ts'
-import { documentNumbers, numberedEquation } from './numbering.ts'
+import { mathRenderer, type Drawing } from './math.ts'
+import { documentNumbers, numberEquation } from './numbering.ts'
+import {
+  equationAddress,
+  fillReferences,
+  findLabels,
+  referencePattern,
+  type Labels,
+} from './equations.ts'
 export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number; number?: string }
@@ -14,18 +21,45 @@ export type Block = {
   html: string
   heading?: Heading
   fence?: { name: string; text: string }
-  math?: { preview?: string; open: boolean; number?: number }
+  math?: Equation
+  /** Display equations inside a list or a quote. */
+  nested?: Equation[]
+}
+// Lines count from the start of the block.
+export type Equation = {
+  line: number
+  endLine: number
+  /** The closing marks are still missing. */
+  open: boolean
+  /** What to show while editing, unless the finished markup will do. */
+  preview?: string
+  error?: string
+  unfinished?: boolean
+  number?: number
+  /** Broken for now, but the other equations keep their numbers. */
+  held?: boolean
 }
 export type MathDraft = { line: number; endLine: number }
-export type RenderInput = { text: string; macros: string; numbered?: boolean; draft?: MathDraft }
+export type RenderInput = {
+  text: string
+  macros: string
+  numbered?: boolean
+  draft?: MathDraft
+  /** The line being edited, counted from 0. */
+  cursor?: number
+}
 
 const label = /(\((?:c|r|tm)\))/i
 
 type RenderEnvironment = Env & {
   draft?: MathDraft
+  cursor?: number
   numbers?: ReturnType<typeof documentNumbers>
   section?: string
-  equation?: number
+  labels: Labels
+  // For the current block:
+  line: number
+  equations: Equation[]
 }
 
 // Reuse the parser and its formula cache until the macro definitions change.
@@ -37,25 +71,77 @@ export function documentRenderer() {
       render = renderer(input.macros)
       macros = input.macros
     }
-    return render(input.text, input.draft, input.numbered)
+    return render(input.text, input.draft, input.numbered, input.cursor)
   }
 }
 
 export function renderer(input: string) {
-  const { formula, draft } = mathRenderer(input)
-  const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote).use(tex, {
+  const { formula, draft, settle } = mathRenderer(input)
+  const md = new MarkdownIt({ html: false, linkify: true, typographer: true }).use(footnote)
+  md.use(tex, {
     delimiters: 'all',
-    mathFence: true,
-    render(content: string, displayMode: boolean, env: RenderEnvironment): string {
-      const html =
-        formula(content, displayMode) ||
-        '<code class="math-error">' + md.utils.escapeHtml(content) + '</code>'
-      // Apply labels outside the formula cache. An explicit KaTeX tag wins.
-      if (!displayMode || !env.numbers || html.includes('class="katex-tag"')) return html
-      env.equation = env.numbers.nextEquation()
-      return numberedEquation(html, env.equation)
-    },
+    render: (content) => finished(formula(content, false), content),
   })
+  const { fence } = md.renderer.rules
+  md.renderer.rules.math_block = (tokens, i, _options, env) =>
+    equation(tokens[i], env as RenderEnvironment)
+  md.renderer.rules.fence = (tokens, i, options, env, self) =>
+    tokens[i].info.trim() === 'math'
+      ? equation(tokens[i], env as RenderEnvironment)
+      : fence!(tokens, i, options, env, self)
+
+  function finished({ html, error }: Drawing, content: string) {
+    if (html) return html
+    const { escapeHtml } = md.utils
+    return `<code class="math-error" title="${escapeHtml(error ?? '')}">${escapeHtml(content)}</code>`
+  }
+  // Add numbers and anchors outside the formula cache. They change more often.
+  function equation({ content: text, map, level }: Token, env: RenderEnvironment) {
+    const content = text.trim()
+    const [line, endLine] = map!
+    const { cursor = -1, numbers } = env
+    const edited = cursor >= line && cursor < endLine
+    const result = formula(content, true)
+    const sketch = result.html && !edited ? result : draft(content, true, false)
+    const done = result.html && sketch.html === result.html
+    // Typing breaks an equation at almost every key. The one being edited
+    // keeps its numbers, so that the rest of the note stays still.
+    const counter = done || edited ? numbers?.nextEquation : undefined
+    const { html, rows, number } = numberEquation(sketch.html, content, counter)
+    env.equations.push({
+      line: line - env.line,
+      endLine: endLine - env.line,
+      open: false,
+      number,
+      // The markup of a block has more in it than an equation in a list.
+      ...((level || !done) && { preview: html }),
+      ...(!done && { error: sketch.error, unfinished: sketch.unfinished, held: !!number }),
+    })
+    let anchors = ''
+    for (const { name, row } of findLabels(content)) {
+      if (env.labels.has(name)) continue
+      env.labels.set(name, rows[rows.length > 1 ? row : 0])
+      anchors += `<span id="${equationAddress(name)}"></span>`
+    }
+    if (done) return anchors + html
+    // Leave guesses out of the finished note.
+    const plain = numberEquation(result.html, content).html
+    return anchors + finished({ ...result, html: plain }, content)
+  }
+  // An equation without its closing marks is an ordinary paragraph so far.
+  function unclosed({ content, map }: Token, env: RenderEnvironment) {
+    const body = /^\s*\$\$(?![^]*\$\$)([^]*)$/.exec(content)?.[1]
+    if (body === undefined || !map) return
+    const { html, error } = draft(body, true)
+    const preview = numberEquation(html, body).html
+    env.equations.push({
+      line: map[0] - env.line,
+      endLine: map[1] - env.line,
+      open: true,
+      preview,
+      error,
+    })
+  }
   // "(c)" usually labels part of a proof or an exam question. Keep the dashes
   // and ellipses of the typographer, without turning labels into © or ®.
   md.core.ruler.before('replacements', 'literal_labels', (state) => {
@@ -72,9 +158,10 @@ export function renderer(input: string) {
       children.splice(0, children.length, ...literal)
     }
   })
-  md.renderer.rules.heading_open = (tokens, i, options, env: RenderEnvironment | undefined, self) => {
+  md.renderer.rules.heading_open = (tokens, i, options, env, self) => {
     const tag = self.renderToken(tokens, i, options)
-    return env?.section ? tag + '<span class="section-number">' + env.section + '</span> ' : tag
+    const { section } = env as RenderEnvironment
+    return section ? tag + '<span class="section-number">' + section + '</span> ' : tag
   }
   // Bound an unfinished equation before the TeX parser looks for a closing
   // delimiter elsewhere. Keep the literal Markdown as its non-preview output.
@@ -98,6 +185,19 @@ export function renderer(input: string) {
   md.renderer.rules.math_draft = (tokens, i) =>
     '<pre>' + md.utils.escapeHtml(tokens[i].content) + '</pre>'
 
+  // A reference leaves the same link as one inside a formula.
+  const reference = new RegExp(referencePattern, 'y')
+  md.inline.ruler.before('escape', 'reference', (state, silent) => {
+    reference.lastIndex = state.pos
+    const match = !state.linkLevel && reference.exec(state.src)
+    if (!match || reference.lastIndex > state.posMax) return false
+    if (!silent) state.push('reference', '', 0).content = match[0]
+    state.pos = reference.lastIndex
+    return true
+  })
+  md.renderer.rules.reference = (tokens, i) =>
+    tokens[i].content.replace(/^.(\w+)\{(.*)\}$/, '<a href="#$1:$2">$2</a>')
+
   // Never contact a third party or send private paths while previewing a note.
   md.renderer.rules.image = (tokens, i) => {
     const src = String(tokens[i].attrGet('src') || '')
@@ -113,12 +213,15 @@ export function renderer(input: string) {
     }
     return self.renderToken(tokens, i, opts)
   }
-  return (source: string, activeDraft?: MathDraft, numbered = false): Block[] => {
+  return (source: string, activeDraft?: MathDraft, numbered = false, cursor?: number): Block[] => {
     const env: RenderEnvironment = {
       draft: activeDraft,
+      cursor,
       numbers: numbered ? documentNumbers() : undefined,
+      labels: new Map(),
+      line: 0,
+      equations: [],
     }
-    const lines = source.includes('$$') ? source.split('\n') : undefined
     const tokens = md.parse(source, env)
     const blocks: Block[] = []
     let start = 0
@@ -130,33 +233,19 @@ export function renderer(input: string) {
       const line = range?.[0] ?? blocks.at(-1)?.line ?? 0
       env.section =
         first.type === 'heading_open' ? env.numbers?.section(Number(first.tag[1])) : undefined
-      env.equation = undefined
+      env.line = line
+      env.equations = []
       const html = md.renderer.render(tokens.slice(start, i + 1), md.options, env)
       const block: Block = { line, endLine: range?.[1], html }
       if (first.type === 'fence' && first.info && first.content.length <= 64000) {
         const name = first.info.trim().split(/\s+/)[0].toLowerCase()
         if (name && !html.includes('katex-display')) block.fence = { name, text: first.content }
       }
-      if (
-        lines &&
-        range &&
-        first.type !== 'fence' &&
-        first.type !== 'code_block' &&
-        /^ {0,3}\$\$/.test(lines[line])
-      ) {
-        const input = lines.slice(line, range[1]).join('\n').trim().slice(2)
-        const open = !input.endsWith('$$')
-        const body = open ? input : input.slice(0, -2)
-        block.math = {
-          open,
-          preview:
-            !open && body.trim() && html.includes('katex-display') ? undefined : draft(body, true),
-        }
-      }
-      if (first.type === 'math_block' && env.equation) {
-        block.math ??= { open: false }
-        block.math.number = env.equation
-        if (block.math.preview) block.math.preview = numberedEquation(block.math.preview, env.equation)
+      for (const token of tokens.slice(start, i + 1))
+        if (token.type === 'inline' || token.type === 'math_draft') unclosed(token, env)
+      if (env.equations.length) {
+        if (first.nesting === 0 || first.type === 'paragraph_open') block.math = env.equations[0]
+        else block.nested = env.equations
       }
       // Reuse the Markdown parser so fenced code, quotes and formulas
       // cannot produce phantom sections. Strip inline formatting for labels.
@@ -177,6 +266,8 @@ export function renderer(input: string) {
       blocks.push(block)
       start = i + 1
     }
+    settle()
+    if (source.includes('ref{')) for (const block of blocks) fillReferences(block, env.labels)
     return blocks
   }
 }

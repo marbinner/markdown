@@ -146,6 +146,16 @@ article > :first-child {
   font-size: 1.14em;
   break-inside: avoid;
 }
+/* A wide equation scrolls. It must not widen the page. */
+.live-block {
+  contain: inline-size;
+}
+/* KaTeX draws tags on top of a wide equation. Leave room for them. Equal
+   sides keep the formula in the center. */
+:is(article, .live-block) .katex-html:has(> .katex-tag) {
+  min-width: max-content;
+  padding-inline: 2.6em;
+}
 /* Equal outer tracks center short equations. On a narrow line the tag
    retains its space and only the formula scrolls. */
 :is(article, .live-block) .numbered-equation {
@@ -165,8 +175,23 @@ article > :first-child {
   grid-column: 3;
   justify-self: end;
   padding-left: 0.8em;
-  font-variant-numeric: tabular-nums;
+  font-family: KaTeX_Main, serif;
   white-space: nowrap;
+}
+/* Tags inside a formula look the same: as large as the text around it. */
+:is(article, .live-block) .katex-tag :is(.equation-number, .text) {
+  font-size: 0.82em;
+  padding: 0;
+}
+:is(article, .live-block) .katex-tag .vlist {
+  text-align: right;
+}
+:is(article, .live-block) .equation-link {
+  text-decoration: none;
+}
+:is(article, .live-block) .equation-link.missing {
+  color: var(--danger, #b74437);
+  text-decoration: underline dotted;
 }
 :is(article, .live-block) .section-number {
   padding-right: 0.16em;
@@ -176,6 +201,10 @@ article > :first-child {
 :is(article, .live-block) .image-placeholder {
   color: var(--muted, #687778);
   font-size: 0.85em;
+}
+:is(article, .live-block) .math-error {
+  color: var(--danger, #b74437);
+  white-space: pre-wrap;
 }
 :is(article, .live-block) .footnotes {
   font-size: 0.85em;

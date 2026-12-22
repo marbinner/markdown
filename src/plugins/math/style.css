@@ -6,11 +6,62 @@
   font-weight: 640;
 }
 #editor .math-preview {
+  position: relative;
   cursor: default;
-  margin-block: 0.25em;
-  background: color-mix(in srgb, var(--tint) 48%, transparent);
-  border-radius: 6px;
+  /* The editor measures borders, but not margins. */
+  border-block: 0.25em solid transparent;
+  background: color-mix(in srgb, var(--tint) 48%, transparent) padding-box;
+  border-radius: 9px;
   pointer-events: none;
+}
+#editor .math-preview > :empty {
+  height: 2em;
+}
+/* Dim a version that no longer matches, but not between two quick keys. */
+#editor .math-preview .stale {
+  opacity: 0.45;
+  transition: opacity 0.2s 0.4s;
+}
+/* On the lower edge, so that nothing moves when the message appears. */
+#editor .math-message {
+  position: absolute;
+  z-index: 1;
+  bottom: -0.8em;
+  left: 0.8em;
+  max-width: calc(100% - 1.6em);
+  padding: 0 0.6em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger);
+  background: var(--bg);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 6px;
+  font:
+    11px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  animation: math-message 0.7s;
+}
+#editor .inline-math-preview [data-error]::after {
+  content: attr(data-error);
+  display: block;
+  color: var(--danger);
+  font:
+    11px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  animation: math-message 0.7s;
+}
+#editor .inline-math-preview a {
+  color: var(--accent);
+  text-decoration: none;
+}
+@keyframes math-message {
+  from,
+  99% {
+    visibility: hidden;
+  }
 }
 #editor .inline-math-preview {
   display: flex;

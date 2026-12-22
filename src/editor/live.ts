@@ -7,9 +7,10 @@ import {
   type Transaction,
 } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
-import type { Block, MathDraft } from '../render/render'
+import type { Block, Equation, MathDraft } from '../render/render'
 import { changeInfo, touches } from '../core/changes'
 import { settings } from '../core/config'
+import { equationsOf } from '../render/equations'
 
 export const rendered = StateEffect.define<Block[]>()
 export const liveMode = StateEffect.define<boolean>()
@@ -39,12 +40,12 @@ function clickOffset(event: MouseEvent, source: string) {
 class RenderedBlock extends WidgetType {
   readonly html: string
   readonly length: number
-  readonly math?: Block['math']
-  constructor(html: string, length: number, math?: Block['math']) {
+  readonly equations: Equation[]
+  constructor(html: string, length: number, equations: Equation[]) {
     super()
     this.html = html
     this.length = length
-    this.math = math
+    this.equations = equations
   }
   override get estimatedHeight() {
     return 2 * settings.fontSize
@@ -85,25 +86,50 @@ class RenderedBlock extends WidgetType {
 // speculative completions never enter the document, clipboard or exports.
 export class MathPreview extends WidgetType {
   readonly html: string
-  constructor(html: string) {
+  readonly error: string
+  /** Only something at the end is missing, so the message can wait. */
+  readonly unfinished: boolean
+  /** Shows the last version that worked, since the current one does not. */
+  readonly stale: boolean
+  constructor(html: string, { error = '', unfinished = false }: Partial<Equation>, stale = false) {
     super()
     this.html = html
+    this.error = error
+    this.unfinished = unfinished
+    this.stale = stale
   }
   override eq(other: MathPreview) {
-    return this.html === other.html
+    return this.html === other.html && this.error === other.error && this.stale === other.stale
   }
   toDOM() {
     const el = document.createElement('div')
     el.className = 'live-block math-preview'
     el.setAttribute('aria-label', 'Equation preview')
-    el.innerHTML = this.html
+    el.append(document.createElement('div'))
+    this.updateDOM(el)
     return el
+  }
+  // A new message appears after a pause. Keep one that stays the same.
+  override updateDOM(el: HTMLElement) {
+    const [formula, message] = el.children
+    formula.innerHTML = this.html
+    formula.classList.toggle('stale', this.stale)
+    if (message?.textContent === this.error && !this.unfinished) return true
+    message?.remove()
+    if (this.error) {
+      const error = document.createElement('div')
+      error.className = 'math-message'
+      error.textContent = this.error
+      el.append(error)
+    }
+    return true
   }
 }
 
 function replacements(doc: Text, blocks: Block[]) {
   const ranges = []
-  for (const { line, endLine, html, math } of blocks) {
+  for (const block of blocks) {
+    const { line, endLine, html, math } = block
     if (!endLine || endLine <= line || endLine > doc.lines || !html.trim()) continue
     const from = doc.line(line + 1).from
     // Markdown-it includes trailing blank lines on some lists. They remain
@@ -112,7 +138,7 @@ function replacements(doc: Text, blocks: Block[]) {
     while (!math?.open && last > line + 1 && !doc.line(last).text.trim()) last--
     const to = doc.line(last).to
     if (to <= from) continue
-    const widget = new RenderedBlock(html, to - from, math)
+    const widget = new RenderedBlock(html, to - from, equationsOf(block))
     ranges.push(Decoration.replace({ block: true, widget }).range(from, to))
   }
   return Decoration.set(ranges)
@@ -124,6 +150,8 @@ type LiveState = {
   visible: DecorationSet
   preview: DecorationSet
   draft?: MathDraft
+  /** The note has changed since its last render. */
+  pending: boolean
 }
 
 // Only extend a newly typed opener through lines inserted into it. Existing
@@ -160,10 +188,12 @@ export const liveBlocks = StateField.define<LiveState>({
     all: null,
     visible: Decoration.none,
     preview: Decoration.none,
+    pending: false,
   }),
   update(value, tr) {
-    let { enabled, all, draft } = value
+    let { enabled, all, draft, pending } = value
     if (tr.docChanged) {
+      pending = true
       // Only check blocks near the edit. CodeMirror can shift the rest of the
       // rendered document without visiting every block on each keystroke.
       const { from: first, to: last, ranges } = changeInfo(tr)
@@ -178,7 +208,10 @@ export const liveBlocks = StateField.define<LiveState>({
           .map(tr.changes)
     }
     for (const effect of tr.effects) {
-      if (effect.is(rendered)) all = replacements(tr.newDoc, effect.value)
+      if (effect.is(rendered)) {
+        all = replacements(tr.newDoc, effect.value)
+        pending = false
+      }
       if (effect.is(liveMode)) enabled = effect.value
     }
     if (!tr.docChanged && all === value.all && enabled === value.enabled && (!enabled || !tr.selection))
@@ -193,30 +226,45 @@ export const liveBlocks = StateField.define<LiveState>({
           })
         : Decoration.none
     let preview = Decoration.none
-    if (enabled && all && selected.length === 1 && selected[0].empty) {
-      const head = selected[0].head
-      if (tr.docChanged) preview = value.preview.map(tr.changes)
+    if (enabled && all && selected.length === 1) {
+      const { anchor, head } = selected[0]
+      // The edited block is gone until its render arrives. Keep what is there.
+      if (pending) preview = value.preview.map(tr.changes)
       else
-        all.between(Math.max(head - 1, 0), head, (_from, to, deco) => {
-          const widget = deco.spec.widget as RenderedBlock
-          const math = widget.math
-          if (!math || (head > to && !(math.open && tr.newDoc.lineAt(head).length === 0))) return
-          const html = math.preview ?? widget.html
-          if (!html.includes('katex-display')) return
+        all.between(Math.max(head - 1, 0), head, (from, _to, deco) => {
+          const block = deco.spec.widget as RenderedBlock
+          const doc = tr.newDoc
+          const first = doc.lineAt(from).number
+          const inside = ({ line, endLine, open }: Equation, at: number) => {
+            const { number, length } = doc.lineAt(at)
+            const offset = number - first
+            return offset >= line && (offset < endLine || (open && offset === endLine && !length))
+          }
+          // Vim selects what it is about to change, so a selection counts, too.
+          const equation = block.equations.find(
+            (equation) => inside(equation, head) && inside(equation, anchor),
+          )
+          if (!equation) return
           // Keep the newline on the editable line. A block widget after its
           // last character can swallow that break when CodeMirror reads input.
-          const end = Math.max(to, head)
-          const following = end < tr.newDoc.length
-          preview = Decoration.set([
-            Decoration.widget({
-              block: true,
-              side: following ? -1 : 1,
-              widget: new MathPreview(html),
-            }).range(following ? end + 1 : end),
-          ])
+          const end = Math.max(doc.line(first + equation.endLine - 1).to, head)
+          const following = end < doc.length
+          const at = following ? end + 1 : end
+          let html = equation.preview ?? block.html
+          let stale = false
+          if (!html) {
+            // Leave the last version that worked, so that the text below stays.
+            const last = value.preview.iter()
+            if (last.value && last.from === at) html = (last.value.spec.widget as MathPreview).html
+            stale = !!html
+          }
+          if (!html && !equation.error) return
+          const widget = new MathPreview(html, equation, stale)
+          const side = following ? -1 : 1
+          preview = Decoration.set([Decoration.widget({ block: true, side, widget }).range(at)])
         })
     }
-    return { enabled, all, visible, preview, draft }
+    return { enabled, all, visible, preview, draft, pending }
   },
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.visible),

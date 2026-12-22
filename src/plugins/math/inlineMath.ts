@@ -5,7 +5,7 @@ import { settings } from '../../core/config'
 import { liveBlocks } from '../../editor/live'
 import type { mathRenderer } from '../../render/math'
 
-type Equation = { from: number; to: number; source: string }
+type Equation = { from: number; to: number; source: string; open?: boolean }
 
 function equationsOnLine(state: EditorState) {
   const live = state.field(liveBlocks)
@@ -35,7 +35,7 @@ function equationsOnLine(state: EditorState) {
     if (!open || cursor > until || cursor < open.from + open.close.length || literal(cursor - 1)) return
     const source = text.slice(open.from + open.close.length, cursor)
     if (open.close === '$' && /^\d[\d,.]*\s+[a-z]{2,}\b/i.test(source)) return
-    equations.push({ from: open.from, to: cursor, source })
+    equations.push({ from: open.from, to: cursor, source, open: true })
   }
   // Consume escapes and runs of dollars together. Check each delimiter
   // against the Markdown tree so code and URLs never contribute equations.
@@ -104,16 +104,21 @@ function createPreview(view: EditorView): TooltipView {
     while (dom.childElementCount > equations.length) dom.lastElementChild!.remove()
     nearest = undefined
     let distance = Infinity
-    for (const [i, { source, from, to }] of equations.entries()) {
+    for (const [i, { source, from, to, open = false }] of equations.entries()) {
       let item = dom.children[i] as HTMLElement | undefined
-      if (!item) {
-        item = document.createElement('span')
-        dom.append(item)
-      }
-      if (last?.equations[i]?.source !== source) {
-        const html = render.draft(source, false)
+      const before = last?.equations[i]
+      if (!item || before?.source !== source || !!before.open !== open) {
+        const { html, error } = render.draft(source, false, open)
+        // A new message waits for a pause in typing. Only a new element does so.
+        if (!item || item.dataset.error !== error) {
+          const next = document.createElement('span')
+          if (error) next.dataset.error = error
+          if (item) item.replaceWith(next)
+          else dom.append(next)
+          item = next
+        }
         item.hidden = !html
-        item.innerHTML = html ?? ''
+        item.innerHTML = html
       }
       if (item.hidden) continue
       const gap = Math.max(0, from - cursor, cursor - to)
@@ -123,6 +128,7 @@ function createPreview(view: EditorView): TooltipView {
         distance = gap
       }
     }
+    render.settle()
     last = line
     dom.hidden = !nearest
     repositionTooltips(view)

@@ -1,4 +1,6 @@
 import katex from 'katex'
+import { renderCache } from './cache.ts'
+import { argumentCount, complete, finish, type Problem } from './draft.ts'
 
 export function parseMacros(input: string) {
   const entries = input
@@ -12,57 +14,109 @@ export function parseMacros(input: string) {
   return Object.fromEntries(entries)
 }
 
+/**
+ * Markup, or an empty string, and what is wrong with the source. In an
+ * unfinished one only closing marks or arguments are missing.
+ */
+export type Drawing = { html: string; error?: string; unfinished?: boolean }
+
+// KaTeX has no references of its own. Leave a link with the name of the
+// equation. The document fills in the number once it has counted them all.
+type Expander = { consumeArgs(count: number): { text: string }[][] }
+function argument(expander: Expander) {
+  const [tokens] = expander.consumeArgs(1)
+  return tokens
+    .map((token) => token.text)
+    .reverse()
+    .join('')
+}
+const reference = (command: 'ref' | 'eqref') => (expander: Expander) => {
+  const name = argument(expander)
+  const text = name.replaceAll('_', '\\_')
+  return `{\\href{#${command}:${name}}{\\text{${command === 'ref' ? text : '(' + text + ')'}}}}`
+}
+const references = {
+  '\\label': (expander: Expander) => (argument(expander), ''),
+  '\\ref': reference('ref'),
+  '\\eqref': reference('eqref'),
+}
+
+const plainWords: [RegExp, string][] = [
+  [/^Undefined control sequence: /, 'Unknown command '],
+  [/^No such environment: /, 'Unknown environment '],
+  [/^Expected 'EOF', got '(.*)'$/, 'Unexpected $1'],
+  [/^Unexpected end of input.*expected '}'$/, 'Missing } or argument'],
+  [/^(?:Expected|Unexpected end of input.*expected) '(.*?)'.*$/, 'Missing $1'],
+  [/^Expected & or .*$/, 'Missing \\end'],
+  [/^Expected group (?:after|as argument to) '(.*)'$/, 'Nothing follows $1'],
+  [/^Got function '(.*?)' with no arguments.*$/, 'Put braces around $1'],
+  [/^Mismatch: (.*) matched by (.*)$/, '$1 does not match $2'],
+]
+function explain({ message }: Problem) {
+  const [pattern, words] = plainWords.find(([pattern]) => pattern.test(message)) ?? []
+  return pattern ? message.replace(pattern, words!) : message
+}
+
 export function mathRenderer(input: string) {
-  const macros = parseMacros(input)
-  const cache = new Map<string, string>()
-  function formula(content: string, displayMode: boolean) {
-    const key = Number(displayMode) + content
-    const cached = cache.get(key)
-    if (cached !== undefined) return cached
-    let result: string
+  const own: Record<string, string> = parseMacros(input)
+  const macros = { ...own, ...references }
+  const { get, settle } = renderCache<Drawing>(1200)
+  function takes(command: string) {
+    if (!own[command]) return argumentCount(command)
+    return Math.max(0, ...Array.from(own[command].matchAll(/#(\d)/g), (match) => Number(match[1])))
+  }
+
+  function typeset(content: string, displayMode: boolean): { html: string; problem?: Problem } {
     try {
-      result = katex.renderToString(content, {
+      const html = katex.renderToString(content, {
         macros: { ...macros },
         displayMode,
-        trust: false,
+        // Only the references above become links. They stay within the note.
+        trust: (context) => context.command === '\\href' && /^#(?:eq)?ref:/.test(context.url),
         strict: 'ignore',
         maxSize: 50,
         maxExpand: 500,
         output: 'htmlAndMathml',
       })
-    } catch {
-      result = ''
+      return { html }
+    } catch (error) {
+      if (!(error instanceof katex.ParseError)) return { html: '', problem: { message: String(error) } }
+      const { rawMessage: message, position, length } = error
+      return { html: '', problem: { message, position, length } }
     }
-    if (cache.size >= 1200) cache.delete(cache.keys().next().value!)
-    cache.set(key, result)
-    return result
   }
 
-  function draft(source: string, displayMode: boolean) {
-    const text = source.trim()
-    if (text.length > 4096) return
-    if (!text) return formula('\\square', displayMode)
-    // Try only a few completions. These exist solely in the editing widget.
-    let depth = 0
-    for (const token of text.match(/\\.|[{}]/g) ?? []) {
-      if (token === '{') depth++
-      if (token === '}') depth--
-    }
-    const close = '}'.repeat(Math.max(0, Math.min(depth, 32)))
-    const candidate = text.replace(/([_^])$/, '$1{\\square}') + close
-    for (const part of new Set([
-      text,
-      candidate,
-      candidate + '{\\square}',
-      candidate + '{\\square}{\\square}',
-      text.replace(/\\[a-zA-Z]*$/, '\\square') + close,
-      text.replace(/\\[a-zA-Z]*$/, '') + close,
-    ])) {
-      if (!part) continue
-      const output = formula(part, displayMode)
-      if (output) return output
-    }
-    return undefined
+  function formula(content: string, displayMode: boolean) {
+    return get(Number(displayMode) + content, () => {
+      const { html, problem } = typeset(content, displayMode)
+      return { html, error: problem && explain(problem) }
+    })
   }
-  return { formula, draft }
+
+  // Draw what is there so far. An open equation still grows, so whatever is
+  // missing at its end is not an error yet.
+  function draft(source: string, displayMode: boolean, open = true): Drawing {
+    const text = source.trim()
+    if (!text) return formula('\\square', displayMode)
+    const exact = formula(text, displayMode)
+    if (text.length > 4096) return exact
+    const whole = complete(text, takes) || '\\square'
+    if (exact.html && whole === text) return exact
+    return get('draft' + Number(displayMode) + Number(open) + text, () => {
+      let html = ''
+      const problems: Problem[] = []
+      finish(whole, (version) => {
+        const result = typeset(version, displayMode)
+        html = result.html
+        if (result.problem) problems.push(result.problem)
+        return result.problem
+      })
+      const unfinished = !problems.length
+      if (!open) return { html: html || exact.html, error: exact.error, unfinished }
+      if (unfinished) return { html }
+      const { position = 0, length = 0 } = problems[0]
+      return { html, error: position + length < text.length ? explain(problems[0]) : undefined }
+    })
+  }
+  return { formula, draft, settle }
 }

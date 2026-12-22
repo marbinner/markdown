@@ -1,3 +1,4 @@
+import { equationsOf } from './equations'
 import { documentRenderer, type RenderInput, type Block } from './render'
 
 const render = documentRenderer()
@@ -13,13 +14,12 @@ self.onmessage = ({ data }: MessageEvent<RenderInput>) => {
         return last &&
           block.line === last.line &&
           block.endLine === last.endLine &&
-          block.math?.open === last.math?.open &&
-          block.math?.preview === last.math?.preview &&
           !block.fence &&
           !last.fence &&
           !block.heading &&
           !last.heading &&
-          block.html === last.html
+          block.html === last.html &&
+          JSON.stringify(equationsOf(block)) === JSON.stringify(equationsOf(last))
           ? null
           : block
       }),
