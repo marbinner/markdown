@@ -107,7 +107,17 @@
 #editor .cm-selectionBackground {
   background: var(--selection) !important;
 }
-#editor .cm-cursor {
+/* The mouse selects rendered text. See pointer.ts. */
+::highlight(rendered-selection) {
+  background-color: var(--selection);
+}
+#editor .cm-rendered-selection :is(.cm-selectionLayer, .cm-vimCursorLayer) {
+  display: none;
+}
+#editor .live-block ::selection {
+  background: transparent;
+}
+#editor :is(.cm-cursor, .cm-dropCursor) {
   border-color: var(--accent);
 }
 #editor .cm-placeholder {

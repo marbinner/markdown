@@ -11,31 +11,13 @@ import type { Block, Equation, MathDraft } from '../render/render'
 import { changeInfo, touches } from '../core/changes'
 import { settings } from '../core/config'
 import { equationsOf } from '../render/equations'
+import { caretRect } from './blockText'
 
 export const rendered = StateEffect.define<Block[]>()
 export const liveMode = StateEffect.define<boolean>()
 
-// Resolve a click against the original Markdown. Prefer the equation source
-// over KaTeX's visual glyphs, which don't correspond to document offsets.
-function clickOffset(event: MouseEvent, source: string) {
-  const target = event.target as Element
-  const math = target.closest('.katex')?.querySelector('annotation')?.textContent
-  if (math) {
-    const at = source.indexOf(math)
-    if (at >= 0) return at
-  }
-  const caret = document.caretPositionFromPoint?.(event.clientX, event.clientY)
-  if (caret?.offsetNode.nodeType === Node.TEXT_NODE && target.contains(caret.offsetNode)) {
-    const text = caret.offsetNode.textContent ?? ''
-    const at = source.indexOf(text)
-    if (at >= 0) return at + caret.offset
-    // A soft break may render as a space or a newline.
-    const left = text.slice(0, caret.offset).search(/\S*$/)
-    const word = text.slice(left).match(/^\S+/)?.[0]
-    if (word && source.includes(word)) return source.indexOf(word) + caret.offset - left
-  }
-  return source.match(/^(?:\$\$|\\\[)\s*/)?.[0].length ?? 0
-}
+/** A mouse button went down or up. The page stays as it is in between. */
+export const pressed = StateEffect.define<boolean>()
 
 class RenderedBlock extends WidgetType {
   readonly html: string
@@ -55,7 +37,7 @@ class RenderedBlock extends WidgetType {
   }
   toDOM(view: EditorView) {
     const el = document.createElement('div')
-    el.className = 'live-block'
+    el.className = 'live-block rendered-block'
     // Same restricted Markdown/KaTeX output used for export.
     el.innerHTML = this.html
     for (const node of el.querySelectorAll('[id]')) node.removeAttribute('id')
@@ -68,17 +50,14 @@ class RenderedBlock extends WidgetType {
       img.draggable = false
       img.onload = () => view.requestMeasure()
     }
-    el.onmousedown = (e) => e.preventDefault()
-    el.onclick = (event) => {
-      event.preventDefault()
-      const from = view.posAtDOM(el)
-      const source = view.state.sliceDoc(from, from + this.length)
-      const head = from + clickOffset(event, source)
-      const anchor = event.shiftKey ? view.state.selection.main.anchor : head
-      view.dispatch({ selection: { anchor, head }, scrollIntoView: true, userEvent: 'select.pointer' })
-      view.focus()
-    }
     return el
+  }
+  // The mouse works as it does on source. See pointer.ts.
+  override ignoreEvent({ type }: Event) {
+    return !['pointerdown', 'mousedown', 'click', 'dragover', 'dragleave', 'drop'].includes(type)
+  }
+  override coordsAt(dom: HTMLElement, pos: number) {
+    return pos > 0 && pos < this.length ? caretRect(dom, pos) : null
   }
 }
 
@@ -152,6 +131,8 @@ type LiveState = {
   draft?: MathDraft
   /** The note has changed since its last render. */
   pending: boolean
+  /** The selection from before the button went down, which still decides what is source. */
+  pressed?: EditorSelection
 }
 
 // Only extend a newly typed opener through lines inserted into it. Existing
@@ -232,9 +213,10 @@ export const liveBlocks = StateField.define<LiveState>({
     pending: false,
   }),
   update(value, tr) {
-    let { enabled, all, draft, pending } = value
+    let { enabled, all, draft, pending, pressed: held } = value
     if (tr.docChanged) {
       pending = true
+      held = held?.map(tr.changes)
       // Only check blocks near the edit. CodeMirror can shift the rest of the
       // rendered document without visiting every block on each keystroke.
       const { from: first, to: last, ranges } = changeInfo(tr)
@@ -253,11 +235,16 @@ export const liveBlocks = StateField.define<LiveState>({
         all = replacements(tr.newDoc, effect.value)
         pending = false
       }
-      if (effect.is(liveMode)) enabled = effect.value
+      if (effect.is(liveMode)) {
+        enabled = effect.value
+        held = undefined
+      }
+      if (effect.is(pressed)) held = effect.value ? tr.startState.selection : undefined
     }
-    if (!tr.docChanged && all === value.all && enabled === value.enabled && (!enabled || !tr.selection))
+    const moved = held !== value.pressed || (!held && tr.selection)
+    if (!tr.docChanged && all === value.all && enabled === value.enabled && (!enabled || !moved))
       return value
-    const selected = tr.newSelection.ranges
+    const selected = (held ?? tr.newSelection).ranges
     const visible =
       enabled && all
         ? all.update({
@@ -272,7 +259,7 @@ export const liveBlocks = StateField.define<LiveState>({
       preview = pending
         ? value.preview.map(tr.changes)
         : equationPreview(tr.newDoc, all, selected[0], value.preview)
-    return { enabled, all, visible, preview, draft, pending }
+    return { enabled, all, visible, preview, draft, pending, pressed: held }
   },
   provide: (field) => [
     EditorView.decorations.from(field, (s) => s.visible),
@@ -302,42 +289,3 @@ export const liveBlocks = StateField.define<LiveState>({
     }),
   ],
 })
-
-// CodeMirror normally skips block widgets on vertical moves. A live block
-// represents editable lines, including the intermediate steps of counted Vim
-// motions. Bound each visual step to at most one underlying source line.
-export class MarkdownView extends EditorView {
-  override moveVertically(start: SelectionRange, forward: boolean, distance?: number) {
-    const next = super.moveVertically(start, forward, distance)
-    if (distance != null || !this.state.field(liveBlocks).enabled) return next
-    const doc = this.state.doc
-    const line = doc.lineAt(start.head)
-    const adjacent = line.number + (forward ? 1 : -1)
-    if (adjacent < 1 || adjacent > doc.lines) return next
-    const target = doc.line(adjacent)
-    if (forward ? next.head < target.from : next.head > target.to) return next
-    const block = this.state.field(liveBlocks).visible.iter(target.from)
-    if (next.head >= target.from && next.head <= target.to && (!block.value || block.from > target.from))
-      return next
-    // Arrow keys remember an x coordinate in pixels across short lines.
-    // The target has no measurable source text until we move into it.
-    const goal = start.goalColumn ?? next.goalColumn
-    const origin = goal == null ? null : this.coordsAtPos(line.from)
-    const column =
-      origin && goal != null
-        ? Math.max(
-            0,
-            Math.round(
-              (goal + this.contentDOM.getBoundingClientRect().left - origin.left) /
-                this.defaultCharacterWidth,
-            ),
-          )
-        : start.head - line.from
-    return EditorSelection.cursor(
-      Math.min(target.from + column, target.to),
-      forward ? 1 : -1,
-      undefined,
-      goal,
-    )
-  }
-}

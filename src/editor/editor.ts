@@ -3,6 +3,7 @@ import {
   EditorView,
   keymap,
   drawSelection,
+  dropCursor,
   lineNumbers,
   GutterMarker,
   lineNumberWidgetMarker,
@@ -25,7 +26,9 @@ import { languages } from './languages'
 import { tags } from '@lezer/highlight'
 import { vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
-import { liveBlocks, MarkdownView, liveMode, MathPreview } from './live'
+import { liveBlocks, liveMode, MathPreview } from './live'
+import { pointer } from './pointer'
+import { MarkdownView } from './view'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
 import { editorEvents } from '../core/events'
@@ -142,6 +145,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         }),
         syntaxHighlighting(style),
         liveBlocks,
+        pointer,
+        dropCursor(),
         plugins.of(pluginExtensions),
         highlightActiveLine(),
         highlightActiveLineGutter(),
