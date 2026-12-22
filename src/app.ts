@@ -201,10 +201,10 @@ export async function start() {
       window.open(url, '_blank', 'noopener,noreferrer')
     },
     trace: () => agent?.trace(),
-    instructions: () => agent?.open('instructions'),
+    instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
-    usage: () => agent?.open('usage'),
-    agent: () => agent?.open(),
+    usage: () => agent?.open({ panel: 'usage' }),
+    agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,
     remove: () => actions.remove(),

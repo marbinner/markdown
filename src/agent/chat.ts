@@ -13,6 +13,7 @@ import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
+import { fillPrompt, savedPrompts } from './prompts'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
@@ -40,6 +41,9 @@ export type Host = Notebook & {
   trace: () => void
   repositoryKey: () => RepoKey | undefined
 }
+
+/** How to open chat: with a panel, or with text for the message box. */
+export type Opening = { panel?: Panel; draft?: string }
 
 export async function createChat(host: Host) {
   const { store } = host
@@ -275,7 +279,17 @@ export async function createChat(host: Host) {
     field.value = '/clear yes'
     void submit()
   }
-  const hideCommands = slashMenu(field, () => void submit())
+  const hideCommands = slashMenu(
+    field,
+    () => void submit(),
+    () => savedPrompts(host.notes),
+    (prompt) => {
+      const { text, caret, missing } = fillPrompt(prompt.text, host.context().selection)
+      field.value = text
+      field.setSelectionRange(caret, caret)
+      info(missing ? 'No text is selected. Type or paste it here, or select it in the note first.' : '')
+    },
+  )
   function reset() {
     hideCommands()
     field.value = ''
@@ -497,8 +511,15 @@ export async function createChat(host: Host) {
     status(activity)
     host.focusEditor()
   }
-  function open(panel?: Panel) {
+  // Keep what was typed before. Text from a command joins it as a new line.
+  function addDraft(text: string) {
+    field.value = [field.value.trimEnd(), text].filter(Boolean).join('\n')
+    field.setSelectionRange(field.value.length, field.value.length)
+    resize()
+  }
+  function open({ panel, draft }: Opening = {}) {
     if (panels.active) panels.close()
+    if (draft) addDraft(draft)
     if (root.isConnected) {
       refreshAccess()
       if (question.open) question.focus()
