@@ -61,7 +61,7 @@ test('renaming updates links from other notes and those of a note that changed f
     },
     { path: 'Other.md', text: 'Old name, `[a](Old%20name.md)` and [web](https://x.test/Old%20name.md)' },
   ]
-  const changed = moveLinks(notes, 'Old name.md', 'Archive/New (1).md')
+  const changed = moveLinks(notes, new Map([['Old name.md', 'Archive/New (1).md']]))
   assert.deepEqual(Object.fromEntries(changed), {
     'Old name.md': 'See [b](../Sub/B.md#x), [me](New%20%281%29.md), [top](#top)',
     'Sub/B.md':
@@ -69,9 +69,17 @@ test('renaming updates links from other notes and those of a note that changed f
   })
   // A neighbor leaves out the folder, whose name is the longer word here.
   assert.deepEqual(
-    [...moveLinks([{ path: 'Mathematics/A.md', text: '[b](B.md)' }], 'Mathematics/B.md', 'B.md')],
+    [
+      ...moveLinks(
+        [{ path: 'Mathematics/A.md', text: '[b](B.md)' }],
+        new Map([['Mathematics/B.md', 'B.md']]),
+      ),
+    ],
     [['Mathematics/A.md', '[b](../B.md)']],
   )
   // A new name in the same folder leaves the note's own links alone.
-  assert.deepEqual([...moveLinks([{ path: 'A.md', text: '[b](B.md)' }], 'A.md', 'C.md').keys()], [])
+  assert.deepEqual(
+    [...moveLinks([{ path: 'A.md', text: '[b](B.md)' }], new Map([['A.md', 'C.md']])).keys()],
+    [],
+  )
 })

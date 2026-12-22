@@ -1,6 +1,7 @@
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
+import type { Moves } from './moves'
 import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from '../sync/session'
 import type { Change, Entry, Undo } from '../agent/notebook'
@@ -130,9 +131,9 @@ export async function openStore() {
     async apply(...changes: Note[]) {
       await this.save(changes)
     },
-    /** Save a rename. `relinked` names the notes where only link addresses changed. */
-    async rename(changes: Note[], relinked: string[]) {
-      await this.save(changes, { relinked })
+    /** Save notes that moved, and those where only link addresses changed. */
+    async move(changes: Note[], moves: Moves, relinked: string[]) {
+      await this.save(changes, { moved: [...moves], relinked })
     },
     /** Save an import. The recovery list keeps every text that it replaces. */
     async import(changes: Note[]) {

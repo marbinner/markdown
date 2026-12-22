@@ -8,7 +8,9 @@ import { handedOff } from './unload'
 export type Snapshot = { path: string; text: string; time: number; deleted: boolean }
 /** Which replaced texts to keep, other than by the usual rules. */
 export type Recovery = {
-  /** Notes where a rename changed only link addresses. */
+  /** Old and new paths of notes that moved. Their text lives on under the new one. */
+  moved?: [from: string, to: string][]
+  /** Notes where a move changed only link addresses. */
   relinked?: string[]
   /** Keep every text, since an import replaced it. */
   archive?: boolean
@@ -18,6 +20,7 @@ export type Pending = Recovery & {
   notes: Note[]
   before: (Note | undefined)[]
 }
+type Moved = NonNullable<Recovery['moved']>
 type Database = Awaited<ReturnType<typeof openDatabase>>
 
 // Cursor movement is local to each editor. A delayed cursor save must never
@@ -43,12 +46,12 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   const checkpoints = new Map<string, number>()
   const channel =
     typeof BroadcastChannel === 'function' ? new BroadcastChannel(db.name + ':notes') : undefined
-  let changed: ((paths: string[]) => void) | undefined
+  let changed: ((paths: string[], moved: Moved) => void) | undefined
   const latest = new Map<string, Note>()
   const unconfirmed = new Map<string, Pending>()
   // Only paths travel on this channel. Re-read the published version and
   // leave unsaved local drafts for the atomic comparison in writeBatch.
-  async function refresh(paths: string[]) {
+  async function refresh(paths: string[], moved: Moved = []) {
     if (!paths.length) return
     const tx = db.transaction('notes')
     const records = await Promise.all(paths.map((path) => tx.store.get(path)))
@@ -62,15 +65,16 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       put(notes, path, next && { ...next, cursor: local?.cursor ?? next.cursor })
       updates.push(path)
     })
-    if (updates.length) changed?.(updates)
+    if (updates.length) changed?.(updates, moved)
     for (const path of updates) {
       const note = notes.get(path)
       const deleted = !note || !!note.deleted
       editorEvents.publish({ type: 'note.persisted', path, dirty: !!note?.dirty, deleted })
     }
   }
-  channel?.addEventListener('message', (e) => {
-    if (Array.isArray(e.data)) void refresh(e.data).catch(console.error)
+  channel?.addEventListener('message', ({ data }) => {
+    const { paths, moved } = Array.isArray(data) ? { paths: data } : data
+    void refresh(paths, moved).catch(console.error)
   })
 
   // Queue a durable intent without waiting for any reads. A navigation can
@@ -114,7 +118,8 @@ export function persistence(db: Database, notes: Map<string, Note>) {
         }
       }
       if (published.length) {
-        channel?.postMessage(published)
+        const { moved } = intent
+        channel?.postMessage(moved ? { paths: published, moved } : published)
         const changed = new Set(published)
         for (const { path, dirty, deleted } of savedNow)
           if (changed.has(path))
@@ -133,7 +138,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
     writeBatch,
     writer,
     unconfirmed: () => [...unconfirmed],
-    watch(fn: (paths: string[]) => void) {
+    watch(fn: (paths: string[], moved: Moved) => void) {
       changed = fn
     },
   }
@@ -165,6 +170,7 @@ async function applyBatch(
   const published: string[] = []
   const now = Date.now()
   const checked: string[] = []
+  const safe = new Set([...(intent.moved ?? []).map(([from]) => from), ...(intent.relinked ?? [])])
   // Settling a conflict removes the copy that carries its mark.
   const settled = intent.archive || batch.some((note) => note.deleted && note.conflict)
   let archived = false
@@ -217,11 +223,11 @@ async function applyBatch(
         }
       }
       // Store a bounded recovery history in the same transaction as the
-      // overwrite. Skip changed link addresses. Renaming the note back reverses
-      // them, and a copy of every linking note would only fill the list.
+      // overwrite. Skip notes that moved and changed link addresses. Moving the
+      // notes back reverses both, and the copies would only fill the list.
       // A deletion can hold text that was typed a moment ago and not saved yet.
       const before = note.deleted && note.text && !disk?.deleted ? note : visible(disk)
-      if (before?.text && !intent.relinked?.includes(path)) {
+      if (before?.text && !safe.has(path)) {
         const age = now - (checkpoints.get(path) ?? 0)
         const deleted = !!note.deleted
         if (needsCopy(before, note, { age, agent: !!entry, settled })) {

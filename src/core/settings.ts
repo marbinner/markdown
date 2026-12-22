@@ -83,6 +83,7 @@ const laterKeys = new Set([
   'smaller',
   'larger',
   'resetsize',
+  'undomove',
 ])
 
 export function parseSettings(text: string, touch: boolean): Settings {

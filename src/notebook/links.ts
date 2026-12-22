@@ -1,4 +1,5 @@
 import { markdownLanguage } from '@codemirror/lang-markdown'
+import type { Moves } from './moves.ts'
 import { lineFeeds, type Note } from './notebook.ts'
 
 type Text = Pick<Note, 'path' | 'text'>
@@ -41,16 +42,16 @@ export function resolveLink(path: string, href: string): Target | undefined {
 }
 
 // Use the Markdown tree, so that examples inside code never count as links.
-export function findLinks({ path, text }: Text) {
+export function findLinks({ path, text }: Text, images = false) {
   const links: Link[] = []
   if (!/\]\(|\]:|:\/\//.test(text)) return links
   const source = lineFeeds(text)
   markdownLanguage.parser.parse(source).iterate({
     enter(node) {
-      if (node.name === 'Image') return false
+      if (node.name === 'Image') return images
       if (node.name !== 'URL') return
       const parent = node.node.parent!
-      const whole = ['Link', 'LinkReference', 'Autolink'].includes(parent.name) ? parent : node
+      const whole = ['Link', 'LinkReference', 'Autolink', 'Image'].includes(parent.name) ? parent : node
       const pointy = source[node.from] === '<'
       const href = { from: node.from + Number(pointy), to: node.to - Number(pointy) }
       const target = resolveLink(path, source.slice(href.from, href.to))
@@ -120,43 +121,93 @@ export function labelLine(text: string, name: string) {
   return undefined
 }
 
-// Skip parsing most notes. An address may leave out the folder or escape some
-// letters, but it always contains the longest plain word of the file name.
-function mentions(path: string) {
-  const words =
-    path
-      .split('/')
-      .pop()!
-      .replace(/\.md$/i, '')
-      .match(/[a-z\d]+/gi) ?? []
-  const word = words.reduce((a, b) => (b.length > a.length ? b : a), '')
-  return (text: string) => text.includes(word)
+// An address may escape some letters, but it always contains the longest plain
+// word of a name.
+function plainWord(name: string) {
+  const words = name.replace(/\.md$/i, '').match(/[a-z\d]+/gi) ?? []
+  return words.reduce((a, b) => (b.length > a.length ? b : a), '')
+}
+
+// Skip parsing most notes. A link names the note it leads to, and from outside
+// the folder that all of these notes share, that folder as well.
+function mayLink(paths: string[]) {
+  const parts = paths.map((path) => path.split('/'))
+  const [first] = parts
+  let depth = 0
+  while (depth < first.length - 1 && parts.every((part) => part[depth] === first[depth])) depth++
+  const folder = first.slice(0, depth).join('/') + (depth ? '/' : '')
+  const folderWord = plainWord(first[depth - 1] ?? '')
+  const words = [...new Set(parts.map((part) => plainWord(part.at(-1)!)))]
+  return ({ path, text }: Text) =>
+    (path.startsWith(folder) || text.includes(folderWord)) && words.some((word) => text.includes(word))
+}
+
+// A note that moves back can shorten the addresses that it got elsewhere.
+const climbs = (address: string) => address.split('../').length
+
+type Follow = (note: Text) => string
+// Comes with the editor and has the same address in every folder.
+const sampleImage = 'gaussian.svg'
+
+// Returns the text of a note as it should read after the move. Pictures stay
+// where they are on GitHub, so their addresses change like those of other notes.
+// Finding links takes a while, so it remembers the notes that it has seen.
+function follower(moves: Moves): Follow {
+  const linksThere = mayLink([...moves.keys()])
+  const known = new Map<string, { before: string; after: string }>()
+  function follow(note: Text) {
+    let text = lineFeeds(note.text)
+    if (!moves.has(note.path) && !linksThere(note)) return text
+    const home = moves.get(note.path) ?? note.path
+    for (const { href, target } of findLinks(note, true).reverse()) {
+      if ('url' in target) continue
+      const old = text.slice(href.from, href.to)
+      if (old.startsWith('#') || old === sampleImage) continue
+      const path = moves.get(target.path) ?? target.path
+      const address = relativePath(home, path)
+      const now = resolveLink(home, old)
+      const detour = moves.has(note.path) && climbs(old) > climbs(address)
+      if (now && 'path' in now && now.path === path && !detour) continue
+      const hash = old.includes('#') ? old.slice(old.indexOf('#')) : ''
+      text = text.slice(0, href.from) + address + hash + text.slice(href.to)
+    }
+    return text
+  }
+  return (note) => {
+    const last = known.get(note.path)
+    if (last?.before === note.text) return last.after
+    const after = follow(note)
+    known.set(note.path, { before: note.text, after })
+    return after
+  }
 }
 
 /**
- * Follow a renamed note. Returns the new text of every note whose links have
- * to change, under its current path. The renamed note itself is included when
- * its own links would otherwise point somewhere else from the new folder.
+ * Follow notes that move together. Returns the new text of every note whose
+ * links have to change, under its old path. That includes the moved notes,
+ * whose own links would otherwise lead astray from their new folder.
  */
-export function moveLinks(notes: Iterable<Text>, from: string, to: string) {
+export function moveLinks(notes: Iterable<Text>, moves: Moves, follow = follower(moves)) {
   const changed = new Map<string, string>()
-  const mayLink = mentions(from)
   for (const note of notes) {
-    const moved = note.path === from
-    if (!moved && !mayLink(note.text)) continue
-    const home = moved ? to : note.path
-    let text = lineFeeds(note.text)
-    for (const { href, target } of findLinks(note).reverse()) {
-      if ('url' in target) continue
-      const old = text.slice(href.from, href.to)
-      if (old.startsWith('#')) continue
-      const path = target.path === from ? to : target.path
-      const now = resolveLink(home, old)
-      if (now && 'path' in now && now.path === path) continue
-      const hash = old.includes('#') ? old.slice(old.indexOf('#')) : ''
-      text = text.slice(0, href.from) + relativePath(home, path) + hash + text.slice(href.to)
-    }
+    const text = follow(note)
     if (text !== lineFeeds(note.text)) changed.set(note.path, text)
   }
   return changed
+}
+
+/**
+ * Do most of that work without holding up the page. The result is a function
+ * for the moment of the move, which looks again at notes that changed since.
+ */
+export async function prepareLinks(notes: () => Iterable<Text>, moves: Moves) {
+  const follow = follower(moves)
+  let start = performance.now()
+  for (const note of notes()) {
+    follow(note)
+    if (performance.now() - start < 12) continue
+    await new Promise((resolve) => setTimeout(resolve))
+    start = performance.now()
+  }
+  return () => moveLinks(notes(), moves, follow)
 }

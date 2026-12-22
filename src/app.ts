@@ -100,9 +100,15 @@ export async function start() {
       .menu()
       .map(([id, { label, icon, pressed }]) => [icon, label, () => command(id), hint(id), pressed?.()]),
   )
-  const tree = files(list, activePath, (path) => openNote(path), layout.focus)
+  const tree = files(list, activePath, (path) => openNote(path), layout.focus, {
+    menu: (...args) => actions.row.menu(...args),
+    rename: (...args) => actions.row.rename(...args),
+    remove: (...args) => actions.row.remove(...args),
+    newNote: (...args) => actions.row.newNote(...args),
+    drop: (...args) => actions.row.drop(...args),
+  })
   const book = session.attach({ cm, tree, sync, local, status, failSave })
-  const { openNote, save, add, addAll, moveOrDelete, agentCommit, title } = book
+  const { openNote, save, add, addAll, agentCommit, title } = book
   exposeEditor(cm.position)
   agent = connectAgent({
     store,
@@ -143,7 +149,10 @@ export async function start() {
     html: live.html,
     open: openNote,
     addAll,
-    moveOrDelete,
+    move: book.move,
+    remove: book.remove,
+    undo: book.undoMove,
+    newNote: (folder) => showPicker('new', { query: folder, index: 0 }),
     linked: () => !!sync.repo,
   })
   $('#account').onclick = () => account(sync, store)
@@ -176,7 +185,7 @@ export async function start() {
         recent: store.recent,
         run: command,
         open: openNote,
-        remove: (note, selection) => actions.remove(note, () => showPicker('open', selection)),
+        remove: ({ path }, selection) => actions.row.remove(path, () => showPicker('open', selection)),
       },
       restore,
     )
@@ -200,7 +209,7 @@ export async function start() {
     },
     quit: () => command('open'),
     open: () => showPicker('open'),
-    new: () => showPicker('new'),
+    new: (arg) => (arg === 'here' ? actions.row.newNote(activePath()) : showPicker('new')),
     grepnotes: () => showPicker('grepnotes'),
     commands: () => showPicker('commands'),
     repo: () => {
@@ -216,7 +225,8 @@ export async function start() {
     agent: (draft) => agent?.open({ draft }),
     notes: () => tree.show(),
     rename: actions.rename,
-    remove: () => actions.remove(),
+    remove: actions.remove,
+    undomove: book.undoMove,
     copy: actions.copyMarkdown,
     import: actions.import,
     previous: book.previous,

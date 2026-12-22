@@ -276,6 +276,11 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       return Vim.handleKey(cm, '/', 'user')
     },
     forget: (path: string) => buffers.delete(path),
+    move(from: string, to: string) {
+      const buffer = buffers.get(from)
+      buffers.delete(from)
+      if (buffer) buffers.set(to, buffer)
+    },
     extend(extensions: Extension) {
       // Throws if the extensions don't fit together. Keep the last ones that did.
       view.dispatch({ effects: plugins.reconfigure(extensions) })

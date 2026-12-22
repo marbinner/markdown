@@ -3,7 +3,8 @@ import type { Change, Undo } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
-import { moveLinks } from './links'
+import { prepareLinks } from './links'
+import { moved, restored, type Moves } from './moves'
 import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
 import { navigation } from './navigation'
@@ -23,6 +24,13 @@ type SessionUI = {
 
 /** Where the cursor starts, and whether the note can still give way to another. */
 export type NewNote = { cursor?: number; draft?: boolean }
+
+export type MoveOptions = {
+  /** Update the links between these notes and others. */
+  relink?: boolean
+  /** A new conflict mark. Without this field, notes keep theirs. */
+  conflict?: Note['conflict']
+}
 
 // Each window has one writing position, editor and navigation history.
 // All sources of notebook mutations use the same selection and save rules.
@@ -44,7 +52,10 @@ export function notebookSession(store: Store) {
   function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
     const { view } = cm
     const locationHere = () => ({ path: selected, offset: view.state.selection.main.head })
-    store.watch((paths) => {
+    store.watch((paths, moves) => {
+      const open = selected
+      follow(new Map(moves.filter(([from, to]) => !visible(notes.get(from)) && visible(notes.get(to)))))
+      if (selected !== open) title()
       for (const path of paths) {
         if (!visible(notes.get(path))) {
           history.move(path)
@@ -190,6 +201,16 @@ export function notebookSession(store: Store) {
       if (note.dirty) sync.edit()
       openNote(path)
     }
+    // Tells whether that worked, and reports it if not.
+    async function saved(action: Promise<void>) {
+      try {
+        await action
+        return true
+      } catch (error) {
+        failSave(error)
+        return false
+      }
+    }
     // Save an import in one step and open one of its notes. The untouched starter
     // note makes way for a whole notebook. Tells whether everything is saved.
     async function addAll(texts: Pick<Note, 'path' | 'text'>[], open: string, restoring: boolean) {
@@ -200,66 +221,121 @@ export function notebookSession(store: Store) {
       const paths = new Set(texts.map(({ path }) => path))
       if (restoring && list().every((note) => note.example))
         changes.push(...list().flatMap((note) => (paths.has(note.path) ? [] : retired(note))))
-      const saved = store.import(changes)
+      const action = store.import(changes)
       protectStorage()
       sync.edit()
       if (visible(current())) cm.replaceText(current().text, 'external')
       openNote(open)
       tree.draw()
       status()
-      try {
-        await saved
-        return true
-      } catch (error) {
-        failSave(error)
-        return false
-      }
+      return saved(action)
     }
-    // A rename and a deletion both retire the old path. Write the new copy
-    // in the same local transaction and keep the original until it can sync.
-    async function moveOrDelete(shown: Note, destination?: string, updateLinks = false) {
-      if (destination === shown.path) return
-      // Sync may have updated the entry while the dialog was open.
-      const note = visible(notes.get(shown.path))
-      const active = current() === note
-      if (!note || note.text !== shown.text || (destination && !active))
-        throw new Error('This note just changed. Try again.')
-      if (destination && notes.has(destination))
-        throw new Error('That file already exists or has a pending deletion.')
-      // A picker deletion can target a different note. Leave the active
-      // buffer and its pending autosave alone in that case.
-      if (active) local.cancel()
-      const changes: Note[] = [retired(note)]
-      const relinked: string[] = []
-      if (destination) {
-        const texts = updateLinks ? moveLinks(list(), note.path, destination) : new Map<string, string>()
-        const text = texts.get(note.path) ?? note.text
-        // Change the open buffer in place, so that undo still works afterwards.
-        cm.replaceText(text, 'external')
-        const copy: Note = { ...note, text, path: destination, dirty: true, example: false }
-        copy.base = copy.sent = undefined
-        // A new name of its own settles a conflict.
-        copy.conflict = undefined
-        if (note.base || note.sent) copy.replaces = note.path
-        changes.unshift(copy)
-        for (const [path, text] of texts)
-          if (path !== note.path) {
-            changes.push({ ...notes.get(path)!, text, dirty: true, example: false })
-            relinked.push(path)
-          }
+    // Whatever belongs to a note stays with it under its new path.
+    function follow(moves: Moves) {
+      for (const [from, to] of moves) {
+        history.move(from, to)
+        cm.move(from, to)
       }
-      const saved = store.rename(changes, relinked).catch(failSave)
+      store.recent.forEach((path, i) => (store.recent[i] = moves.get(path) ?? path))
+      tree.follow(moves)
+      selected = moves.get(selected) ?? selected
+    }
+    // Takes back the latest move or deletion.
+    let takeBack: (() => Promise<boolean>) | undefined
+    // A move retires the old paths and writes the copies in the same local
+    // transaction. The originals wait there until the copies can sync. Tells
+    // whether everything is saved.
+    async function move(moves: Moves, options: MoveOptions = {}) {
+      const { relink = true } = options
+      const links = relink ? await prepareLinks(list, moves) : undefined
+      // From here on nothing may wait, since sync and typing change notes, too.
+      const before = [...moves.keys()].flatMap((path) => visible(notes.get(path)) ?? [])
+      if (before.length < moves.size || [...moves.values()].some((path) => visible(notes.get(path))))
+        throw new Error('These notes just changed. Try again.')
+      const texts = links?.() ?? new Map<string, string>()
+      const changes: Note[] = []
+      for (const note of before) {
+        const path = moves.get(note.path)!
+        const copy = moved(note, path, notes.get(path))
+        copy.text = texts.get(note.path) ?? note.text
+        if ('conflict' in options) copy.conflict = options.conflict
+        texts.delete(note.path)
+        changes.push(copy)
+      }
+      changes.push(...before.map(retired))
+      for (const [path, text] of texts)
+        changes.push({ ...notes.get(path)!, text, dirty: true, example: false })
+      const affected = moves.has(selected) || texts.has(selected)
+      if (affected) local.cancel()
+      const action = store.move(changes, moves, [...texts.keys()])
       sync.edit()
-      history.move(note.path, destination)
-      if (destination) cm.remember(destination)
-      else cm.forget(note.path)
-      if (active) load(destination ?? latestNote())
+      follow(moves)
+      if (affected) {
+        // Change the open text in place, so that undo and the cursor stay.
+        cm.replaceText(current().text, 'external')
+        title()
+      } else tree.draw()
+      status()
+      const back = new Map([...moves].map(([from, to]) => [to, from]))
+      const [{ conflict }] = before
+      takeBack = () => move(back, { relink, ...('conflict' in options && { conflict }) })
+      return saved(action)
+    }
+    // Expects the notes as they were shown, in case sync changed one meanwhile.
+    async function remove(shown: Note[]) {
+      const before = shown.flatMap(({ path, text }) => {
+        const note = visible(notes.get(path))
+        return note?.text === text ? note : []
+      })
+      if (before.length < shown.length)
+        throw new Error(
+          shown.length === 1
+            ? 'This note just changed. Try again.'
+            : 'These notes just changed. Try again.',
+        )
+      // Another note may be open. Leave its pending autosave alone in that case.
+      const open = before.find((note) => note === current())
+      if (open) local.cancel()
+      const action = store.apply(...before.map(retired))
+      sync.edit()
+      for (const { path } of before) {
+        history.move(path)
+        cm.forget(path)
+      }
+      if (open) load(latestNote())
       else {
         tree.draw()
         status()
       }
-      // Keep the confirmation open until the local transaction settles.
-      await saved
+      takeBack = () => putBack(before, open)
+      return saved(action)
+    }
+    function putBack(before: Note[], open?: Note) {
+      const action = store.apply(
+        ...before.map((note) => {
+          const { path } = note
+          const now = notes.get(path)
+          return visible(now)
+            ? { ...restored(note), path: availableName(path, notes, 'restored') }
+            : restored(note, now)
+        }),
+      )
+      sync.edit()
+      if (open) openNote(open.path)
+      tree.draw()
+      status()
+      return saved(action)
+    }
+    async function undoMove() {
+      if (!takeBack) return notify('Nothing to undo. Use :recover for notes you deleted earlier.')
+      const run = takeBack
+      takeBack = undefined
+      try {
+        if (await run()) notify('Everything is back in its place')
+      } catch {
+        notify('Some of these notes changed since. Nothing was moved back.')
+      }
+      takeBack = undefined
     }
     async function save() {
       const path = selected
@@ -290,7 +366,9 @@ export function notebookSession(store: Store) {
       agentCommit,
       add,
       addAll,
-      moveOrDelete,
+      move,
+      remove,
+      undoMove,
       save,
       previous,
       back: () => travel(-1),

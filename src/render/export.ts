@@ -48,6 +48,8 @@ export async function exportNote(
   note: Note,
   notes: Note[],
   render: () => Promise<string>,
+  /** What to call an archive. */
+  archiveName = 'notes',
 ) {
   const filename = note.path.split('/').pop()!
   if (format === 'md') return download(new Blob([note.text], { type: 'text/markdown' }), filename)
@@ -62,7 +64,8 @@ export async function exportNote(
         )
       }
     }
-    return download(new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' }), 'notes.zip')
+    const archive = new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' })
+    return download(archive, archiveName.split('/').pop() + '.zip')
   }
   if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
   const page = mountPage(await render())

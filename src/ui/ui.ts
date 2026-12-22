@@ -8,10 +8,30 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
 }
 
 let toastTimer = 0
-export function notify(message: string) {
+/** An action such as Undo gets a button, and more time to press it. */
+export function notify(message: string, action?: { label: string; hint?: string; run: () => unknown }) {
   clearTimeout(toastTimer)
-  $('#toast').textContent = message
-  toastTimer = window.setTimeout(() => ($('#toast').textContent = ''), 4300)
+  const toast = $('#toast')
+  const hide = () => toast.replaceChildren()
+  toast.textContent = message
+  if (action) {
+    const button = document.createElement('button')
+    button.textContent = action.label
+    if (action.hint) button.append(small(action.hint))
+    // Leave the cursor where it is.
+    button.onmousedown = (e) => e.preventDefault()
+    button.onclick = () => {
+      hide()
+      action.run()
+    }
+    toast.append(button)
+  }
+  toastTimer = window.setTimeout(hide, action ? 12000 : 4300)
+}
+function small(text: string) {
+  const el = document.createElement('small')
+  el.textContent = text
+  return el
 }
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -63,7 +83,9 @@ export function submit(action: (form: FormData) => unknown) {
 const menu = $('#menu')
 export type Item =
   [icon: Icon, label: string, action: () => unknown, hint?: string, pressed?: boolean] | null
-export function dropdown(button: HTMLElement, items: (Item | false)[], controls?: HTMLElement) {
+/** Something on the page that a menu opens next to, or just a point. */
+export type Anchor = Pick<HTMLElement, 'getBoundingClientRect'>
+export function dropdown(anchor: Anchor, items: (Item | false)[], controls?: HTMLElement) {
   menu.replaceChildren()
   for (const item of items) {
     if (item === false) continue
@@ -75,11 +97,7 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
     const el = document.createElement('button')
     el.append(icon(symbol), label)
     if (pressed !== undefined) el.setAttribute('aria-pressed', String(pressed))
-    if (hint) {
-      const k = document.createElement('small')
-      k.textContent = hint
-      el.append(k)
-    }
+    if (hint) el.append(small(hint))
     el.onclick = async () => {
       menu.hidePopover()
       try {
@@ -92,16 +110,23 @@ export function dropdown(button: HTMLElement, items: (Item | false)[], controls?
   }
   if (controls) menu.append(controls)
   menu.showPopover()
-  const bounds = button.getBoundingClientRect()
-  menu.style.left = Math.max(6, Math.min(window.innerWidth - menu.offsetWidth - 8, bounds.left)) + 'px'
-  menu.style.top = Math.max(6, bounds.top - menu.offsetHeight - 6) + 'px'
+  const { left, top, bottom } = anchor.getBoundingClientRect()
+  const { offsetWidth, offsetHeight } = menu
+  // Open towards the middle of the window.
+  const y = top > window.innerHeight / 2 ? top - offsetHeight - 6 : bottom + 6
+  const inside = (at: number, room: number) => Math.max(6, Math.min(room - 8, at)) + 'px'
+  menu.style.left = inside(left, window.innerWidth - offsetWidth)
+  menu.style.top = inside(y, window.innerHeight - offsetHeight)
   menu.querySelector('button')?.focus()
 }
+// Windows sends this when the menu key goes up, after the menu has opened.
+menu.oncontextmenu = (e) => e.preventDefault()
 menu.onkeydown = (e) => {
   if (e.key === 'Escape') {
     e.preventDefault()
     menu.hidePopover()
-    $('.cm-content').focus()
+    // The browser goes back to where the menu was opened. Stay there in the sidebar.
+    if (!$('aside').contains(document.activeElement)) $('.cm-content').focus()
     return
   }
   if (e.target instanceof HTMLInputElement || !['ArrowDown', 'ArrowUp'].includes(e.key)) return
