@@ -10,6 +10,7 @@ import {
   referencePattern,
   type Labels,
 } from './equations.ts'
+import { imageSize } from './images.ts'
 export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number; number?: string }
@@ -204,9 +205,10 @@ export function renderer(input: string) {
   // Never contact a third party or send private paths while previewing a note.
   md.renderer.rules.image = (tokens, i) => {
     const src = String(tokens[i].attrGet('src') || '')
-    const alt = md.utils.escapeHtml(tokens[i].content)
+    const { alt: text, width } = imageSize(tokens[i].content)
+    const alt = md.utils.escapeHtml(text)
     if (src === 'gaussian.svg' || /^data:image\/(png|gif|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(src))
-      return '<img src="' + src + '" alt="' + alt + '">'
+      return `<img src="${src}" alt="${alt}"${width ? ` width="${width}"` : ''}>`
     return '<span class="image-placeholder">[Image: ' + alt + ']</span>'
   }
   md.renderer.rules.link_open = (tokens, i, opts, _env, self) => {
