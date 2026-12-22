@@ -1,5 +1,6 @@
 import { Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { touch } from '../../core/config'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import type { Heading } from '../../render/render'
@@ -169,8 +170,8 @@ function createOutline(editor: PluginEditor) {
       floating = !floating
       show()
     } else editor.saveSettings({ outline: !editor.settings.outline })
-    // On a phone this would open the keyboard on top of the outline.
-    if (!narrow.matches) editor.focus()
+    // This would open the on-screen keyboard on top of the outline.
+    if (!touch()) editor.focus()
   }
   function resized() {
     if (!narrow.matches) floating = false
