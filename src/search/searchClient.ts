@@ -1,3 +1,4 @@
+import { logProblem } from '../core/problems'
 import type { Note } from '../notebook/notebook'
 import type { Hit } from './search'
 import type { Request } from './search.worker'
@@ -26,6 +27,7 @@ function next() {
       worker.onmessage = ({ data }) => complete(data)
       worker.onerror = (e) => {
         e.preventDefault()
+        logProblem('The search worker failed', e)
         failed()
       }
       worker.onmessageerror = failed

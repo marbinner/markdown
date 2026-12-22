@@ -1,3 +1,4 @@
+import { logProblem } from '../core/problems.ts'
 import type { Env, MarkdownIt } from 'markdown-it'
 import { syntaxes } from '../plugins/syntax.ts'
 import type { Labels } from './equations.ts'
@@ -41,7 +42,7 @@ export function withPlugins<T>(plugins: readonly string[], work: (plugins: reado
     for (const broken of plugins) {
       try {
         const result = work(plugins.filter((id) => id !== broken))
-        console.error('Plugin ' + broken + ' could not read this note', error)
+        logProblem('Plugin ' + broken + ' could not read this note', error)
         return result
       } catch {
         // Another one is broken.

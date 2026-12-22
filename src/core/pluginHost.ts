@@ -1,6 +1,7 @@
 import type { Extension } from '@codemirror/state'
 import type { Plugin } from './plugin.ts'
 import type { PluginEditor } from './pluginEditor.ts'
+import { explain, isBug, logProblem } from './problems.ts'
 
 /** Collects what a plugin set up, so that turning it off removes everything. */
 export type Scope = (cleanup: () => void) => void
@@ -22,8 +23,8 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
   const clashing = new Set<Plugin>()
 
   function fail(plugin: Plugin, action: string, error: unknown) {
-    console.error('Plugin ' + plugin.id + ' ' + action, error)
-    const reason = error instanceof Error ? error.message : String(error)
+    logProblem('Plugin ' + plugin.id + ' ' + action, error)
+    const reason = isBug(error) ? 'Reload the page, or turn it off with :plugins.' : explain(error)
     notify(plugin.label + ' ' + action + '. ' + reason)
   }
   function start(plugin: Plugin) {
@@ -33,7 +34,7 @@ export function pluginHost({ plugins, enabled, editor: createEditor, extend, not
         try {
           cleanup()
         } catch (error) {
-          console.error('Plugin ' + plugin.id + ' did not clean up', error)
+          logProblem('Plugin ' + plugin.id + ' did not clean up', error)
         }
       }
     }

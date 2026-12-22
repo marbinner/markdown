@@ -1,6 +1,7 @@
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
+import { forgetProblems } from '../core/problems'
 import type { Moves } from './moves'
 import { visible, type Note } from './notebook'
 import type { Encrypted, StoredSession } from '../sync/session'
@@ -38,7 +39,7 @@ export function openDatabase() {
 
 export async function openStore() {
   const db = await openDatabase()
-  await resume(db)
+  const restored = await resume(db)
   const initial = db.transaction(['notes', 'meta'], 'readwrite')
   const all = await initial.objectStore('notes').getAll()
   const history = await initial.objectStore('meta').get('recent')
@@ -63,6 +64,8 @@ export async function openStore() {
   let opening = 0
   return {
     db,
+    /** Whether changes that an earlier page could not save are here now. */
+    restored,
     watch,
     notes,
     recent,
@@ -103,6 +106,7 @@ export async function openStore() {
           tx.done,
         ])
         discardHandoffs(db.name)
+        forgetProblems()
         traceChannel?.postMessage('clear')
       } catch (error) {
         this.clearing = false

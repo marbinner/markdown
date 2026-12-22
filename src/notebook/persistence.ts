@@ -1,4 +1,5 @@
 import { editorEvents } from '../core/events'
+import { logProblem } from '../core/problems'
 import { availableName, visible, type Note } from './notebook'
 import type { Change, Undo } from '../agent/notebook'
 import type { openDatabase } from './store'
@@ -20,6 +21,8 @@ export type Pending = Recovery & {
   notes: Note[]
   before: (Note | undefined)[]
 }
+// None of these lose text. What another window wrote shows after the next save.
+const failed = (error: unknown) => logProblem('Local storage failed', error)
 type Moved = NonNullable<Recovery['moved']>
 type Database = Awaited<ReturnType<typeof openDatabase>>
 
@@ -49,6 +52,8 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   let changed: ((paths: string[], moved: Moved) => void) | undefined
   const latest = new Map<string, Note>()
   const unconfirmed = new Map<string, Pending>()
+  // Saves that failed. If the page closes before they work, the next page tries.
+  const unsaved = new Map<string, Pending>()
   // Only paths travel on this channel. Re-read the published version and
   // leave unsaved local drafts for the atomic comparison in writeBatch.
   async function refresh(paths: string[], moved: Moved = []) {
@@ -74,7 +79,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   }
   channel?.addEventListener('message', ({ data }) => {
     const { paths, moved } = Array.isArray(data) ? { paths: data } : data
-    void refresh(paths, moved).catch(console.error)
+    void refresh(paths, moved).catch(failed)
   })
 
   // Queue a durable intent without waiting for any reads. A navigation can
@@ -92,12 +97,19 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       ...recovery,
     }
     const key = Date.now() + '-' + writer + '-' + String(++sequence).padStart(12, '0')
+    const before = (note: Note) => intent.before[batch.indexOf(note)]
+    function settle() {
+      unconfirmed.delete(key)
+      for (const note of batch) if (latest.get(note.path) === note) latest.delete(note.path)
+    }
     unconfirmed.set(key, intent)
-    const journal = db.transaction('pending', 'readwrite')
-    const request = journal.store.add(intent, key)
-    journal.commit?.()
     for (const note of batch) latest.set(note.path, note)
+    // This batch has newer text than an earlier one that failed.
+    for (const [key, old] of unsaved) keepUnsaved(key, old, ({ path }) => !latest.has(path))
     try {
+      const journal = db.transaction('pending', 'readwrite')
+      const request = journal.store.add(intent, key)
+      journal.commit?.()
       const [, , { savedNow, published, refreshAfter }] = await Promise.all([
         request,
         journal.done,
@@ -106,7 +118,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
       void db
         .delete('pending', key)
         .then(() => db.delete('applied', key))
-        .catch(console.error)
+        .catch(failed)
       for (const note of savedNow) {
         put(saved, note.path, note)
         const local = notes.get(note.path)
@@ -125,19 +137,29 @@ export function persistence(db: Database, notes: Map<string, Note>) {
           if (changed.has(path))
             editorEvents.publish({ type: 'note.persisted', path, dirty: !!dirty, deleted: !!deleted })
       }
-      if (refreshAfter.length) void refresh(refreshAfter).catch(console.error)
+      if (refreshAfter.length) void refresh(refreshAfter).catch(failed)
     } catch (error) {
+      keepUnsaved(key, intent, (note) => latest.get(note.path) === note)
+      // Saves that are on their way must not expect this text on the disk.
+      for (const later of unconfirmed.values())
+        later.before = later.before.map((note) => (note && batch.includes(note) ? before(note) : note))
+      settle()
       await db.delete('pending', key).catch(() => {})
       throw error
     } finally {
-      unconfirmed.delete(key)
-      for (const note of batch) if (latest.get(note.path) === note) latest.delete(note.path)
+      settle()
     }
+  }
+  function keepUnsaved(key: string, intent: Pending, needed: (note: Note) => boolean) {
+    const notes = intent.notes.filter(needed)
+    const before = intent.before.filter((_, i) => needed(intent.notes[i]))
+    if (notes.length) unsaved.set(key, { ...intent, notes, before })
+    else unsaved.delete(key)
   }
   return {
     writeBatch,
     writer,
-    unconfirmed: () => [...unconfirmed],
+    unconfirmed: () => [...unsaved, ...unconfirmed],
     watch(fn: (paths: string[], moved: Moved) => void) {
       changed = fn
     },
@@ -277,17 +299,31 @@ async function applyBatch(
   }
 }
 
-// Finish interrupted transactions before reading the initial notebook.
+/**
+ * Finish interrupted transactions before reading the initial notebook. Tells
+ * whether that worked. What could not be saved waits for the next start, since
+ * a full device must not keep the notebook from opening.
+ */
 export async function resume(db: Database) {
+  let complete = true
+  function postpone(error: unknown) {
+    logProblem('Unsaved changes could not be restored', error)
+    complete = false
+  }
   for (const { handoff, done } of handedOff(db.name)) {
     const tx = db.transaction(['pending', 'applied', 'meta'], 'readwrite')
     const pending = tx.objectStore('pending')
-    // Skip whatever IndexedDB managed to commit after all.
-    for (const [key, intent] of handoff.intents)
-      if (!(await tx.objectStore('applied').count(key))) await pending.put(intent, key)
-    if (handoff.recent) await tx.objectStore('meta').put(handoff.recent, 'recent')
-    await tx.done
-    done()
+    try {
+      // Skip whatever IndexedDB managed to commit after all.
+      for (const [key, intent] of handoff.intents)
+        if (!(await tx.objectStore('applied').count(key))) await pending.put(intent, key)
+      if (handoff.recent) await tx.objectStore('meta').put(handoff.recent, 'recent')
+      await tx.done
+      done()
+    } catch (error) {
+      await tx.done.catch(() => {})
+      postpone(error)
+    }
   }
   // Drop orphan receipts from a window closed during journal cleanup.
   const cleanup = db.transaction(['pending', 'applied'], 'readwrite')
@@ -304,10 +340,15 @@ export async function resume(db: Database) {
     for (const key of keys) {
       const intent = await db.get('pending', key)
       if (!intent) continue
-      const { published } = await applyBatch(db, key, intent, new Map(), true)
-      if (published.length) channel?.postMessage(published)
+      try {
+        const { published } = await applyBatch(db, key, intent, new Map(), true)
+        if (published.length) channel?.postMessage(published)
+      } catch (error) {
+        postpone(error)
+      }
     }
   } finally {
     channel?.close()
   }
+  return complete
 }

@@ -2,6 +2,7 @@ import { renew } from './auth'
 import { GitHub, SignInRequired, type Session } from './github'
 import { binding, restore, seal, type Binding } from './session'
 import { NoteError, NotesMissing, reconcile, uploadOne, uploads, type Issues } from './reconcile'
+import { explain, isBug, logProblem } from '../core/problems'
 import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
 
@@ -304,7 +305,8 @@ export class Sync {
       this.retry = 0
     } catch (e) {
       if (e instanceof NotesMissing) this.missing = e.paths
-      const message = e instanceof Error ? e.message : 'Backup failed'
+      if (isBug(e)) logProblem('Sync failed', e)
+      const message = explain(e)
       if (this.problem !== message || force) this.hooks.message(message)
       this.problem = message
       this.retry = Date.now() + this.delay

@@ -14,6 +14,7 @@ import {
 } from '@codemirror/autocomplete'
 import { Prec } from '@codemirror/state'
 import { keymap, type EditorView } from '@codemirror/view'
+import { logProblem } from '../core/problems'
 import { edit, inserting } from './vim'
 
 /** One row in the list. Without `apply`, choosing it inserts the label. */
@@ -49,7 +50,7 @@ function insert(view: EditorView, row: Row, from: number, to: number) {
 
 // One plugin that fails must not take others with it, or the key that was pressed.
 function failed(error: unknown) {
-  console.error('Suggestions failed', error)
+  logProblem('Suggestions failed', error)
   return null
 }
 function rows(result: Suggestions | null): CompletionResult | null {

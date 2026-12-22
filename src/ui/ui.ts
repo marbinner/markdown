@@ -1,3 +1,4 @@
+import { explain, isBug, logProblem } from '../core/problems'
 import { icon, type Icon } from './icons'
 
 export const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!
@@ -33,7 +34,11 @@ function small(text: string) {
   el.textContent = text
   return el
 }
-export const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** What to tell people about an error. A mistake in the code goes into the problem report. */
+export function message(e: unknown) {
+  if (isBug(e)) logProblem('Shown in a message', e)
+  return explain(e)
+}
 
 export const dialog = $<HTMLDialogElement>('dialog')
 export const body = $('#body')
