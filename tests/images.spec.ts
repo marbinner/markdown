@@ -217,6 +217,25 @@ test('image data shows as a label that Vim treats as one character', async ({ pa
   expect(await markdown(page)).toBe(source.replace('A', 'B'))
 })
 
+test('changing the case of a line leaves its images alone', async ({ page }) => {
+  await write(page, `A ![Plot](${image}) here ![B](${image})`)
+  const line = page.locator('.cm-activeLine')
+  await page.keyboard.type('gUU')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) HERE ![B](PNG, 1 KB)')
+  await page.keyboard.type('0f(l~g~$')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) here ![b](PNG, 1 KB)')
+  expect(await markdown(page)).toBe(`A ![PLOT](${image}) here ![b](${image})`)
+  await page.keyboard.type('u')
+  await expect(line).toHaveText('A ![PLOT](PNG, 1 KB) HERE ![B](PNG, 1 KB)')
+})
+
+test('an image that notes cannot show has no preview either', async ({ page }) => {
+  const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg">${' '.repeat(99)}</svg>`)
+  await write(page, `![Plot](data:image/svg+xml;base64,${svg.toString('base64')})`)
+  await expect(page.locator(label)).toHaveText('SVG, 1 KB')
+  await expect(page.locator('.image-preview')).toHaveCount(0)
+})
+
 test('the arrow keys step over the label without Vim', async ({ page }) => {
   await write(page, `![Plot](${image})`)
   await page.locator('#mode').click()
