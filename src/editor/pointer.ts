@@ -1,7 +1,7 @@
 import { EditorSelection, type EditorState, type Line } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { withMarks } from './align'
-import { blockText, offsetAt, placeOf, showsText, type BlockText } from './blockText'
+import { blockText, offsetAt, placeOf, showsText, sourceOf, type BlockText } from './blockText'
 import { liveBlocks, pressed } from './live'
 
 export type Point = { x: number; y: number }
@@ -53,16 +53,33 @@ class Pointer {
 
   private blockAt(x: number, y: number) {
     const el = document.elementFromPoint(x, y)?.closest('.rendered-block')
-    if (!el || !this.view.contentDOM.contains(el)) return
-    let block = this.blocks.find((block) => block.el === el)
-    if (block) return block
-    const { state } = this.view
+    return el && this.view.contentDOM.contains(el) ? this.blockOf(el) : undefined
+  }
+
+  private blockOf(el: Element) {
+    const known = this.blocks.find((block) => block.el === el)
+    if (known) return known
     const start = this.view.posAtDOM(el)
-    const { value, from, to } = state.field(liveBlocks).visible.iter(start)
-    if (!value || from !== start) return
-    block = { el, from, to, text: blockText(el, state.sliceDoc(from, to)) }
+    const { value, from, to } = this.view.state.field(liveBlocks).visible.iter(start)
+    return value && from === start ? this.read(el, from, to) : undefined
+  }
+
+  private read(el: Element, from: number, to: number) {
+    const block = { el, from, to, text: blockText(el, this.view.state.sliceDoc(from, to)) }
     this.blocks.push(block)
     return block
+  }
+
+  /** The rendered block with a place in its middle, if it is on the page. */
+  private blockAround(pos: number) {
+    const { state, contentDOM } = this.view
+    const { value, from, to } = state.field(liveBlocks).visible.iter(pos)
+    if (!value || from >= pos || to <= pos) return
+    const known = this.blocks.find((block) => block.from === from)
+    if (known) return known
+    const drawn = [...contentDOM.querySelectorAll('.rendered-block')]
+    const el = drawn.find((el) => this.view.posAtDOM(el) === from)
+    return el && this.read(el, from, to)
   }
 
   /** Returns true to keep CodeMirror out of it. */
@@ -88,12 +105,29 @@ class Pointer {
   tap(event: MouseEvent) {
     const { view } = this
     const place = this.touch && this.placeAt(event)
-    if (!place) return false
+    if (!place || view.state.readOnly) return !!place
     const { pos, inside: head = pos } = place
     const anchor = event.shiftKey ? view.state.selection.main.anchor : head
     view.dispatch({ selection: { anchor, head }, effects: pressed.of(true) })
     this.settle(view.state.selection)
     view.focus()
+    return true
+  }
+
+  /** A long press on rendered text selects it without CodeMirror. Copy its source. */
+  copy({ clipboardData }: ClipboardEvent) {
+    const { doc, selection } = this.view.state
+    const native = getSelection()
+    if (!selection.main.empty || !native?.rangeCount || native.isCollapsed) return false
+    const range = native.getRangeAt(0)
+    const parts = [...this.view.contentDOM.querySelectorAll('.rendered-block')].flatMap((el) => {
+      const block = range.intersectsNode(el) && this.blockOf(el)
+      if (!block) return []
+      const { from, to } = sourceOf(block.text, range)
+      return { from: block.from + from, to: block.from + to }
+    })
+    if (!parts.length) return false
+    clipboardData?.setData('text/plain', doc.sliceString(parts[0].from, parts.at(-1)!.to))
     return true
   }
 
@@ -123,7 +157,7 @@ class Pointer {
     })
     const shift = top() - before
     if (Math.abs(shift) > view.defaultLineHeight) view.scrollDOM.scrollTop += shift
-    if (rendered) view.dispatch({ scrollIntoView: true })
+    if (rendered && !view.state.readOnly) view.dispatch({ scrollIntoView: true })
   }
 
   /** What the mouse has selected, with the marks that belong to it. */
@@ -162,21 +196,32 @@ class Pointer {
     return !block || showsText(block.text, from - block.from, to - block.from)
   }
 
-  update({ state, startState, view }: ViewUpdate) {
+  update({ state, startState, view, transactions }: ViewUpdate) {
     const now = state.field(liveBlocks)
     const before = startState.field(liveBlocks)
     if (now.visible !== before.visible) this.blocks = []
-    if (now.pressed || before.pressed)
+    if (now.pressed || before.pressed || now.whole || before.whole)
       view.requestMeasure({ key: this, read: () => this.range(), write: mark })
+    if (now.whole && transactions.some((tr) => tr.isUserEvent('select.search')))
+      view.requestMeasure({ read: () => this.range(), write: (range) => range && this.show(range) })
+  }
+
+  /** CodeMirror only knows how to show a whole block, which can be long. */
+  private show(range: Range) {
+    const { scrollDOM } = this.view
+    const { top, bottom } = scrollDOM.getBoundingClientRect()
+    const found = range.getBoundingClientRect()
+    if (found.top < top || found.bottom > bottom)
+      scrollDOM.scrollTop += found.top - top - (bottom - top) / 3
   }
 
   /** The same on the page. */
   private range() {
     const { state } = this.view
-    if (!onRendered(state)) return
-    const { from, to } = state.selection.main
+    const { from, to, empty } = state.selection.main
+    if (empty || !onRendered(state)) return
     const [start, end] = [from, to].map((pos) => {
-      const block = this.blocks.find((block) => block.from < pos && block.to > pos)
+      const block = this.blockAround(pos)
       return block ? placeOf(block.text, pos - block.from) : this.view.domAtPos(pos)
     })
     const range = document.createRange()
@@ -216,6 +261,9 @@ export const pointer = ViewPlugin.fromClass(Pointer, {
     },
     click(event) {
       return this.tap(event)
+    },
+    copy(event) {
+      return this.copy(event)
     },
     // Let text and files drop on rendered text.
     dragover(event) {

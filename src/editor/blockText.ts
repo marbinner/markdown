@@ -1,5 +1,5 @@
 import { labelOf } from '../render/equations'
-import { align, type Span } from './align'
+import { align, withMarks, type Span } from './align'
 
 // Where the text of a rendered block is on the page and in its Markdown.
 
@@ -113,6 +113,21 @@ export function offsetAt(text: BlockText, x: number, y: number): { at: number; i
     pieces.find((piece) => piece.length && !isBlank(piece) && range.comparePoint(piece.node, 0) >= 0)
   if (!next) return { at: source.length }
   return { at: next.node instanceof Text ? spans[next.at].from : extent(text, next).from }
+}
+
+/** The source of the text between two places on the page. */
+export function sourceOf(text: BlockText, range: Range): Span {
+  const { pieces, spans, source } = text
+  const { startContainer, startOffset, endContainer, endOffset } = range
+  const inside = pieces.filter(({ node, length }) => length && range.intersectsNode(node))
+  const [first, last] = [inside[0], inside.at(-1)]
+  if (!first || !last) return { from: 0, to: 0 }
+  const start = first.at + (first.node === startContainer ? startOffset : 0)
+  const end = last.at + (last.node === endContainer ? endOffset : last.length)
+  return withMarks(source, {
+    from: first.node instanceof Text ? (spans[start]?.from ?? source.length) : extent(text, first).from,
+    to: last.node instanceof Text ? (spans[end - 1]?.to ?? 0) : extent(text, last).to,
+  })
 }
 
 /** The piece for an offset in the source, and how far in. */

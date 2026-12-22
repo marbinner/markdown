@@ -23,7 +23,7 @@ function noteText({ path, text }: Note): NoteText {
 
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
-  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
   store: Pick<Store, 'notes' | 'recent'>
   onRender: ReturnType<typeof preview>['onRender']
   openNote: (path: string, line?: number, column?: number) => void
@@ -37,7 +37,13 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
-  function create(scope: Scope) {
+  /** Commands can still ask for an edit while a plugin only shows the note. */
+  function locked() {
+    if (view.state.readOnly) notify('Go back to editing to change this note.')
+    return view.state.readOnly
+  }
+
+  function create(scope: Scope, refresh: () => void) {
     scope(() => defineMacros(scope, []))
     return {
       // Read
@@ -68,6 +74,8 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
 
       // Act
       open: openNote,
+      /** Whether the command `back` has somewhere to go. */
+      canGoBack: session.canGoBack,
       /**
        * Create a note and open it, with the cursor at an offset in its text.
        * A note that is there already opens as it is. A draft does not sync
@@ -79,6 +87,15 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
         else addNote(path, text, options)
       },
       run: command,
+      /**
+       * Ask for `extensions` again when they should change. Don't register
+       * anything else in there then. The page stays where it is.
+       */
+      refresh() {
+        const place = view.scrollSnapshot()
+        refresh()
+        view.dispatch({ effects: place })
+      },
       saveSettings: (patch: Partial<Settings>) => saveSettings(patch),
       /**
        * Define TeX macros such as `\R = \mathbb{R}`. They win over those in
@@ -88,6 +105,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       focus: () => view.focus(),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {
+        if (locked()) return
         view.dispatch({
           ...view.state.changeByRange(({ from, to }) => ({
             changes: { from, to, insert: text },
@@ -101,6 +119,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
       },
       /** Change a part of the note as one undoable edit. The cursor stays where it is. */
       replace(changes: { from: number; to?: number; insert: string }) {
+        if (locked()) return
         const edit = view.state.changes(changes)
         view.dispatch({
           changes: edit,
@@ -113,6 +132,7 @@ export function pluginEditors({ cm, session, store, onRender, openNote, addNote,
        * cursor goes to an offset in it, or to the line below.
        */
       insertBlock(markdown: string, cursor = markdown.length + 1) {
+        if (locked()) return
         const { doc, selection } = view.state
         const { from, to } = selection.main
         // Leave a blank line above. Quotes and lists that touch become one.

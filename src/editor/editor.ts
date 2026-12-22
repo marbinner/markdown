@@ -273,7 +273,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     complete: suggestions.add,
     findText() {
       const cm = getCM(view)
-      if (!cm) return openSearchPanel(view)
+      // Vim marks what it finds in the source, which may not show at all.
+      if (!cm || view.state.readOnly) return openSearchPanel(view)
       if (cm.state.vim?.insertMode) Vim.handleKey(cm, '<Esc>', 'user')
       return Vim.handleKey(cm, '/', 'user')
     },

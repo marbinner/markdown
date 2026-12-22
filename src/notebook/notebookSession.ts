@@ -298,5 +298,5 @@ export function notebookSession(store: Store) {
       forward: () => travel(1),
     }
   }
-  return { list, current, path: () => selected, attach }
+  return { list, current, path: () => selected, canGoBack: history.canGoBack, attach }
 }

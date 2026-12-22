@@ -7,6 +7,7 @@ import { lineFeeds } from '../../notebook/notebook'
 import { equationAddress, labelOf, referenceAt } from '../../render/equations'
 import { linkSuggestions } from './completion'
 import { openButton } from './open'
+import { readingLinks } from './reading'
 import './style.css'
 
 function follow(editor: PluginEditor, target: Target) {
@@ -132,6 +133,7 @@ export const links: Plugin = {
     const open = (target?: Target) => target && follow(editor, target)
     return [
       ViewPlugin.define((view) => clicks(view, editor)),
+      readingLinks((href) => open(resolveLink(editor.position().path, href))),
       touch() ? openButton((text, offset) => linkAt(editor, offset, text), open) : [],
     ]
   },
