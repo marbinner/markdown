@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import katex from 'katex'
 import { describeLabel, namesIn, notesWithLabels } from '../src/notebook/labels.ts'
 import { labelLine, linkAt, targetLine } from '../src/notebook/links.ts'
 import { linesAt } from '../src/plugins/link-previews/target.ts'
@@ -174,4 +175,22 @@ test('a part of a note is drawn as it is in the whole note', () => {
     assert.deepEqual([...counted], [...labels])
   }
   assert.deepEqual(render({ ...input, only: { line: 0, endLine: 0 } }), [])
+})
+
+test('looking at a long note leaves the formulas of the open one in the cache', () => {
+  const formulas = (name: string, count: number) =>
+    Array.from({ length: count }, (_, i) => `$${name}_{${i}}$`).join(' ')
+  const render = documentRenderer()
+  const open = { text: formulas('a', 1300), macros: '' }
+  render(open)
+  render({ text: formulas('b', 1300), macros: '', only: { line: 0, endLine: 1 } })
+  const typeset = katex.renderToString
+  let count = 0
+  katex.renderToString = (...formula) => (count++, typeset(...formula))
+  try {
+    render(open)
+  } finally {
+    katex.renderToString = typeset
+  }
+  assert.equal(count, 0)
 })

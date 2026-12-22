@@ -102,18 +102,15 @@ const plain = (line = '') =>
 export function describeLabel({ note: { text }, at }: Pick<Label, 'note' | 'at'>) {
   const start = text.lastIndexOf('\n', at - 1) + 1
   const [line, ...after] = text.slice(start, start + 600).split('\n', 3)
+  const above = text
+    .slice(Math.max(0, start - 300), start)
+    .split('\n')
+    .at(-2)
   const next = () => after.map(plain).find(Boolean) ?? ''
-  const before = () =>
-    plain(
-      text
-        .slice(Math.max(0, start - 300), start)
-        .split('\n')
-        .at(-2),
-    )
   const own = plain(line)
   const [, kind, name] = /^\[!(\p{L}[^\]]*)\][-+]?\s*(.*)/u.exec(own) ?? []
   const found = kind
     ? kind[0].toUpperCase() + kind.slice(1) + (name ? ` (${name})` : '. ' + next())
-    : own || next() || before()
+    : own || next() || plain(above)
   return found.length > 48 ? found.slice(0, 47) + '…' : found
 }

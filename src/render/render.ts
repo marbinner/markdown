@@ -328,7 +328,8 @@ function drawing(
       }
       blocks.push(block)
     }
-    settle()
+    // Another note must not push the formulas of the open one out of the cache.
+    if (!only) settle()
     // Macros can contain references, too.
     if (/ref/.test(text + macros)) for (const block of blocks) fillReferences(block, labels)
     return blocks
