@@ -8,7 +8,8 @@ type Formula = { source: string; display: boolean; line: number }
 export type BrokenFormula = { line: number; source: string; reason: string }
 
 // Finds formulas the way render.ts does, without rendering the rest of the note.
-const parser = new MarkdownIt()
+// Links have to match too, since a dollar sign in an address is not math.
+const parser = new MarkdownIt({ linkify: true })
   .use(footnote)
   .use(tex, { delimiters: 'all', mathFence: true, render: () => '' })
 
@@ -18,8 +19,10 @@ function formulas(text: string): Formula[] {
   const lines = text.split('\n')
   let start = 0
   return parser.parse(text, {}).flatMap((token): Formula[] => {
-    // Table cells have no lines of their own. Their row does.
-    start = token.map?.[0] ?? start
+    // Table cells have no lines of their own. Their row does. The text of an inline
+    // footnote comes after everything else, so look up where it was written.
+    const note = token.type === 'inline' && !token.map ? text.indexOf('^[' + token.content) : -1
+    start = token.map?.[0] ?? (note < 0 ? start : breaks(text.slice(0, note)))
     if (token.type === 'math_block' || (token.type === 'fence' && token.info.trim() === 'math')) {
       // The formula starts below an opening line that holds nothing but $$, \[ or ```math.
       const alone = token.type === 'fence' || /^[\s>]*(?:\$\$|\\\[)\s*$/.test(lines[start])

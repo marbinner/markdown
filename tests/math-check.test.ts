@@ -38,6 +38,7 @@ x
 ~~~
 
 Code ${'`$\\code$`'} is not math. See [^1].
+Nor is https://example.com/$\link$ but ^[this $\aside$] is.
 
 [^1]: Foot $\note$
 `
@@ -58,7 +59,8 @@ test('broken formulas come with the reason and the line of the mistake', () => {
       [21, 'Undefined control sequence: \\oops'],
       [27, 'Undefined control sequence: \\cell'],
       [31, 'Undefined control sequence: \\fence'],
-      [36, 'Undefined control sequence: \\note'],
+      [37, 'Undefined control sequence: \\note'],
+      [35, 'Undefined control sequence: \\aside'],
     ],
   )
 })
