@@ -136,6 +136,23 @@ test.describe('with a keyboard', () => {
     await expect(filename(page)).toHaveText('Weeks/Limits 41.md')
   })
 
+  test('a save in another window leaves the selected row alone', async ({ page, context }) => {
+    await page.keyboard.press('Control+o')
+    await input(page).fill('spectral')
+    await page.keyboard.press('ArrowDown')
+    await expect(selected(page)).toContainText('Spectral theorem proof.md')
+    const other = await context.newPage()
+    await other.goto('./')
+    await expect(other.locator('.cm-content')).toBeFocused()
+    await other.keyboard.press('Control+o')
+    await input(other).fill('Spectral radius')
+    await other.keyboard.press('Control+Enter')
+    await expect(options(page)).toHaveCount(4)
+    await expect(selected(page)).toContainText('Spectral theorem proof.md')
+    await page.keyboard.press('Enter')
+    await expect(filename(page)).toHaveText(proof)
+  })
+
   test('deleting the open note goes back to the one before', async ({ page }) => {
     for (const name of ['Rings', 'theorem proof']) {
       await page.keyboard.press('Control+o')
@@ -172,6 +189,9 @@ test.describe('with a keyboard', () => {
     await expect(line).toHaveText('# The Gaussian integral')
     await page.keyboard.press('Control+Shift+z')
     await expect(line).toHaveText('Draft # The Gaussian integral')
+    await page.locator('#layout').click()
+    await expect(page.locator('#menu')).toContainText('Markdown source')
+    await expect(page.locator('#menu')).not.toContainText(':source')
   })
 })
 

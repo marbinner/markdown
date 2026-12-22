@@ -11,7 +11,7 @@ import { coreCommands } from '../core/coreCommands'
 // A titled subset only offers existing notes supplied by the caller.
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | { title: string }
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
-export type PickerSelection = { query: string; path: string; index: number }
+export type PickerSelection = { query: string; path?: string; index: number }
 type Options = {
   notes: ReadonlyMap<string, Note>
   selected: string
@@ -113,6 +113,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const limit = 200
   const hints = settings.vim || !touch()
   let rows: Row[] = []
+  let drawn: string | undefined // The search that the rows belong to
   let index = 0 // -1 while nothing is selected
   let revision = 0
   let waiting = false
@@ -182,6 +183,12 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   }
   function draw() {
     const q = input.value.trim()
+    // Another window can change a note meanwhile. Stay on the selected row.
+    if (q === drawn && rows.length && !waiting) {
+      if (palette) return
+      restore = { query: input.value, path: rows[index]?.hit?.path, index }
+    }
+    drawn = q
     const request = ++revision
     move = 0
     accept = false
@@ -227,9 +234,11 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       // Cancellation returns to the same path. After deletion, prefer the
       // next note (or the previous one at the end) over the Create row.
       if (restore && input.value === restore.query) {
-        const same = rows.findIndex((row) => row.hit?.path === restore?.path)
+        const { path, index } = restore
+        const isSame = (row?: Row) => row?.hit?.path === path
+        const same = isSame(rows[index]) ? index : rows.findIndex(isSame)
         const last = rows.findLastIndex((row) => row.hit)
-        move += same >= 0 ? same : Math.max(0, Math.min(restore.index, last))
+        move += Math.max(0, same >= 0 ? same : Math.min(index, last))
       }
       restore = undefined
       paint(empty, !creating && !!rows[0]?.create && isSearch(q))
