@@ -121,10 +121,12 @@ test('a report waits for its details before it is copied', async ({ page }) => {
   await page.addInitScript(() => {
     const writeText = async (text: string) => void (document.body.dataset.copied = text)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText } })
-    StorageManager.prototype.estimate = () =>
+    const estimate = () =>
       new Promise((resolve) =>
         document.addEventListener('measured', () => resolve({ usage: 5e6, quota: 1e9 })),
       )
+    const persisted = async () => true
+    Object.defineProperty(navigator, 'storage', { value: { estimate, persisted, persist: persisted } })
   })
   await ready(page)
   await ex(page, 'report')
@@ -185,17 +187,20 @@ test('a preview that cannot be drawn says so once and leaves the text alone', as
   await expect(content(page)).toContainText('Written without a preview')
 })
 
-test('a part that cannot be loaded says what to do', async ({ page }) => {
-  await page.route(/assets\/(browser|chat)-[\w-]+\.js/, (route) => route.abort())
-  await ready(page)
-  await ex(page, 'export zip')
-  await expect(toast(page)).toHaveText(
-    'Part of the editor could not be loaded. Reload the page and try again.',
-  )
-  await ex(page, 'agent')
-  await expect(toast(page)).toHaveText(
-    'Could not open the agent. Part of the editor could not be loaded. Reload the page and try again.',
-  )
+test.describe('without the copy for offline use', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('a part that cannot be loaded says what to do', async ({ page }) => {
+    await page.route(/assets\/(browser|chat)-[\w-]+\.js/, (route) => route.abort())
+    await ready(page)
+    await ex(page, 'export zip')
+    await expect(toast(page)).toHaveText(
+      'Part of the editor could not be loaded. Reload the page and try again.',
+    )
+    await ex(page, 'agent')
+    await expect(toast(page)).toHaveText(
+      'Could not open the agent. Part of the editor could not be loaded. Reload the page and try again.',
+    )
+  })
 })
 
 test('a failing save says so once, and the button saves everything', async ({ page }) => {
