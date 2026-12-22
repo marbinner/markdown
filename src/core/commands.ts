@@ -2,6 +2,7 @@ import { fuzzy } from '../search/search.ts'
 import { indexPhrases, paletteTerms } from '../search/paletteMatch.ts'
 import { coreCommands } from './coreCommands.ts'
 import type { Command, Plugin } from './plugin.ts'
+import { textCommands } from './textCommands.ts'
 
 // One table of every command, shared by the palette, menus, keyboard and Vim.
 // The core fills it first. Plugins are added once, before settings are read.
@@ -95,8 +96,13 @@ function keyName(value: string) {
 }
 
 // The bindings stay fixed for the lifetime of a palette. Build the list once.
-// Leave out the commands of plugins that are turned off.
-export function commandSearch(keys: Record<string, string>, plugins: Record<string, boolean> = {}) {
+// Leave out the commands of plugins that are turned off. Without Vim, leave
+// out its keys too, and offer the same edits as commands that run.
+export function commandSearch(
+  keys: Record<string, string>,
+  plugins: Record<string, boolean> = {},
+  vim = true,
+) {
   function index(action: PaletteAction, phrases?: string) {
     return {
       action,
@@ -106,18 +112,22 @@ export function commandSearch(keys: Record<string, string>, plugins: Record<stri
   }
   const available = [...commands].filter(([id]) => plugins[owners.get(id)?.id ?? ''] !== false)
   const indexed = available.map(([id, def]) => {
-    const shortcuts = [
-      def.shortcut,
+    const vimKeys = [
       def.vim,
       ...[id, ...(def.aliases ?? [])].map((key) => keys[key] && 'Space ' + keys[key]),
       ':' + (def.prefix ?? id),
     ]
+    const shortcuts = [def.shortcut, ...(vim ? vimKeys : [])]
     return index(
       { label: def.label, execute: id, keys: shortcuts.filter((k): k is string => !!k) },
       def.phrases,
     )
   })
-  for (const [label, key, phrases] of vimHelp) indexed.push(index({ label, keys: [key] }, phrases))
+  if (vim)
+    for (const [label, key, phrases] of vimHelp) indexed.push(index({ label, keys: [key] }, phrases))
+  else
+    for (const [id, { label, key, phrases }] of Object.entries(textCommands))
+      indexed.push(index({ label, execute: id, keys: [key] }, phrases))
   return (query: string) => {
     const term = query.trim().toLowerCase()
     const key = keyName(term)

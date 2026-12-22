@@ -3,7 +3,7 @@ import { $, dialog, modal } from '../ui/ui'
 import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
 import { noteName, visible, visibleNotes, type Note } from '../notebook/notebook'
-import { settings } from '../core/config'
+import { settings, touch } from '../core/config'
 import { commandSearch, type PaletteAction } from '../core/commands'
 import { coreCommands } from '../core/coreCommands'
 
@@ -34,7 +34,8 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
 }
 
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
-  const palette = mode === 'commands' ? commandSearch(settings.keys, settings.plugins) : undefined
+  const palette =
+    mode === 'commands' ? commandSearch(settings.keys, settings.plugins, settings.vim) : undefined
   const read = noteIndex()
   const subset = typeof mode === 'object'
   const title = subset ? mode.title : coreCommands[mode].label
@@ -71,6 +72,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const rank = (path: string) =>
     path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
   const limit = 200
+  const hints = settings.vim || !touch()
   let rows: Row[] = []
   let index = 0
   let revision = 0
@@ -237,11 +239,11 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
         label.append(file)
       } else mark(label, row.label, row.positions)
       item.append(label)
-      if (row.action) {
-        const shortcut = row.action.keys[0]
+      const keys = row.action?.keys ?? []
+      if (keys.length && hints) {
         const key = document.createElement('kbd')
-        key.textContent = shortcut.replace('ArrowLeft', '←').replace('ArrowRight', '→')
-        key.title = row.action.keys.join(' · ')
+        key.textContent = keys[0].replace('ArrowLeft', '←').replace('ArrowRight', '→')
+        key.title = keys.join(' · ')
         item.append(key)
       }
       item.onmousedown = (e) => e.preventDefault()

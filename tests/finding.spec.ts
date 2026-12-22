@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 type Seed = { path: string; text: string }
 const errors: string[] = []
 const input = (page: Page) => page.locator('#picker input')
+const selected = (page: Page) => page.getByRole('option', { selected: true })
 const filename = (page: Page) => page.locator('#filename')
 
 async function seed(page: Page, notes: Seed[]) {
@@ -55,5 +56,28 @@ test.describe('with a keyboard', () => {
     await expect(filename(page)).toHaveText('Rings.md')
     await page.reload()
     await expect(filename(page)).toHaveText('Rings.md')
+  })
+
+  test('without Vim the command list shows its own keys, and undo and redo run', async ({ page }) => {
+    await page.locator('#mode').click()
+    await expect(page.locator('#mode')).toHaveText('TEXT')
+    await page.keyboard.type('Draft ')
+    const line = page.locator('.cm-activeLine')
+    await expect(line).toHaveText('Draft # The Gaussian integral')
+    await page.keyboard.press('Control+p')
+    await expect(page.locator('#results')).not.toContainText('Space')
+    await input(page).fill('undo')
+    await expect(selected(page)).toHaveText('UndoCtrl Z')
+    await page.keyboard.press('Enter')
+    await expect(line).toHaveText('# The Gaussian integral')
+    await expect(page.locator('.cm-content')).toBeFocused()
+    await page.keyboard.press('Control+p')
+    await input(page).fill('redo')
+    await page.keyboard.press('Enter')
+    await expect(line).toHaveText('Draft # The Gaussian integral')
+    await page.keyboard.press('Control+z')
+    await expect(line).toHaveText('# The Gaussian integral')
+    await page.keyboard.press('Control+Shift+z')
+    await expect(line).toHaveText('Draft # The Gaussian integral')
   })
 })

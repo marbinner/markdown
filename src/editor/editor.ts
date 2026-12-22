@@ -16,6 +16,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  redo,
 } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
@@ -126,7 +127,13 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
         ),
         drawSelection(),
         bracketMatching(),
-        keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
+        keymap.of([
+          ...defaultKeymap,
+          ...historyKeymap,
+          { key: 'Mod-Shift-z', run: redo }, // Missing on Windows
+          ...searchKeymap,
+          indentWithTab,
+        ]),
         markdown({
           base: markdownLanguage,
           addKeymap: true,

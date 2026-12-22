@@ -55,6 +55,31 @@ test('the palette distinguishes search scopes, file actions and export formats',
   for (const [query, id] of examples) assert.equal(search(query)[0]?.action.execute, id, query)
 })
 
+test('without Vim the palette lists only keys that work and rows that run', () => {
+  const plain = commandSearch(bindings, {}, false)
+  const rows = plain('')
+  assert.ok(rows.length > 40)
+  for (const { action } of rows) {
+    assert.ok(action.execute, action.label)
+    for (const key of action.keys) assert.match(key, /^(Ctrl|Alt) /, action.label)
+  }
+  assert.equal(plain('find a file')[0].action.execute, 'open')
+  assert.deepEqual(plain('find a file')[0].action.keys, ['Ctrl O'])
+  assert.deepEqual(plain('new note')[0].action.keys, [])
+  for (const [query, id] of [
+    ['undo', 'undo'],
+    ['Ctrl Z', 'undo'],
+    ['redo', 'redo'],
+    ['bottom of page', 'end'],
+    ['delete line', 'deleteline'],
+    ['turn on vim', 'togglevim'],
+  ])
+    assert.equal(plain(query)[0].action.execute, id, query)
+  // With Vim on, its own keys are listed instead.
+  assert.ok(!search('').some(({ action }) => action.execute === 'undo'))
+  assert.equal(search('undo or redo')[0].action.keys[0], 'u / Ctrl R')
+})
+
 test('search phrases preserve original shortcuts, reference rows and label offsets', () => {
   assert.equal(search('')[0].action.execute, 'agent')
   for (const id of commandIds()) assert.equal(search(id)[0]?.action.execute, id, id)
