@@ -1,8 +1,9 @@
 import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { findLinks, headingLine, resolveLink, type Target } from '../../notebook/links'
+import { findLinks, headingLine, labelLine, resolveLink, type Target } from '../../notebook/links'
 import { lineFeeds } from '../../notebook/notebook'
+import { equationAddress, labelOf, referenceAt } from '../../render/equations'
 import { completeLinks } from './completion'
 
 function follow(editor: PluginEditor, target: Target) {
@@ -13,13 +14,21 @@ function follow(editor: PluginEditor, target: Target) {
   const { path, heading } = target
   const note = editor.notes().find((note) => note.path === path)
   if (!note) return editor.notify('There is no note called ' + path)
-  const line = heading ? headingLine(note.text, heading) : undefined
+  const label = labelOf(heading)
+  const line = label
+    ? labelLine(note.text, label)
+    : heading
+      ? headingLine(note.text, heading)
+      : undefined
   editor.open(path, line)
-  if (heading && !line) editor.notify('There is no heading “' + heading + '” in ' + path)
+  if (!heading || line) return
+  editor.notify(`There is no ${label ? 'equation' : 'heading'} “${label ?? heading}” in ${path}`)
 }
 
 function linkAt(editor: PluginEditor, offset: number) {
   const note = { path: editor.position().path, text: editor.text() }
+  const label = referenceAt(note.text, offset)
+  if (label) return { path: note.path, heading: equationAddress(label) }
   return findLinks(note).find(({ from, to }) => from <= offset && to >= offset)?.target
 }
 

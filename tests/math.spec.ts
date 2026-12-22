@@ -107,3 +107,25 @@ test('a broken equation keeps the numbers after it until the caret leaves', asyn
   await page.keyboard.type('gg')
   await expect(later).toHaveText(['(1)'])
 })
+
+test('references lead to their equation with Ctrl click and gf', async ({ page }) => {
+  await note(
+    page,
+    'By \\eqref{main} and $x_{\\eqref{main}}$, not \\eqref{gone}\n\n' +
+      'Text\n\n'.repeat(60) +
+      '$$\nE = mc^2 \\label{main}\n$$\n\nEnd',
+  )
+  await page.keyboard.type('j')
+  const link = page.locator('.live-block p > a.equation-link')
+  await expect(link).toHaveText('(1)')
+  await expect(link).not.toHaveAttribute('href')
+  await expect(page.locator('.live-block .katex-html .equation-link')).toHaveText('(1)')
+  await expect(page.locator('.live-block .equation-link.missing')).toHaveText('(gone?)')
+  await link.click({ modifiers: ['ControlOrMeta'] })
+  const active = page.locator('.cm-activeLine')
+  await expect(active).toHaveText('E = mc^2 \\label{main}')
+  await page.keyboard.type('ggfqgf')
+  await expect(active).toHaveText('E = mc^2 \\label{main}')
+  await page.keyboard.type('gg$gf')
+  await expect(page.locator('#toast')).toHaveText('There is no equation “gone” in Math.md')
+})

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { labelLine } from '../src/notebook/links.ts'
 import { renderCache } from '../src/render/cache.ts'
 import { complete } from '../src/render/draft.ts'
+import { referenceAt } from '../src/render/equations.ts'
 import { mathRenderer } from '../src/render/math.ts'
 import { renderer } from '../src/render/render.ts'
 
@@ -137,6 +139,14 @@ test('references leave code, escapes and links alone', () => {
   // A link in a formula could lead anywhere, so only references become one.
   assert.doesNotMatch(html('$\\href{https://example.org}{x}$'), /href=/)
 })
+test('a reference is found in the source, and so is the line of its equation', () => {
+  const text = 'By \\eqref{main}\n\n```\n\\label{main}\n```\n\n$$\nx \\label{main}\n$$'
+  assert.equal(referenceAt(text, 5), 'main')
+  assert.equal(referenceAt(text, 1), undefined)
+  assert.equal(labelLine(text, 'main'), 8)
+  assert.equal(labelLine(text, 'other'), undefined)
+})
+
 test('the cache keeps everything that the latest render used', () => {
   let created = 0
   const { get, settle } = renderCache<number>(10)
