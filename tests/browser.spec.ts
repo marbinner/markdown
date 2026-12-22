@@ -32,17 +32,18 @@ async function file(page: Page, format: string) {
   if (format === 'zip') expect(download.suggestedFilename()).toBe('notes.zip')
   return readFile(await download.path())
 }
-test('document title, copy action and saved display preferences', async ({ page, context }) => {
+test('document title, copy action and saved display preferences', async ({ page }) => {
   await expect(page).toHaveTitle('Gaussian integral.md')
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.locator('#file').click()
   await page.getByRole('button', { name: 'Export' }).click()
   await page.getByRole('button', { name: 'Copy Markdown' }).click()
   await expect(page.locator('#toast')).toHaveText('Markdown copied')
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('# The Gaussian integral')
   await page.locator('#settings').click()
   const config = page.locator('[name=config]')
   const prefs = JSON.parse(await config.inputValue())
+  await config.fill('')
+  await config.press('Control+v')
+  await expect(config).toHaveValue(/^# The Gaussian integral\n/)
   await config.fill(JSON.stringify({ ...prefs, wrap: false, lineNumbers: 'off' }))
   await page.getByText('Save settings').click()
   await page.reload()
@@ -102,51 +103,58 @@ test('editing, live math, outline and export survive a blocked rendering worker'
   expect(html).toContain('katex-display')
 })
 
-test('PWA can reload and export offline, self contained HTML, Markdown and ZIP', async ({
-  page,
-  context,
-}) => {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await context.setOffline(true)
-  await page.reload()
-  await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
-  await vim(page, ':numbered')
-  await expect(page.locator('.live-block .equation-number')).toHaveCount(0)
-  const source = await file(page, 'md')
-  expect(source.toString()).toContain('## The identity')
-  const archive = unzipSync(await file(page, 'zip'))
-  expect(strFromU8(archive['Gaussian integral.md'])).toBe(source.toString())
-  expect(strFromU8(archive['gaussian.svg'])).toContain('<svg')
-  const html = (await file(page, 'html')).toString()
-  expect(html).toContain('data:image/svg+xml')
-  expect(html).not.toMatch(/url\(["']?(?!data:)[/a-z\d]+\/assets/)
-  expect(html).not.toContain('<script')
-  const tab = await context.newPage()
-  await tab.setContent(html)
-  expect(
-    await tab.evaluate(async () => {
-      await document.fonts.ready
-      return document.fonts.check('16px KaTeX_Main') && document.images[0].naturalWidth > 0
-    }),
-  ).toBe(true)
-  await expect(tab.locator('article h1')).toHaveText('The Gaussian integral')
-  await expect(tab.locator('article .katex-display')).toHaveCount(3)
-  await expect(page.locator('article')).toHaveCount(0)
-  await page.evaluate(() => {
-    window.addEventListener('beforeprint', () => {
-      document.body.dataset.printed =
-        document.querySelector('article h1')?.textContent +
-        '/' +
-        document.querySelectorAll('article .katex-display').length
+test(
+  'PWA can reload and export offline, self contained HTML, Markdown and ZIP',
+  { tag: '@offline' },
+  async ({ page, context }) => {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
     })
-  })
-  expect((await page.pdf({ preferCSSPageSize: true })).length).toBeGreaterThan(30000)
-  await expect(page.locator('body')).toHaveAttribute('data-printed', 'The Gaussian integral/3')
-  await expect(page.locator('article')).toHaveCount(0)
-  await expect(page.locator('#editor')).toBeVisible()
-})
+    await context.setOffline(true)
+    await page.reload()
+    await expect(page.locator('.live-block .katex-display').first()).toBeVisible()
+    await vim(page, ':numbered')
+    await expect(page.locator('.live-block .equation-number')).toHaveCount(0)
+    const source = await file(page, 'md')
+    expect(source.toString()).toContain('## The identity')
+    const archive = unzipSync(await file(page, 'zip'))
+    expect(strFromU8(archive['Gaussian integral.md'])).toBe(source.toString())
+    expect(strFromU8(archive['gaussian.svg'])).toContain('<svg')
+    const html = (await file(page, 'html')).toString()
+    expect(html).toContain('data:image/svg+xml')
+    expect(html).not.toMatch(/url\(["']?(?!data:)[/a-z\d]+\/assets/)
+    expect(html).not.toContain('<script')
+    const tab = await context.newPage()
+    await tab.setContent(html)
+    expect(
+      await tab.evaluate(async () => {
+        await document.fonts.ready
+        return document.fonts.check('16px KaTeX_Main') && document.images[0].naturalWidth > 0
+      }),
+    ).toBe(true)
+    await expect(tab.locator('article h1')).toHaveText('The Gaussian integral')
+    await expect(tab.locator('article .katex-display')).toHaveCount(3)
+    await expect(page.locator('article')).toHaveCount(0)
+  },
+)
+test(
+  'printing shows the whole note and leaves nothing behind',
+  { tag: '@chromium' },
+  async ({ page }) => {
+    await page.evaluate(() => {
+      window.addEventListener('beforeprint', () => {
+        document.body.dataset.printed =
+          document.querySelector('article h1')?.textContent +
+          '/' +
+          document.querySelectorAll('article .katex-display').length
+      })
+    })
+    expect((await page.pdf({ preferCSSPageSize: true })).length).toBeGreaterThan(30000)
+    await expect(page.locator('body')).toHaveAttribute('data-printed', 'The Gaussian integral/3')
+    await expect(page.locator('article')).toHaveCount(0)
+    await expect(page.locator('#editor')).toBeVisible()
+  },
+)
 test('import, settings, layout, rename and delete with a second tab open', async ({ page, context }) => {
   const second = await context.newPage()
   await second.goto('./')
@@ -254,28 +262,31 @@ test('private repo guard, GitHub download, conditional backup and session-only t
   await expect(page.locator('.cm-activeLine')).toHaveText('# Remote note π!')
 })
 
-test('numbered mode includes labels in HTML and print and keeps Markdown and ZIP unchanged', async ({
-  page,
-  context,
-}) => {
-  const original = await file(page, 'md')
-  await expect(page.locator('.live-block .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
-  const tab = await context.newPage()
-  await tab.setContent((await file(page, 'html')).toString())
-  await expect(tab.locator('article h1')).toHaveText('1 The Gaussian integral')
-  await expect(tab.locator('article .section-number')).toHaveText(['1', '1.1', '1.2'])
-  await expect(tab.locator('article .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
-  await tab.close()
-  await page.evaluate(() => {
-    window.addEventListener('beforeprint', () => {
-      document.body.dataset.printed = Array.from(
-        document.querySelectorAll('article .section-number,article .equation-number'),
-        (el) => el.textContent,
-      ).join(' ')
+test(
+  'numbered mode includes labels in HTML and print and keeps Markdown and ZIP unchanged',
+  { tag: '@chromium' },
+  async ({ page, context }) => {
+    const original = await file(page, 'md')
+    await expect(page.locator('.live-block .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+    const tab = await context.newPage()
+    await tab.setContent((await file(page, 'html')).toString())
+    await expect(tab.locator('article h1')).toHaveText('1 The Gaussian integral')
+    await expect(tab.locator('article .section-number')).toHaveText(['1', '1.1', '1.2'])
+    await expect(tab.locator('article .equation-number')).toHaveText(['(1)', '(2)', '(3)'])
+    await tab.close()
+    await page.evaluate(() => {
+      window.addEventListener('beforeprint', () => {
+        document.body.dataset.printed = Array.from(
+          document.querySelectorAll('article .section-number,article .equation-number'),
+          (el) => el.textContent,
+        ).join(' ')
+      })
     })
-  })
-  await page.pdf({ preferCSSPageSize: true })
-  await expect(page.locator('body')).toHaveAttribute('data-printed', '1 1.1 (1) 1.2 (2) (3)')
-  expect((await file(page, 'md')).toString()).toBe(original.toString())
-  expect(strFromU8(unzipSync(await file(page, 'zip'))['Gaussian integral.md'])).toBe(original.toString())
-})
+    await page.pdf({ preferCSSPageSize: true })
+    await expect(page.locator('body')).toHaveAttribute('data-printed', '1 1.1 (1) 1.2 (2) (3)')
+    expect((await file(page, 'md')).toString()).toBe(original.toString())
+    expect(strFromU8(unzipSync(await file(page, 'zip'))['Gaussian integral.md'])).toBe(
+      original.toString(),
+    )
+  },
+)

@@ -221,7 +221,7 @@ function acceptDrops(start: (files: Chosen[]) => void) {
 async function unfold(items: DataTransferItem[]) {
   const all = items.map((item) => ({ entry: item.webkitGetAsEntry(), file: item.getAsFile() }))
   const files = all.map(({ entry, file }) =>
-    entry ? readEntry(entry) : file ? [{ path: file.name, file }] : [],
+    entry?.isDirectory ? readEntry(entry) : file ? [{ path: file.name, file }] : [],
   )
   return (await Promise.all(files)).flat()
 }

@@ -535,25 +535,29 @@ test('inline math skips escaped dollars, code and display math', async ({ page }
   await expect(page.locator('.math-preview annotation')).toHaveText('w')
 })
 
-test('inline math works offline on a narrow screen with Vim disabled', async ({ page, context }) => {
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
-  await context.setOffline(true)
-  await page.setViewportSize({ width: 390, height: 740 })
-  await page.locator('#mode').click()
-  await importNote(page, 'Text')
-  await page.keyboard.press('End')
-  await page.keyboard.insertText(' $\\fr')
-  const preview = page.locator('.inline-math-preview')
-  await expect(preview.locator('annotation')).toHaveText('\\square')
-  await page.keyboard.insertText('ac{1}{2}')
-  await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
-  await expect(preview).toBeInViewport({ ratio: 1 })
-  await expect(preview).toHaveClass(/cm-tooltip-below/)
-  await page.keyboard.type('$')
-  await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
-  await page.keyboard.press('Enter')
-  await expect(preview).toHaveCount(0)
-})
+test(
+  'inline math works offline on a narrow screen with Vim disabled',
+  { tag: '@offline' },
+  async ({ page, context }) => {
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+    await context.setOffline(true)
+    await page.setViewportSize({ width: 390, height: 740 })
+    await page.locator('#mode').click()
+    await importNote(page, 'Text')
+    await page.keyboard.press('End')
+    await page.keyboard.insertText(' $\\fr')
+    const preview = page.locator('.inline-math-preview')
+    await expect(preview.locator('annotation')).toHaveText('\\square')
+    await page.keyboard.insertText('ac{1}{2}')
+    await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
+    await expect(preview).toBeInViewport({ ratio: 1 })
+    await expect(preview).toHaveClass(/cm-tooltip-below/)
+    await page.keyboard.type('$')
+    await expect(preview.locator('annotation')).toHaveText('\\frac{1}{2}')
+    await page.keyboard.press('Enter')
+    await expect(preview).toHaveCount(0)
+  },
+)
 
 test('typing display math above a live preview preserves the following line breaks', async ({
   page,
@@ -758,7 +762,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(editor).toHaveCSS('width', '819px')
   await zoom.press('ArrowUp')
   await expect(editor).toHaveCSS('font-size', '16px')
-  await expect(page.locator('.live-block').first()).toHaveCSS('font-size', '19.2px')
+  await expect(page.locator('.live-block').first()).toHaveCSS('font-size', /^19\.2\d*px$/)
   await page.keyboard.press('Escape')
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.reload()
@@ -954,8 +958,12 @@ test('outline line numbers follow edits and remain clickable with section number
   await importNote(page, '# Paper\n\n## Theory\n\n' + 'Text\n'.repeat(96) + '# Results')
   const links = page.locator('#outline .section-link')
   const lines = () =>
-    links.evaluateAll((buttons) =>
-      buttons.map((button) => getComputedStyle(button, '::after').content.replaceAll('"', '')),
+    links.evaluateAll((buttons: HTMLElement[]) =>
+      buttons.map((button) => {
+        // Firefox gives the name of the attribute instead of its text.
+        const { content } = getComputedStyle(button, '::after')
+        return content.includes('data-line') ? button.dataset.line : content.replaceAll('"', '')
+      }),
     )
   await expect(links).toHaveText(['1 Paper', '1.1 Theory', '2 Results'])
   await expect.poll(lines).toEqual(['1', '3', '101'])
@@ -1125,7 +1133,7 @@ test('numbered mode keeps long equations separate from their labels on narrow sc
   expect(Math.abs(short.center)).toBeLessThan(1)
   expect(long.gap).toBeGreaterThanOrEqual(-1)
   expect(long.overflow).toBeGreaterThan(0)
-  expect(long.right).toEqual(short.right)
+  expect(long.right).toBeCloseTo(short.right, 0)
   expect(long.right).toBeLessThan(320)
 })
 

@@ -91,91 +91,93 @@ async function stored(page: Page) {
   })
 }
 
-test('opt-in survives a Chromium restart and syncs an offline draft without signing in again', async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const github = mockGitHub()
-  const open = async () => {
-    const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
-      baseURL,
-    })
+test(
+  'opt-in survives a Chromium restart and syncs an offline draft without signing in again',
+  { tag: '@chromium' },
+  async ({ playwright, baseURL }, testInfo) => {
+    const github = mockGitHub()
+    const open = async () => {
+      const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
+        baseURL,
+      })
+      await github.install(context)
+      return context
+    }
+    const first = await open()
+    try {
+      const page = first.pages()[0]
+      await page.goto('./')
+      await expect(page.locator('.cm-content')).toBeVisible()
+      await connect(page)
+      const storage = await stored(page)
+      expect(storage.extractable).toBe(false)
+      expect(JSON.stringify(storage)).not.toContain(token)
+      await page.evaluate(async () => {
+        await navigator.serviceWorker.ready
+      })
+      await first.setOffline(true)
+      await page.locator('.cm-content').focus()
+      await page.keyboard.type('A offline draft')
+      await page.keyboard.press('Control+s')
+      await expect(page.locator('.cm-activeLine')).toContainText('offline draft')
+      await page.reload()
+      await expect(page.locator('#account')).toHaveText('Account')
+      await expect(page.locator('#status')).toHaveText('Offline')
+      await expect(page.locator('.cm-activeLine')).toContainText('offline draft')
+      expect(github.writes).toHaveLength(0)
+    } finally {
+      await first.close()
+    }
+    const second = await open()
+    try {
+      const page = second.pages()[0]
+      await page.goto('./')
+      await expect(page.locator('#status')).toHaveText('Synced')
+      expect(github.writes).toHaveLength(1)
+      expect(github.writes[0]).toContain('offline draft')
+    } finally {
+      await second.close()
+    }
+  },
+)
+
+test(
+  'sign out offline keeps pending edits and the original repository ID',
+  { tag: '@offline' },
+  async ({ page, context }) => {
+    const github = mockGitHub()
     await github.install(context)
-    return context
-  }
-  const first = await open()
-  try {
-    const page = first.pages()[0]
     await page.goto('./')
-    await expect(page.locator('.cm-content')).toBeVisible()
     await connect(page)
-    const storage = await stored(page)
-    expect(storage.extractable).toBe(false)
-    expect(JSON.stringify(storage)).not.toContain(token)
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready
     })
-    await first.setOffline(true)
+    await context.setOffline(true)
     await page.locator('.cm-content').focus()
-    await page.keyboard.type('A offline draft')
+    await page.keyboard.type('A local edit')
     await page.keyboard.press('Control+s')
-    await expect(page.locator('.cm-activeLine')).toContainText('offline draft')
+    await expect(page.locator('.cm-activeLine')).toContainText('local edit')
+    await page.locator('#account').click()
+    await page.getByText('Sign out and keep local notes').click()
+    await expect(page.locator('#account')).toHaveText('Sign in')
+    expect((await stored(page)).record).toEqual({ repo, id: 42 })
+    const count = github.requests.length
+    await context.setOffline(false)
     await page.reload()
-    await expect(page.locator('#account')).toHaveText('Account')
-    await expect(page.locator('#status')).toHaveText('Offline')
-    await expect(page.locator('.cm-activeLine')).toContainText('offline draft')
+    await expect(page.locator('#status')).toHaveText('Sign in to sync')
+    await expect(page.locator('.cm-activeLine')).toContainText('local edit')
+    expect(github.requests).toHaveLength(count)
+    github.changeIdentity()
+    await openLogin(page)
+    await expect(page.locator('[name=repo]')).toHaveValue(repo)
+    await page.locator('[name=token]').fill(token)
+    await page.locator('[name=remember]').check()
+    await page.getByText('Connect private repository').click()
+    await expect(page.locator('.error')).toContainText('changing repositories')
+    expect((await stored(page)).record).toEqual({ repo, id: 42 })
     expect(github.writes).toHaveLength(0)
-  } finally {
-    await first.close()
-  }
-  const second = await open()
-  try {
-    const page = second.pages()[0]
-    await page.goto('./')
-    await expect(page.locator('#status')).toHaveText('Synced')
-    expect(github.writes).toHaveLength(1)
-    expect(github.writes[0]).toContain('offline draft')
-  } finally {
-    await second.close()
-  }
-})
-
-test('sign out offline keeps pending edits and the original repository ID', async ({
-  page,
-  context,
-}) => {
-  const github = mockGitHub()
-  await github.install(context)
-  await page.goto('./')
-  await connect(page)
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-  })
-  await context.setOffline(true)
-  await page.locator('.cm-content').focus()
-  await page.keyboard.type('A local edit')
-  await page.keyboard.press('Control+s')
-  await expect(page.locator('.cm-activeLine')).toContainText('local edit')
-  await page.locator('#account').click()
-  await page.getByText('Sign out and keep local notes').click()
-  await expect(page.locator('#account')).toHaveText('Sign in')
-  expect((await stored(page)).record).toEqual({ repo, id: 42 })
-  const count = github.requests.length
-  await context.setOffline(false)
-  await page.reload()
-  await expect(page.locator('#status')).toHaveText('Sign in to sync')
-  await expect(page.locator('.cm-activeLine')).toContainText('local edit')
-  expect(github.requests).toHaveLength(count)
-  github.changeIdentity()
-  await openLogin(page)
-  await expect(page.locator('[name=repo]')).toHaveValue(repo)
-  await page.locator('[name=token]').fill(token)
-  await page.locator('[name=remember]').check()
-  await page.getByText('Connect private repository').click()
-  await expect(page.locator('.error')).toContainText('changing repositories')
-  expect((await stored(page)).record).toEqual({ repo, id: 42 })
-  expect(github.writes).toHaveLength(0)
-})
+  },
+)
 
 test('temporary failures keep credentials, a 401 removes them and stops retries', async ({
   page,
