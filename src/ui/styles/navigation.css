@@ -84,10 +84,29 @@ summary {
   gap: 7px;
   cursor: pointer;
 }
+/* Wrap long names, so that notes with the same beginning stay apart. */
+#files button,
+#files summary {
+  align-items: start;
+}
+#files button span,
+#files summary span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #files svg {
   width: 16px;
   height: 16px;
+  margin-top: 2px;
   color: var(--muted);
+}
+#files details[open] > summary svg:first-child,
+#files details:not([open]) > summary svg:nth-child(2) {
+  display: none;
+}
+/* A closed folder shows that the open note is inside. */
+#files details:not([open]):has(.current) > summary {
+  color: var(--accent);
 }
 #files button.current,
 #files button.current svg {
@@ -98,7 +117,7 @@ summary {
   margin-bottom: 5px;
 }
 #files details div {
-  padding-left: 13px;
+  padding-left: 4px;
   border-left: 1px solid var(--border);
   margin-left: 16px;
 }

@@ -1,156 +1,270 @@
-import type { Note } from '../notebook/notebook.ts'
+import { lineFeeds, type Note } from '../notebook/notebook.ts'
+import {
+  find,
+  fold,
+  inside,
+  guessLine,
+  highlights,
+  marks,
+  nearly,
+  ordered,
+  span,
+  terms,
+  whole,
+  type Terms,
+} from './words.ts'
 
-type RankedHit = Hit & { score: number }
-type Match = { score: number; positions: number[] }
 export type Hit = {
   path: string
+  /** Where the words appear in the path. */
+  names: number[]
+  /** The path, or the matching part of a line. */
   label: string
   positions: number[]
   line?: number
   column?: number
-  /** Start of the result snippet within its source line. */
-  offset?: number
+  /** The letters are there, but not as words of their own. */
+  loose?: boolean
 }
 
-// Lowercasing a dotted capital I normally inserts an extra combining mark.
-// Keep offsets aligned with the original text for highlighting and jumps.
-function fold(text: string) {
-  const lower = text.toLowerCase()
-  return lower.length === text.length ? lower : text.replaceAll('İ', 'I').toLowerCase()
-}
+// The letters of a pasted image would match almost any short word.
+const withoutImages = (text: string) =>
+  text.replace(/(?<=;base64,)[\w+/=]+/g, (data) => ' '.repeat(data.length))
 
 // Scope the cache to an open picker. An edit can mutate an existing Note,
 // while sync can replace it altogether. In either case read the latest text.
 export function noteIndex() {
-  type Indexed = { source: string; lines: string[]; lower: string[] }
-  const cache = new WeakMap<Note, Indexed>()
+  const cache = new WeakMap<Note, ReturnType<typeof index>>()
+  function index(note: Note) {
+    const text = lineFeeds(note.text)
+    let lower: string | undefined
+    let lowerLines: string[] | undefined
+    return {
+      source: note.text,
+      lines: text.split('\n'),
+      // Browsing recent files only needs the original preview lines.
+      get lower() {
+        return (lower ??= fold(withoutImages(text)))
+      },
+      get lowerLines() {
+        return (lowerLines ??= this.lower.split('\n'))
+      },
+    }
+  }
   return (note: Note) => {
     const cached = cache.get(note)
     if (cached?.source === note.text) return cached
-    const lines = note.text.split(/\r\n?|\n/)
-    let lower: string[] | undefined
-    const indexed = {
-      source: note.text,
-      lines,
-      // Browsing recent files only needs the original preview lines.
-      get lower() {
-        lower ??= lines.map(fold)
-        return lower
-      },
-    }
+    const indexed = index(note)
     cache.set(note, indexed)
     return indexed
   }
 }
+type Read = ReturnType<typeof noteIndex>
+type Indexed = ReturnType<Read>
 
-// Positions are UTF-16 offsets, as used by CodeMirror and String.slice.
-function match(lower: string, needle: string, maxGap = Infinity): Match | undefined {
-  if (!needle) return { score: 0, positions: [] }
-  if (lower.length < needle.length) return
-  const exact = lower.indexOf(needle)
+// Show the text around each match and leave out what is between them.
+function excerpt(text: string, matches: { at: number; length: number }[]) {
+  const parts: { from: number; to: number }[] = []
+  for (const { at, length } of matches.sort((a, b) => a.at - b.at)) {
+    const last = parts.at(-1)
+    const to = at + length + 24
+    if (last && at < last.to + 30) last.to = Math.max(last.to, to)
+    else {
+      // Begin with a whole word, unless the text has no spaces here.
+      const from = Math.max(0, at - 24)
+      parts.push({ from: from && from + text.slice(from, at).indexOf(' ') + 1, to })
+    }
+  }
+  parts.at(-1)!.to += 48
+  return parts.map(({ from, to }) => text.slice(from, to)).join(' … ')
+}
+
+function lineHit({ lines, lowerLines }: Indexed, row: number, search: Terms) {
+  const line = lowerLines[row]
+  const places = (words: string[]) =>
+    words.map((word) => ({ at: find(line, word).at, length: word.length })).filter(({ at }) => at >= 0)
+  const phrase = places([search.phrase])
+  const matches = phrase.length ? phrase : places(search.words)
+  const label = excerpt(lines[row], matches)
+  return { line: row + 1, column: matches[0].at, label, positions: marks(fold(label), search) }
+}
+
+// Pick the lines with most of the words. Words from the path are known already,
+// so "spectral converse" finds the line about the converse in Spectral theorem.
+function bestLines(lines: string[], { phrase, words }: Terms, known: boolean[]) {
+  let best = { found: 0, covered: 0 }
+  let rows: number[] = []
+  for (let row = 0; row < lines.length; row++) {
+    let found = 0
+    let covered = 0
+    for (let i = 0; i < words.length; i++) {
+      const here = lines[row].includes(words[i])
+      if (here) found++
+      if (here || known[i]) covered++
+    }
+    const better = covered - best.covered || found - best.found
+    if (!found || better < 0) continue
+    if (better > 0) {
+      best = { found, covered }
+      rows = []
+    }
+    rows.push(row)
+  }
+  return { ...best, rows: rows.map((row) => ({ row, fit: find(lines[row], phrase).fit })) }
+}
+
+// "analysis/spectral" also finds Analysis/Functional/Spectral theorem.
+function steps(path: string, word: string) {
   const positions: number[] = []
-  if (exact >= 0) {
-    for (let i = 0; i < needle.length; i++) positions.push(exact + i)
-  } else {
-    // Find the end of a match, then walk back to drop unrelated leading letters.
-    let start = 0
-    while (start < lower.length) {
-      let end = start - 1
-      for (let i = 0; i < needle.length; i++) {
-        end = lower.indexOf(needle[i], end + 1)
-        if (end < 0) return
-      }
-      let pos = end + 1
-      for (let i = needle.length - 1; i >= 0; i--) {
-        pos = lower.lastIndexOf(needle[i], pos - 1)
-        positions[i] = pos
-      }
-      if (end - pos + 1 - needle.length <= maxGap) break
-      // All earlier starting points would also exceed the gap budget.
-      start = end - needle.length - maxGap + 2
+  let from = 0
+  for (const part of word.split(/(\/)/)) {
+    const at = path.indexOf(part, from)
+    if (at < 0) return
+    positions.push(...span(at, part.length))
+    from = at + part.length
+  }
+  return positions
+}
+
+const inText = 5
+const inFolder = 30
+const inName = 60
+
+// Names count more than folders, and folders more than text.
+function inPath(path: string, word: string) {
+  for (const [place, from] of [
+    [inName, path.lastIndexOf('/') + 1],
+    [inFolder, 0],
+  ]) {
+    const { at, fit } = find(path, word, from)
+    if (fit) return { score: place + 10 * fit, positions: span(at, word.length) }
+  }
+  const positions = steps(path, word)
+  return positions && { score: inFolder, positions }
+}
+
+// Try the name before the whole path, and prefer letters close together.
+function guess(path: string, word: string) {
+  const name = path.lastIndexOf('/') + 1
+  const named = nearly(path.slice(name), word)?.map((pos) => pos + name)
+  const positions = named ?? nearly(path, word)
+  if (!positions) return undefined
+  const width = positions.at(-1)! - positions[0] + 1
+  return { score: (named ? 10 : 0) + (10 * word.length) / width, positions }
+}
+
+// Every note ends in .md, so the extension never tells notes apart.
+const extension = /\.(md?)?\s*$/i
+
+// Score a note that has every word in its path or text, in any order.
+function rank(note: Note, { phrase, words }: Terms, read?: () => Indexed) {
+  const path = fold(note.path.replace(extension, ''))
+  const names: number[] = []
+  const known: boolean[] = []
+  let sum = 0
+  let loose = false
+  for (const word of words) {
+    let place = inPath(path, word)
+    const fit = place || !read ? 0 : find(read().lower, word).fit
+    if (!place && fit <= inside) {
+      // Letters inside other words are a guess, and so are letters with gaps.
+      loose = true
+      place = guess(path, word)
+      if (!place && !fit) return
     }
-    if (start >= lower.length) return
+    known.push(!!place)
+    names.push(...(place?.positions ?? []))
+    sum += place?.score ?? inText * fit
   }
-  let score = exact >= 0 ? 50 : 0
-  for (let i = 0; i < positions.length; i++) {
-    const pos = positions[i]
-    if (!pos || /[\s/_.-]/.test(lower[pos - 1])) score += 14
-    if (i) score -= Math.min(12, pos - positions[i - 1] - 1)
+  let row: number | undefined
+  if (known.includes(false)) {
+    const { found, rows } = bestLines(read!().lowerLines, { phrase, words }, known)
+    row = rows.reduce((best, next) => (next.fit > best.fit ? next : best)).row
+    sum += inText * found
   }
-  return { score, positions }
+  let score = sum / words.length
+  // Prefer the note that has these words as its name and nothing else.
+  const nameLength = path.length - path.lastIndexOf('/') - 1
+  if (nameLength === phrase.length && sum === words.length * (inName + 10 * whole)) score += 20
+  if (words.length > 1) {
+    if (find(path, phrase).fit > inside) score += 200
+    else if (read && find(read().lower, phrase).fit > inside) score += 100
+  }
+  return { note, names: ordered(names), row, loose, score: loose ? score - 1000 : score }
 }
 
-// Prefer short basenames over directory matches.
-export function fuzzy(label: string, term: string) {
-  const lower = fold(label)
-  const needle = fold(term).trim()
-  const hit = match(lower, needle)
-  if (!hit || !needle) return hit
-  const start = lower.lastIndexOf('/') + 1
-  const base = lower.slice(start)
-  if (base === needle || base === needle + '.md') hit.score += 100
-  if (hit.positions[0] >= start) hit.score += 20
-  hit.score -= label.length / 10
-  return hit
+/** One result for each note. Earlier notes win ties. */
+export function findFiles(
+  notes: Note[],
+  query: string,
+  contents = true,
+  read = noteIndex(),
+  limit = 200,
+): Hit[] {
+  const search = terms(query.replace(extension, ''))
+  if (!search.phrase) return notes.map(({ path }) => ({ path, names: [], label: path, positions: [] }))
+  const ranked = notes.flatMap(
+    (note) => rank(note, search, contents ? () => read(note) : undefined) ?? [],
+  )
+  if (!ranked.length && contents) return guessLines(notes, search.phrase, limit, read)
+  return ranked
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ note, names, row, loose }) => {
+      const { path } = note
+      const text =
+        row === undefined ? { label: path, positions: names } : lineHit(read(note), row, search)
+      return { path, names, loose, ...text }
+    })
 }
 
-function snippet(path: string, text: string, line: number, positions: number[]): Hit {
-  const column = positions[0]
-  const offset = Math.max(column - 24, 0)
-  return {
-    path,
-    line,
-    column,
-    offset,
-    label: text.slice(offset, positions.at(-1)! + 73),
-    positions: positions.map((i) => i - offset),
-  }
+// When nothing else matches, look for the letters of the query in the text.
+function guessLines(notes: Note[], phrase: string, limit: number, read: Read): Hit[] {
+  const guesses = notes.flatMap((note) => {
+    const { lines, lowerLines } = read(note)
+    const found = lowerLines.flatMap((line, row) => {
+      const letters = guessLine(line, phrase)
+      return letters ? { row, at: letters[0], length: letters.at(-1)! - letters[0] + 1 } : []
+    })
+    if (!found.length) return []
+    const { row, at, length } = found.reduce((best, next) => (next.length < best.length ? next : best))
+    const label = excerpt(lines[row], [{ at, length }])
+    const positions = highlights(label, phrase, true)
+    const place = { line: row + 1, column: at }
+    return { path: note.path, names: [], label, positions, ...place, loose: true, length }
+  })
+  return guesses.sort((a, b) => a.length - b.length).slice(0, limit)
 }
 
-// Keep one row per note. Literal paths win, but an exact line can beat a loose path match.
-export function findFiles(notes: Note[], query: string, contents = true, read = noteIndex()): Hit[] {
-  const needle = fold(query.trim())
-  if (!needle) return notes.map(({ path }) => ({ path, label: path, positions: [] }))
-  const hits: RankedHit[] = []
-  const maxGap = Math.max(8, needle.length * 3)
-  for (const note of notes) {
-    const { path } = note
-    const name = fuzzy(path, needle)
-    let best: RankedHit | undefined = name && { ...name, label: path, path }
-    if (contents && !fold(path).includes(needle)) {
-      const { lines, lower } = read(note)
-      for (let i = 0; i < lines.length; i++) {
-        const hit = match(lower[i], needle, maxGap)
-        if (!hit) continue
-        const score = hit.score - Math.min(10, lines[i].length / 100)
-        if (!best || score > best.score)
-          best = { ...snippet(path, lines[i], i + 1, hit.positions), score }
-      }
-    }
-    if (best) hits.push(best)
-  }
-  return hits.sort((a, b) => b.score - a.score)
-}
-
+/** Find lines. A word may also come from the path or another line of the note. */
 export function grep(notes: Note[], query: string, limit = 200, read = noteIndex()): Hit[] {
-  const needle = fold(query.trim())
-  const hits: Hit[] = []
-  if (!needle) return hits
-  for (const note of notes) {
-    const { lines, lower } = read(note)
-    for (let i = 0; i < lines.length; i++) {
-      const column = lower[i].indexOf(needle)
-      if (column < 0) continue
-      hits.push(
-        snippet(
-          note.path,
-          lines[i],
-          i + 1,
-          Array.from({ length: needle.length }, (_, i) => column + i),
-        ),
-      )
-      if (hits.length === limit) return hits
-    }
-  }
-  return hits
+  const search = terms(query)
+  const { words } = search
+  if (!words.length) return []
+  const ranked = notes.flatMap((note) => {
+    const path = fold(note.path)
+    const { lower, lowerLines } = read(note)
+    const name = path.lastIndexOf('/')
+    const places = words.map((word) => path.lastIndexOf(word))
+    const known = places.map((at) => at >= 0)
+    if (!words.every((word, i) => known[i] || lower.includes(word))) return []
+    const { found, covered, rows } = bestLines(lowerLines, search, known)
+    // Names count more than folders, and folders more than the rest of the line.
+    const named = places.reduce((sum, at) => sum + (at > name ? 2 : at >= 0 ? 1 : 0), 0)
+    // One line is enough when the words are spread over the note.
+    return rows.slice(0, covered === words.length ? rows.length : 1).map(({ row, fit }) => ({
+      note,
+      path,
+      row,
+      score: (fit > inside ? 1e9 : 0) + named * 1e6 + (covered + found) * 1e3 + fit,
+    }))
+  })
+  return ranked
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map(({ note, path, row }) => ({
+      path: note.path,
+      names: marks(path, search),
+      ...lineHit(read(note), row, search),
+    }))
 }

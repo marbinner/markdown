@@ -221,16 +221,21 @@ test('file matches include the best line and the precise positions in its snippe
     { path: 'Qntm fld.md', text: 'qntm fld' },
     { path: 'Noise.md', text: 'q' + 'X'.repeat(200) + 'ntm fld' },
   ].map((n) => ({ ...n, cursor: 0 }))
+  // Notes with the words themselves hide those with only the letters.
   const hits = findFiles(notes, '  qNtm fld  ')
+  const guesses = findFiles([notes[1], notes[3]], '  qNtm fld  ')
   assert.deepEqual(
     hits.map((h) => [h.path, h.line, h.column]),
     [
       ['Qntm fld.md', undefined, undefined],
       ['Plan.md', 3, 100],
-      ['Diary.md', 2, 3],
     ],
   )
-  for (const hit of hits.slice(1)) {
+  assert.deepEqual(
+    guesses.map((h) => [h.path, h.line, h.column]),
+    [['Diary.md', 2, 3]],
+  )
+  for (const hit of [hits[1], guesses[0]]) {
     assert.equal(
       hit.positions
         .map((i) => hit.label[i])
@@ -238,7 +243,8 @@ test('file matches include the best line and the precise positions in its snippe
         .toLowerCase(),
       'qntm fld',
     )
-    assert.equal(hit.offset! + hit.positions[0], hit.column)
+    const line = notes.find((n) => n.path === hit.path)!.text.split(/\r?\n/)[hit.line! - 1]
+    assert.equal(line[hit.column!], hit.label[hit.positions[0]])
   }
   assert.equal(findFiles(notes, 'qntm fld', false).length, 1)
   assert.deepEqual(

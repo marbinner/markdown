@@ -2,15 +2,16 @@ import { icon } from '../ui/icons'
 import { $, dialog, modal } from '../ui/ui'
 import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
+import { highlights } from './words'
 import { noteName, visible, visibleNotes, type Note } from '../notebook/notebook'
-import { settings } from '../core/config'
+import { settings, touch } from '../core/config'
 import { commandSearch, type PaletteAction } from '../core/commands'
 import { coreCommands } from '../core/coreCommands'
 
 // A titled subset only offers existing notes supplied by the caller.
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | { title: string }
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
-export type PickerSelection = { query: string; path: string; index: number }
+export type PickerSelection = { query: string; path?: string; index: number }
 type Options = {
   notes: ReadonlyMap<string, Note>
   selected: string
@@ -33,8 +34,47 @@ function mark(target: HTMLElement, text: string, positions: number[]) {
   target.append(text.slice(start))
 }
 
+function pathName({ path, names }: Hit) {
+  const start = path.lastIndexOf('/') + 1
+  const name = document.createElement('div')
+  name.className = 'path'
+  name.title = path
+  const directory = document.createElement('span')
+  directory.className = 'directory'
+  mark(
+    directory,
+    path.slice(0, start),
+    names.filter((pos) => pos < start),
+  )
+  const file = document.createElement('span')
+  mark(
+    file,
+    path.slice(start),
+    names.filter((pos) => pos >= start).map((pos) => pos - start),
+  )
+  if (start) name.append(directory)
+  name.append(file)
+  return name
+}
+
+// A path or a single word is a name for a new note. Several words are more
+// likely a search, so Enter should not create a note from them right away.
+const isPath = (query: string) => /\/|\.md$/i.test(query)
+const isSearch = (query: string) => /\s/.test(query) && !isPath(query)
+
+// The page keeps its height when an on-screen keyboard opens. Tell the styles
+// how much of it is left.
+const viewport = window.visualViewport
+function measure() {
+  const height = viewport && Math.round(viewport.height * viewport.scale) + 'px'
+  document.documentElement.style.setProperty('--visible-height', height)
+}
+viewport?.addEventListener('resize', measure)
+measure()
+
 export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
-  const palette = mode === 'commands' ? commandSearch(settings.keys, settings.plugins) : undefined
+  const palette =
+    mode === 'commands' ? commandSearch(settings.keys, settings.plugins, settings.vim) : undefined
   const read = noteIndex()
   const subset = typeof mode === 'object'
   const title = subset ? mode.title : coreCommands[mode].label
@@ -71,14 +111,17 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   const rank = (path: string) =>
     path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
   const limit = 200
+  const hints = settings.vim || !touch()
   let rows: Row[] = []
-  let index = 0
+  let drawn: string | undefined // The search that the rows belong to
+  let index = 0 // -1 while nothing is selected
   let revision = 0
   let waiting = false
   let accept = false
   let move = 0
+  const hasPreview = () => !palette && getComputedStyle($('#excerpt')).display !== 'none'
   function drawPreview() {
-    if (palette || !$('#excerpt').clientWidth) return
+    if (!hasPreview()) return
     const row = rows[index]
     const data = row?.hit
     const note = data && visible(opts.notes.get(data.path))
@@ -96,20 +139,23 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       const el = document.createElement('div')
       const active = data?.line === i + start + 1
       el.classList.toggle('match', active)
-      const from = active ? Math.max(0, (data.column ?? 0) - 50) : 0
-      const positions = active ? data.positions.map((pos) => pos + (data.offset ?? 0) - from) : []
-      mark(el, line.slice(from, from + Math.max(300, (positions.at(-1) ?? 0) + 1)), positions)
+      const column = active ? (data.column ?? 0) : 0
+      const from = column > 200 ? column - 50 : 0
+      const part = line.slice(from, from + (active ? 2000 : 300))
+      const positions = highlights(part, input.value, active && data.loose)
+      mark(el, part.slice(0, Math.max(300, (positions.at(-1) ?? 0) + 1)), positions)
       pre.append(el)
     })
     pre.scrollTop = 0
     const match = pre.querySelector<HTMLElement>('.match')
     if (match) pre.scrollTop = match.offsetTop - pre.clientHeight / 3
   }
+  const option = () => results.querySelector<HTMLElement>('#result-' + index)
   function select(next: number) {
-    results.children[index]?.setAttribute('aria-selected', 'false')
+    option()?.setAttribute('aria-selected', 'false')
     index = rows.length ? ((next % rows.length) + rows.length) % rows.length : 0
-    const active = results.children[index] as HTMLElement | undefined
-    if (active && rows[index]) {
+    const active = option()
+    if (active) {
       active.setAttribute('aria-selected', 'true')
       active.scrollIntoView({ block: 'nearest' })
       input.setAttribute('aria-activedescendant', active.id)
@@ -131,8 +177,18 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
     else if (row.create) opts.run('edit', row.create)
     else if (row.hit) opts.open(row.hit.path, row.hit.line, row.hit.column)
   }
+  function enter() {
+    if (index < 0) select(0)
+    else choose(rows[index])
+  }
   function draw() {
     const q = input.value.trim()
+    // Another window can change a note meanwhile. Stay on the selected row.
+    if (q === drawn && rows.length && !waiting) {
+      if (palette) return
+      restore = { query: input.value, path: rows[index]?.hit?.path, index }
+    }
+    drawn = q
     const request = ++revision
     move = 0
     accept = false
@@ -144,15 +200,16 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       return
     }
     const notes = visibleNotes(opts.notes)
-    if (!q && !content) notes.sort((a, b) => rank(a.path) - rank(b.path))
-    else notes.sort((a, b) => Number(a.path === opts.selected) - Number(b.path === opts.selected))
+    // Recent notes win ties, then short names. The open note comes last.
+    const length = (note: Note) => (q && !content ? note.path.length : 0)
+    notes.sort((a, b) => rank(a.path) - rank(b.path) || length(a) - length(b))
     function finish(matches?: Hit[]) {
       if (request !== revision || !input.isConnected || !dialog.open) return
       waiting = false
       results.removeAttribute('aria-busy')
       let empty = content && !q ? '' : 'No matches'
       const hits =
-        matches ?? (content ? grep(notes, q, limit, read) : findFiles(notes, q, !creating, read))
+        matches ?? (content ? grep(notes, q, limit, read) : findFiles(notes, q, !creating, read, limit))
       rows = hits.slice(0, limit).map((hit) => ({ label: hit.label, positions: hit.positions, hit }))
       if (creating && !q) {
         rows = []
@@ -167,7 +224,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
             if (exact) rows = [exact, ...rows.filter((r) => r !== exact)]
           } else {
             const create = { label: 'Create ' + path, positions: [], create: path }
-            if (creating) rows.unshift(create)
+            if (creating || (isPath(q) && rows.every((row) => row.hit?.loose))) rows.unshift(create)
             else rows.push(create)
           }
         } catch (e) {
@@ -177,13 +234,15 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       // Cancellation returns to the same path. After deletion, prefer the
       // next note (or the previous one at the end) over the Create row.
       if (restore && input.value === restore.query) {
-        const same = rows.findIndex((row) => row.hit?.path === restore?.path)
+        const { path, index } = restore
+        const isSame = (row?: Row) => row?.hit?.path === path
+        const same = isSame(rows[index]) ? index : rows.findIndex(isSame)
         const last = rows.findLastIndex((row) => row.hit)
-        move += same >= 0 ? same : Math.max(0, Math.min(restore.index, last))
+        move += Math.max(0, same >= 0 ? same : Math.min(index, last))
       }
       restore = undefined
-      paint(empty)
-      if (accept) choose(rows[index])
+      paint(empty, !creating && !!rows[0]?.create && isSearch(q))
+      if (accept) enter()
     }
     if (
       q &&
@@ -195,13 +254,14 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       searchInBackground({ notes, query: q, content, limit, finish })
     } else finish()
   }
-  function paint(empty: string) {
+  function paint(empty: string, undecided = false) {
     results.replaceChildren()
-    if (!rows.length && empty) {
+    if (empty && (undecided || !rows.length)) {
       const p = document.createElement('p')
       p.textContent = empty
       results.append(p)
     }
+    const preview = hasPreview()
     const items = document.createDocumentFragment()
     rows.forEach((row, i) => {
       const item = document.createElement('div')
@@ -211,37 +271,25 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       const label = document.createElement('div')
       if (content && row.hit?.line) {
         const meta = document.createElement('small')
-        meta.textContent = row.hit.path + ' · ' + row.hit.line
+        mark(meta, row.hit.path, row.hit.names)
+        meta.append(' · ' + row.hit.line)
         label.append(meta)
       }
       if (row.hit && !content) {
-        const { path, line } = row.hit
-        const start = path.lastIndexOf('/') + 1
-        const directory = document.createElement('span')
-        directory.className = 'directory'
-        const positions = line ? [] : row.positions
-        mark(
-          directory,
-          path.slice(0, start),
-          positions.filter((p) => p < start),
-        )
-        const file = document.createElement('span')
-        mark(
-          file,
-          path.slice(start),
-          positions.filter((p) => p >= start).map((p) => p - start),
-        )
-        label.className = 'path'
-        label.title = path
-        if (start) label.append(directory)
-        label.append(file)
+        label.append(pathName(row.hit))
+        // Without a preview, show the text that matches below the name.
+        if (row.hit.line && !preview) {
+          const text = document.createElement('small')
+          mark(text, row.label, row.positions)
+          label.append(text)
+        }
       } else mark(label, row.label, row.positions)
       item.append(label)
-      if (row.action) {
-        const shortcut = row.action.keys[0]
+      const keys = row.action?.keys ?? (row.create && !creating ? ['Ctrl Enter'] : [])
+      if (keys.length && hints) {
         const key = document.createElement('kbd')
-        key.textContent = shortcut.replace('ArrowLeft', '←').replace('ArrowRight', '→')
-        key.title = row.action.keys.join(' · ')
+        key.textContent = keys[0].replace('ArrowLeft', '←').replace('ArrowRight', '→')
+        key.title = keys.join(' · ')
         item.append(key)
       }
       item.onmousedown = (e) => e.preventDefault()
@@ -249,7 +297,11 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       items.append(item)
     })
     results.append(items)
-    select(move)
+    if (undecided && !move) {
+      index = -1
+      input.removeAttribute('aria-activedescendant')
+      drawPreview()
+    } else select(move)
   }
   input.oninput = draw
   input.onkeydown = (e) => {
@@ -272,7 +324,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       e.preventDefault()
       const create = !palette && !content && !subset && (e.ctrlKey || e.metaKey)
       if (!create && waiting) accept = true
-      else if (!create) choose(rows[index])
+      else if (!create) enter()
       else if (input.value.trim()) {
         try {
           const path = noteName(input.value)

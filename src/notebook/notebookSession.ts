@@ -25,14 +25,15 @@ type SessionUI = {
 export function notebookSession(store: Store) {
   const { notes } = store
   const list = () => visibleNotes(notes)
-  function firstNote() {
-    for (const note of notes.values()) if (!note.deleted) return note.path
-    const path = availableName('Untitled.md', notes)
-    notes.set(path, { path, cursor: 0, text: '', example: true })
-    return path
+  // Go back to the last note that is still there, for example after a deletion.
+  function latestNote() {
+    const path = store.recent.find((path) => visible(notes.get(path))) ?? list()[0]?.path
+    if (path) return path
+    const untitled = availableName('Untitled.md', notes)
+    notes.set(untitled, { path: untitled, cursor: 0, text: '', example: true })
+    return untitled
   }
-  const last = store.recent[0]
-  let selected = visible(notes.get(last))?.path ?? firstNote()
+  let selected = latestNote()
   const current = () => notes.get(selected)!
   const history = navigation()
 
@@ -48,7 +49,7 @@ export function notebookSession(store: Store) {
       }
       if (!visible(current())) {
         local.cancel()
-        load(firstNote())
+        load(latestNote())
       } else if (paths.includes(selected) && view.state.doc.toString() !== lineFeeds(current().text)) {
         cm.replaceText(current().text, 'external')
       }
@@ -127,7 +128,7 @@ export function notebookSession(store: Store) {
           selected = next.path
           cm.replaceText(next.text, 'external')
           title()
-        } else load(firstNote())
+        } else load(latestNote())
       } else {
         if (current().text !== old.text) {
           // Map the writing position through incoming edits just as we do for
@@ -154,7 +155,7 @@ export function notebookSession(store: Store) {
       const action = store.commit(entry, ...changes)
       if (active?.deleted) {
         local.cancel()
-        load(firstNote())
+        load(latestNote())
       } else if (active) {
         cm.replaceText(active.text)
       }
@@ -213,7 +214,7 @@ export function notebookSession(store: Store) {
       history.move(note.path, destination)
       if (destination) cm.remember(destination)
       else cm.forget(note.path)
-      if (active) load(destination ?? firstNote())
+      if (active) load(destination ?? latestNote())
       else {
         tree.draw()
         status()

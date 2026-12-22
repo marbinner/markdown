@@ -26,6 +26,7 @@ import { activity } from './editor/activity'
 import { showGuide } from './ui/guide'
 import { commandOwner, plugins } from './core/commands'
 import type { CoreCommand } from './core/coreCommands'
+import { textCommands } from './core/textCommands'
 import { saveSettings, settings } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
@@ -180,6 +181,7 @@ export async function start() {
     const plugin = commandOwner(id)
     if (plugin) void host.run(plugin, id, arg ?? param)
     else if (Object.hasOwn(handlers, id)) void handlers[id as Handler](arg ?? param)
+    else textCommands[id]?.run(view)
   }
   const handlers: Record<Handler, (arg?: string) => unknown> = {
     ...layout.actions,

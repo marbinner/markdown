@@ -17,6 +17,6 @@ self.onmessage = ({ data }: MessageEvent<Request>) => {
   notes = new Map(ordered.map((n) => [n.path, n]))
   const hits = data.content
     ? grep(ordered, data.query, data.limit, read)
-    : findFiles(ordered, data.query, true, read)
-  self.postMessage(hits.slice(0, data.limit))
+    : findFiles(ordered, data.query, true, read, data.limit)
+  self.postMessage(hits)
 }
