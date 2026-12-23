@@ -158,7 +158,7 @@ export const escaped = /(?:^|[^\\])(?:\\\\)*\\$/
 const roomToClose = /^(?:$|[\s)\]},.;:!?$&|'"*_]|\\(?:right|end|[\\)\]}]))/
 // Prices also start with a dollar. Wait for something that is surely math.
 const dollar = /(?:^|[^\w\\$])\$((?:\d[\d.,]*)?\\?|(?<!\[\$)\])$/
-const surelyMath = /^(?:\][\w\\-]|\\[^\s$]|[^\s\d\\$.,;:!?'"’)\]}{]|\d[\d.,]*(?:\\[a-z]|[\^_=<>+]))$/i
+const surelyMath = /^(?:\][\w\\-]|\\[^\s$]|[^\s\d\\$.,;:!?'"’“”„)\]}{]|\d[\d.,]*(?:\\[a-z]|[\^_=<>+]))$/i
 
 function mateOf(typed: string, before: string, math: boolean) {
   const mate = brackets[typed]

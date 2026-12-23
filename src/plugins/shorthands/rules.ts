@@ -70,12 +70,17 @@ function target(text: string, fits: (atom: Atom) => boolean) {
     const [end] = /(?:\^\*|')$/.exec(rest) ?? []
     const atom = lastAtom(rest)
     const script = atom && rest[atom.from - 1]
-    // With an index as well, as in x^i_j, any power belongs to the letter.
-    const power = atom && (rest !== text || /^(?:\d|T|\{[^]*)$/.test(atom.code) || isMark(atom))
+    // With an index as well, as in x^i_j and x_i^k, any power belongs to the letter.
+    const indexed = atom && /_(?:\w|\\[a-zA-Z]+|\{[^{}]*\})\^$/.test(rest.slice(0, atom.from))
+    const power =
+      atom && (rest !== text || indexed || /^(?:\d|T|\{[^]*)$/.test(atom.code) || isMark(atom))
     if (end) rest = rest.slice(0, -end.length)
     else if (script === '_' || (script === '^' && power)) rest = rest.slice(0, atom!.from - 1)
     else {
-      if (atom && fits(atom)) return { ...atom, scripts: text.slice(rest.length) }
+      // An operator stays as it is. In \nabla_x it is the x.
+      const scripts = text.slice(rest.length)
+      const operator = scripts && /^\\(?:nabla|partial|mathbb)/.test(atom?.code ?? '')
+      if (atom && !operator && fits(atom)) return { ...atom, scripts }
       break
     }
   }

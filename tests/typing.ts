@@ -33,10 +33,13 @@ export const text = async (page: Page) => (await written(page)).replace(mark, ''
 /** Press the keys of some text one by one. Others stand in brackets, such as <Tab>. */
 export async function type(page: Page, keys: string, delay = 0) {
   for (const [key] of keys.matchAll(/<[A-Z][\w+]+>|[^]/g))
-    await page.keyboard.press(
-      key === '\n' ? 'Enter' : key.length > 1 ? key.slice(1, -1) : key === ' ' ? 'Space' : key,
-      { delay },
-    )
+    // No keyboard of Playwright has quotes such as “ or three dots as one character.
+    if (/[^\x00-\x7f]/.test(key)) await page.keyboard.insertText(key)
+    else
+      await page.keyboard.press(
+        key === '\n' ? 'Enter' : key.length > 1 ? key.slice(1, -1) : key === ' ' ? 'Space' : key,
+        { delay },
+      )
 }
 
 export const list = (page: Page) => page.locator('.cm-tooltip-autocomplete')

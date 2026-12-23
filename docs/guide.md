@@ -213,8 +213,8 @@ These work only inside formulas. Text, code, labels and what stands in `\text{}`
 | `...`                                             | $\dots$                                                             |
 | `x_"max"`                                         | $x_\text{max}$                                                      |
 
-- They go together: `x,.hat` gives $\hat{\mathbf{x}}$. A letter keeps its index, so `x_1,.` gives $\mathbf{x}_1$. Lists such as `x_1,...,x_n` stay as they should be.
-- The first quote starts ordinary text and the second one leaves it. With Vim off, select a part of a formula and type a quote to turn it into text.
+- They go together: `x,.hat` gives $\hat{\mathbf{x}}$. A letter keeps its index, so `x_1,.` gives $\mathbf{x}_1$. With a letter as the power, start with the bold one, as in `x,.^k`. Lists such as `x_1,...,x_n` stay as they should be.
+- The first quote starts ordinary text and the second one leaves it. Spaces inside the quotes count, so write `x " if " y`. With Vim off, select a part of a formula and type a quote to turn it into text.
 - **Backspace** or undo right after a shorthand gives back what you typed. To keep `f(x,.)` as it is, type a space after the comma.
 - To turn them all off, open `:plugins` and clear **Math shorthands**.
 

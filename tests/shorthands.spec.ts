@@ -15,6 +15,8 @@ const rows: [start: string, keys: string, end: string][] = [
   ['', '$x_1,...,x_n', '$x_1,\\dots,x_n‸$'],
   ['', '$x_1,..,x_n', '$x_1,..,x_n‸$'],
   ['', '$a...b', '$a\\dots b‸$'],
+  ['', '$a…b', '$a\\dots b‸$'],
+  ['$a‸n$', '...b', '$a\\dots b‸n$'],
   ['', '$a,...,.', '$a,\\dots,.‸$'],
   // After a number, there is no second dollar yet.
   ['', '$1, ..., n$', '$1, \\dots, n$‸'],
@@ -25,11 +27,22 @@ const rows: [start: string, keys: string, end: string][] = [
   ['', '$x_"max" + 1', '$x_\\text{max} + 1‸$'],
   ['', '$x "if that, ...<Tab> y', '$x \\text{if that, ...} y‸$'],
   ['$$\n‸\n$$', '"for $xhat$ in" y', '$$\n\\text{for $\\hat{x}$ in} y‸\n$$'],
+  ['', '$"KL"(p) = 1 - "acc"$', '$\\text{KL}(p) = 1 - \\text{acc}$‸'],
+  ['', '$1 - "acc"$', '$1 - \\text{acc}$‸'],
+  ['$‸$', '"or" x', '$\\text{or} x‸$'],
+  ['', '$“Var”(x,.)$', '$\\text{Var}(\\mathbf{x})$‸'],
+  ['', '$0 \\le f "for all" x,.$', '$0 \\le f \\text{for all} \\mathbf{x}$‸'],
+  ['', '$x "fi"<Backspace><Backspace><Backspace>if" + 1', '$x \\text{if} + 1‸$'],
+  // A quote that is just a quote takes the next one with it.
+  ['', '$x "<Backspace>or" xhat', '$x "or" \\hat{x}‸$'],
+  ['', '$x "<Backspace>that" y', '$x "that" y‸$'],
+  ['', '$x "M\\"obius"', '$x \\text{M\\"obius}‸$'],
   // Backspace gives back what was typed.
   ['', '$x,.<Backspace>', '$x,.‸$'],
   ['', '$x_1,...<Backspace>', '$x_1,...‸$'],
   ['', '$a...<Backspace>.', '$a....‸$'],
   ['', '$x "<Backspace>', '$x "‸$'],
+  ['', '$x "a<Backspace><Shift+Backspace>y', '$x y‸$'],
   ['', '$Rbb<Backspace><Backspace>', '$Rb‸$'],
   ['', '$xhat <Backspace><Backspace>', '$\\hat{x‸$'],
   // Decimals, amounts, and quotes in words that no quote has opened.
@@ -42,6 +55,8 @@ const rows: [start: string, keys: string, end: string][] = [
   ['', 'what is that, "x,." or Rbb...', 'what is that, "x,." or Rbb...‸'],
   ['', '`xhat` and \\alpha', '`xhat` and \\alpha‸'],
   ['', 'costs $20/month, and that', 'costs $20/month, and that‸'],
+  ['', 'from $5 ... to $10, or "$5" ... "ok"', 'from $5 ... to $10, or "$5" ... "ok"‸'],
+  ['', 'He typed "$" and "x", or $5 "only"', 'He typed "$" and "x", or $5 "only"‸'],
   ['', 'He paid "$5" (e.g., what) or $5a, that', 'He paid "$5" (e.g., what) or $5a, that‸'],
   ['', '"$5, $10, ..." or $5/h (e.g., a chat', '"$5, $10, ..." or $5/h (e.g., a chat‸)'],
   ['', '$\\hbar \\cdot \\mathbb{R}', '$\\hbar \\cdot \\mathbb{R}‸$'],
@@ -62,13 +77,35 @@ for (const vim of [true, false])
     }
   })
 
-test('a dot in Vim repeats a shorthand', async ({ page }) => {
-  await open(page)
-  await put(page, '‸\n')
-  await type(page, '$x_1,.hat + "if"$<Escape>j.')
-  expect(await written(page)).toBe(
+// A dot looks at the letter that is there, instead of putting the first one again.
+const repeats: [start: string, keys: string, end: string][] = [
+  [
+    '\n',
+    '$x_1,.hat + "if"$<Escape>j.',
     '$\\hat{\\mathbf{x}}_1 + \\text{if}$\n$\\hat{\\mathbf{x}}_1 + \\text{if}‸$',
-  )
+  ],
+  ['$A x = b$', '<Escape>fxa,.<Escape>fb.', '$A \\mathbf{x} = \\mathbf{b‸}$'],
+  ['$x_1 + \\alpha$', '<Escape>f1a,.<Escape>fa4l.', '$\\mathbf{x}_1 + \\boldsymbol{\\alpha‸}$'],
+  ['$R + E$', '<Escape>fRabb<Escape>fE.', '$\\mathbb{R} + \\mathbb{E‸}$'],
+  ['$a + b + c$', '<Escape>faqaa,.<Escape>qfb@afc@a', '$\\mathbf{a} + \\mathbf{b} + \\mathbf{c‸}$'],
+  ['$a$\n$b$', '<Escape>0la_1,...,<Escape>j0l.', '$a_1,\\dots,$\n$b_1,\\dots‸,$'],
+  ['$a$\n$b$', '<Escape>0la,.<Backspace>y<Escape>j0l.', '$a,.y$\n$b,.‸y$'],
+  ['$a$\n$b$', '<Escape>0la "if" x<Escape>j0l.', '$a \\text{if} x$\n$b \\text{if} ‸x$'],
+]
+test('a dot and a macro in Vim repeat a shorthand', async ({ page }) => {
+  await open(page)
+  for (const [start, keys, end] of repeats) {
+    await put(page, '‸' + start)
+    await type(page, keys)
+    expect.soft(await written(page), `${keys} in ${start}`).toBe(end)
+  }
+})
+
+test('several cursors only type', async ({ page }) => {
+  await open(page)
+  await put(page, '‸$a$\n$b$')
+  await type(page, '<Escape>0l<Control+v>jA,.<Escape>')
+  expect(await text(page)).toBe('$a,.$\n$b,.$')
 })
 
 test('one undo brings back what was typed', async ({ page }) => {
@@ -80,6 +117,8 @@ test('one undo brings back what was typed', async ({ page }) => {
   expect(await written(page)).toBe('$a + x,.‸$')
   await type(page, ' y')
   expect(await written(page)).toBe('$a + x,. y‸$')
+  await type(page, ' x_1,...<Control+z>')
+  expect(await written(page)).toBe('$a + x,. y x_1,...‸$')
 })
 
 test('quotes wrap a selected part of a formula', async ({ page }) => {

@@ -32,7 +32,7 @@ const all: Record<string, string> = {
   "x',.": "\\mathbf{x}'",
   'x_\\alpha,.': '\\mathbf{x}_\\alpha',
   x_ihat: '\\hat{x}_i',
-  '\\mathbb{E}_xhat': '\\hat{\\mathbb{E}}_x',
+  'x_i^k,.': '\\mathbf{x}_i^k',
   'x^i_j,.': '\\mathbf{x}^i_j',
   'W^l_{ij}hat': '\\hat{W}^l_{ij}',
   'x^\\top,.': '\\mathbf{x}^\\top',
@@ -41,6 +41,8 @@ const all: Record<string, string> = {
   // Otherwise the last letter counts, with the braces that TeX wants.
   'e^x,.': 'e^{\\mathbf{x}}',
   'x_{i,.': 'x_{\\mathbf{i}',
+  '\\nabla_\\theta,.': '\\nabla_{\\boldsymbol{\\theta}}',
+  '\\mathbb{E}_x,.': '\\mathbb{E}_{\\mathbf{x}}',
   '\\sum_xhat': '\\sum_{\\hat{x}}',
   ')_xbar': ')_{\\bar{x}}',
   // The same goes for commands that take the next letter.
