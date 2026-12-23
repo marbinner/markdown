@@ -210,6 +210,15 @@ test('browser config validates, downloads, imports and remaps keys immediately a
   expect(JSON.parse(await config.inputValue())).toEqual(prefs)
 })
 
+/** Where the text is written, with its line numbers and the room of a scrollbar. The editor goes on to the edge. */
+const column = (page: Page) =>
+  page.locator('#editor .cm-scroller').evaluate((scroller) => {
+    const { left } = scroller.getBoundingClientRect()
+    const { right } = scroller.querySelector('.cm-content')!.getBoundingClientRect()
+    return { left, width: right + (scroller as HTMLElement).offsetWidth - scroller.clientWidth - left }
+  })
+const columnWidth = (page: Page) => expect.poll(async () => (await column(page)).width)
+
 test('one full-height editor with inline or plain Markdown persists on desktop and mobile', async ({
   page,
 }) => {
@@ -217,7 +226,8 @@ test('one full-height editor with inline or plain Markdown persists on desktop a
   await expect(page.locator('header, #output, #paper, #resize, article')).toHaveCount(0)
   const editor = page.locator('#editor')
   const box = await editor.boundingBox()
-  expect(box!.x + box!.width / 2).toBe(700)
+  const { left, width } = await column(page)
+  expect(left + width / 2).toBe(700)
   expect(box!.height).toBe((await page.locator('main').boundingBox())!.height)
   await leader(page, 'vl')
   await expect(app).toHaveAttribute('data-layout', 'editor')
@@ -740,9 +750,9 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   const editor = page.locator('#editor')
   await page.keyboard.type('A title')
   await leader(page, ']')
-  await expect(editor).toHaveCSS('width', '860px')
+  await columnWidth(page).toBe(860)
   await leader(page, '[')
-  await expect(editor).toHaveCSS('width', '820px')
+  await columnWidth(page).toBe(820)
   await leader(page, '-')
   await expect(editor).toHaveCSS('font-size', '14px')
   await leader(page, '+')
@@ -758,7 +768,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   const width = page.getByRole('slider', { name: 'Editor width' })
   const zoom = page.getByRole('slider', { name: 'Text size' })
   await width.press('ArrowLeft')
-  await expect(editor).toHaveCSS('width', '819px')
+  await columnWidth(page).toBe(819)
   await zoom.press('ArrowUp')
   await expect(editor).toHaveCSS('font-size', '16px')
   await expect(page.locator('.live-block').first()).toHaveCSS('font-size', /^20\.8\d*px$/)
@@ -766,14 +776,14 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.reload()
   await expect(page.locator('.cm-content')).toBeFocused()
-  await expect(editor).toHaveCSS('width', '819px')
+  await columnWidth(page).toBe(819)
   await expect(editor).toHaveCSS('font-size', '16px')
   await page.keyboard.press('Control+p')
   await page.getByRole('combobox').fill('zoom in')
   await page.keyboard.press('Enter')
   await expect(editor).toHaveCSS('font-size', '17px')
   await leader(page, '0')
-  await expect(editor).toHaveCSS('width', '820px')
+  await columnWidth(page).toBe(820)
   await expect(editor).toHaveCSS('font-size', '15px')
 })
 
@@ -991,7 +1001,7 @@ test('outline uses the left margin, stays attached at every alignment, and suppo
   const editor = page.locator('#editor')
   const nav = page.locator('#outline')
   await leader(page, 'm')
-  const before = (await editor.boundingBox())!
+  const before = await column(page)
   await leader(page, 'm')
   await expect(nav.locator('.section-link')).toHaveCount(7)
   const lefts = await nav
@@ -999,10 +1009,10 @@ test('outline uses the left margin, stays attached at every alignment, and suppo
     .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().left))
   expect(lefts[0]).toBe(lefts[6])
   for (let depth = 1; depth < 6; depth++) expect(lefts[depth] - lefts[depth - 1]).toBeGreaterThan(10)
-  expect(await editor.boundingBox()).toEqual(before)
+  expect(await column(page)).toEqual(before)
   await page.keyboard.press('Control+k')
   await expect(page.locator('#chat')).toBeVisible()
-  expect(await editor.boundingBox()).toEqual(before)
+  expect(await column(page)).toEqual(before)
   await page.locator('.cm-content').focus()
   for (const width of [1920, 1250, 960, 740]) {
     await page.setViewportSize({ width, height: 850 })
