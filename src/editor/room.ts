@@ -1,10 +1,15 @@
 import { EditorView, tooltips, ViewPlugin } from '@codemirror/view'
 import { touch } from '../core/config'
 
-/** Suggestions and previews end where the note does, above the bars and the keyboard. */
+const gap = 8
+
+/**
+ * Suggestions and previews end where the note does, above the bars and the
+ * keyboard. A gap keeps them off the edges of a phone.
+ */
 function tooltipSpace({ scrollDOM }: EditorView) {
   const { top, bottom } = scrollDOM.getBoundingClientRect()
-  return { top, bottom, left: 0, right: document.documentElement.clientWidth }
+  return { top, bottom, left: gap, right: document.documentElement.clientWidth - gap }
 }
 
 // The on-screen keyboard takes half of the room, and a turned phone breaks the
