@@ -2,11 +2,13 @@ import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-s
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
 import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
+import { checkProof } from './checkProof.ts'
 import { commentTool } from './comments.ts'
 import { formulaReport } from './formulaReport.ts'
 import { keepImages, withoutImages } from './images.ts'
 import { guidancePath } from './instructions.ts'
 import { cleanPath, type Change, type Notebook } from './notebook.ts'
+import { commandOf } from './prompts.ts'
 import type { Question } from './question.ts'
 
 const path = str({ description: 'Markdown path relative to the notebook root, including .md' })
@@ -98,6 +100,11 @@ export function notebookTools(
       return {
         title: 'Let the agent change ' + path + '?',
         detail: 'Its text becomes part of the agent’s instructions in every later chat.',
+      }
+    if (commandOf(path) === checkProof)
+      return {
+        title: 'Let the agent change ' + path + '?',
+        detail: 'Its text tells the agent how to check proofs from now on.',
       }
     const original = withoutImages(originals.get(path) ?? '').trim()
     const left = withoutImages(after).trim()

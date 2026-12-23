@@ -53,7 +53,8 @@
   position: absolute;
   z-index: 1;
   width: min(360px, 100% - 16px);
-  max-height: min(420px, 60vh);
+  /* Larger text needs more room. */
+  max-height: min(max(420px, var(--size, 15px) * 28), 60vh);
   padding: 4px 4px 10px 12px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -111,7 +112,8 @@
   display: none;
 }
 #editor .comment .live-block {
-  --prose: 14.5px;
+  /* The column is narrow, so this grows less than the note. */
+  --prose: clamp(14.5px, calc(var(--size, 15px) * 0.97), 22px);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -143,7 +145,7 @@
   color: var(--muted);
 }
 .comment-change code {
-  font: 12px/1.5 var(--mono);
+  font: 0.83em/1.5 var(--mono);
   white-space: pre-wrap;
 }
 .comment-changed {

@@ -136,6 +136,7 @@ export async function start() {
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
     openNote,
+    references: live.references,
     applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),

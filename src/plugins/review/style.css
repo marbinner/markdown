@@ -54,14 +54,14 @@ dialog #body:has(#review) {
   line-height: 1.35;
   color: var(--heading);
 }
-.review-back.live-block {
+.review-back {
   --prose: calc(var(--size, 15px) * 1.2);
   margin-top: 28px;
   padding-top: 28px;
   border-top: 1px solid var(--border);
 }
 /* The page has its own margin, so the line beside a theorem is not needed. */
-.review-back > [data-kind] {
+.review-back > .live-block > [data-kind] {
   margin: 0;
   padding: 0;
   border: 0;
@@ -121,7 +121,6 @@ dialog #body:has(#review) {
 #review kbd {
   font: 11px var(--mono);
   color: inherit;
-  opacity: 0.75;
 }
 @media (pointer: coarse) {
   .review-bar button {

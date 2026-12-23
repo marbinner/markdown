@@ -210,6 +210,7 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
   /** Show all of a card that a click has opened, once the page is where the click leaves it. */
   function revealOpen() {
     reveal = open
+    readFirst()
     measure()
   }
   /** Tells which passage a card belongs to while the mouse is on it. */
@@ -313,10 +314,23 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
   // A finger on the source, and any click in a note that is read-only, only
   // reaches the page.
   let finger = false
+  /** The comment that the last tap in the text has opened, and the one before that. */
+  let tapped: string | undefined
+  let before: string | undefined
   function press({ pointerType }: PointerEvent) {
     finger = pointerType === 'touch'
+    before = tapped
   }
-  function click({ target, clientX: x, clientY: y }: MouseEvent) {
+  /** The keyboard would cover a comment. It comes when someone taps the same passage again. */
+  function readFirst() {
+    tapped = open
+    if (finger && !beside && open && open !== before) view.contentDOM.blur()
+  }
+  function click(event: MouseEvent) {
+    openAt(event)
+    readFirst()
+  }
+  function openAt({ target, clientX: x, clientY: y }: MouseEvent) {
     if (!(target instanceof Element) || !view.contentDOM.contains(target)) return
     const { readOnly, selection } = view.state
     if (!readOnly && (!finger || target.closest('.rendered-block'))) return

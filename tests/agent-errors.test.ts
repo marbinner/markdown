@@ -7,6 +7,11 @@ test('an error from OpenRouter reads as a sentence', () => {
     explain('402: {"error":{"message":"Insufficient credits","code":402}}'),
     'OpenRouter: Insufficient credits (402). Add credits at OpenRouter, or choose another model with /model.',
   )
+  // Photos have a model of their own.
+  assert.match(
+    explain('402: {"error":{"message":"Insufficient credits","code":402}}', '/image-model'),
+    /choose another model with \/image-model\.$/,
+  )
   assert.equal(
     explain('503 {\n"message": "Provider returned error."}'),
     'OpenRouter: Provider returned error (503).',

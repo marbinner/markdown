@@ -97,7 +97,7 @@ test('the size of an unknown model is looked up once and stays tied to that mode
     )
   assert.equal((await modelLimits(defaults(false).agent.model)).context, 1048576)
   assert.equal(calls, 0)
-  const one = { id: 'demo/one', context: 200000, output: 64000 }
+  const one = { id: 'demo/one', name: 'Demo: demo/one', context: 200000, output: 64000 }
   assert.deepEqual(await modelLimits('demo/one'), one)
   assert.deepEqual(await modelLimits('demo/one'), one)
   assert.equal(calls, 1)

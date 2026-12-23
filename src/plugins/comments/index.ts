@@ -25,7 +25,7 @@ export const comments: Plugin = {
       label: 'Open the comment at the cursor',
       leader: 'vc',
       shortcut: 'Ctrl .',
-      phrases: 'show comment, view comments, read comment, annotations, remarks, review notes',
+      phrases: 'comments, show comment, view comments, read comment, annotations, remarks, review notes',
       run(editor, what = '') {
         if (actions[what]) actions[what]()
         else editor.notify('Use :comment with next, previous, accept, dismiss or clear.')

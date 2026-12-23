@@ -24,12 +24,12 @@ export function imageReader(chooseModel: () => void) {
     // Someone may have chosen another one meanwhile.
     if (id !== imageModel()) return
     reader = found
-    const { images } = found
+    const { images, name = id } = found
     label.textContent = images
-      ? `Images go to ${id}, without location data.`
+      ? `Images go to ${name}, without location data.`
       : images === false
-        ? id + ' cannot read images.'
-        : 'Nobody could say whether ' + id + ' reads images.'
+        ? name + ' cannot read images.'
+        : 'Nobody could say whether ' + name + ' reads images.'
     choose.textContent = images ? 'Change' : 'Choose a model for images'
     choose.hidden = false
     line.classList.toggle('blocked', images === false)

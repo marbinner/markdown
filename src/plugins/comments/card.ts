@@ -38,20 +38,10 @@ function button(symbol: Icon, label: string, run: () => void) {
   return el
 }
 
-/** Markdown as it looks in a note. References find their labels in any note. */
-async function draw(editor: PluginEditor, text: string) {
-  const el = document.createElement('div')
-  el.className = 'live-block'
-  el.innerHTML = await editor.draw({ path: '', text }, { line: 0, endLine: text.split('\n').length })
-  for (const part of el.querySelectorAll('.live-only')) part.remove()
-  for (const part of el.querySelectorAll('[id]')) part.removeAttribute('id')
-  for (const link of el.querySelectorAll('a')) {
-    link.dataset.href = link.getAttribute('href') ?? ''
-    link.removeAttribute('href')
-    link.role = 'link'
-    link.tabIndex = 0
-  }
-  return el
+/** Markdown as it looks in a note. References find their labels in any note, but here first. */
+function draw(editor: PluginEditor, text: string) {
+  const all = { line: 0, endLine: text.split('\n').length }
+  return editor.draw({ path: '', text }, all, { links: true, beside: editor.position().path })
 }
 
 /** What a comment suggests, as finished text or, if that is not possible, as source. */
@@ -99,6 +89,9 @@ export function commentCard(
   )
   const body = document.createElement('div')
   body.className = 'comment-body'
+  // A screen reader reads the text together with the name when the card gets the focus.
+  body.id = 'comment-' + comment.id
+  el.setAttribute('aria-describedby', body.id)
   const changed = document.createElement('p')
   changed.className = 'comment-changed'
   changed.textContent = 'This passage has changed since.'
@@ -118,7 +111,6 @@ export function commentCard(
   }
   el.onkeydown = (event) => {
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key === 'Enter' && event.target instanceof HTMLAnchorElement) event.target.click()
     const run = keys[event.key]
     if (!run) return
     event.preventDefault()

@@ -10,6 +10,7 @@ import { elsewhere, outsideLabels } from '../render/elsewhere'
 import { equationsOf, fillOutside, type Elsewhere } from '../render/equations'
 import { renderFences } from '../render/fences'
 import { fitToPage, mountPage } from '../render/paper'
+import { drawing } from './drawing'
 import { liveBlocks, rendered } from './live'
 import type { Block, Lines, RenderInput } from '../render/render'
 import { notify } from '../ui/ui'
@@ -40,17 +41,17 @@ export function preview(view: EditorView, current: () => Note, notes: () => Note
   let held: { line: number; endLine: number } | undefined
   const sheet = document.head.appendChild(document.createElement('style'))
 
-  const answersFor = (blocks: readonly Block[], path = current().path) =>
-    others.answers(outsideLabels(blocks), path)
+  const answersFor = (blocks: readonly Block[], path = current().path, beside?: string) =>
+    others.answers(outsideLabels(blocks), path, beside)
   /**
    * Read the notes that these blocks refer to. It only takes a moment, unless
    * there are very many or one is very long. Tells whether that still goes on.
    */
-  async function readOthers(blocks: readonly Block[], path = current().path) {
+  async function readOthers(blocks: readonly Block[], path = current().path, beside?: string) {
     ahead ??= readAhead(notes())
     const names = outsideLabels(blocks)
     if (!names.length) return false
-    const reading = ahead.then(() => others.update(names, path))
+    const reading = ahead.then(() => others.update(names, path, beside))
     return Promise.race([reading.then(() => false), pause(100).then(() => true)])
   }
   function display(blocks: Block[]) {
@@ -145,11 +146,27 @@ export function preview(view: EditorView, current: () => Note, notes: () => Note
     if (!last) throw new Error('Could not render this note. Try exporting Markdown.')
     return markup(last)
   }
-  /** Draw some lines of any note as they look there. */
-  async function draw({ path, text }: Pick<Note, 'path' | 'text'>, only: Lines) {
-    const { blocks } = await look({ ...rules(), text, only })
-    await Promise.all([renderFences(blocks), readOthers(blocks, path)])
-    return markup(blocks, answersFor(blocks, path))
+  /**
+   * Draw some lines of any note as they look there, ready to stand elsewhere on
+   * the page. Its links lead nowhere, unless `links` asks for some that work.
+   * Leave the path empty for a text of its own. Nothing gets a number then, and
+   * `beside` tells which note it is about.
+   */
+  async function draw(
+    { path, text }: Pick<Note, 'path' | 'text'>,
+    only: Lines,
+    { links = false, beside }: { links?: boolean; beside?: string } = {},
+  ) {
+    const { blocks } = await look({ ...rules(), ...(!path && { numbered: false }), text, only })
+    await Promise.all([renderFences(blocks), readOthers(blocks, path, beside)])
+    return drawing(markup(blocks, answersFor(blocks, path, beside)), links)
+  }
+  /** What the references in a text of its own show. This can take a moment. */
+  async function references(blocks: readonly Block[]) {
+    const names = outsideLabels(blocks)
+    await (ahead ??= readAhead(notes()))
+    await others.update(names, '')
+    return others.answers(names, '')
   }
   let printed: HTMLElement | undefined
   window.addEventListener('beforeprint', () => {
@@ -186,5 +203,5 @@ export function preview(view: EditorView, current: () => Note, notes: () => Note
       listeners.delete(listener)
     }
   }
-  return { html, draw, onRender }
+  return { html, draw, references, onRender }
 }

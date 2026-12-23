@@ -66,7 +66,7 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
     card?.remove()
   }
 
-  function build({ path, lines }: Part, html: string) {
+  function build({ path, lines }: Part, body: HTMLElement) {
     const card = document.createElement('section')
     card.className = 'link-preview'
     card.setAttribute('aria-label', 'Preview of ' + noteTitle(path))
@@ -78,13 +78,7 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
       close()
       editor.open(path, lines.line + 1)
     }
-    const body = document.createElement('div')
-    body.className = 'live-block'
     body.tabIndex = -1
-    body.innerHTML = html
-    for (const part of body.querySelectorAll('.live-only')) part.remove()
-    for (const el of body.querySelectorAll('[id]')) el.removeAttribute('id')
-    for (const link of body.querySelectorAll('a')) link.removeAttribute('href')
     if (!body.textContent!.trim() && !body.querySelector('img')) {
       body.textContent = 'Nothing written yet'
       body.classList.add('empty')
@@ -123,10 +117,10 @@ export function linkCard(view: EditorView, editor: PluginEditor) {
     close()
     const mine: Shown = { area, pinned }
     shown = mine
-    const html = await editor.draw(part, part.lines)
+    const drawn = await editor.draw(part, part.lines)
     // The mouse has moved on in the meantime, or another card is open.
     if (shown !== mine) return
-    mine.card = build(part, html)
+    mine.card = build(part, drawn)
     document.body.append(mine.card)
     place(mine.card, area)
   }

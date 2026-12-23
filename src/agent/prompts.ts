@@ -15,16 +15,19 @@ function describe(text: string) {
     .trim()
 }
 
-/** Every note in the Prompts folder, as a command named after its file. */
+/** The command that a note in the Prompts folder adds, named after its file. */
+export function commandOf(path: string) {
+  if (!path.startsWith(folder)) return undefined
+  return '/' + path.slice(folder.length, -'.md'.length).toLowerCase().replace(/\s+/g, '-')
+}
+
+/** Every note in the Prompts folder that says something. */
 export function savedPrompts(notes: ReadonlyMap<string, Note>): Prompt[] {
   return visibleNotes(notes)
-    .filter(({ path, text }) => path.startsWith(folder) && text.trim())
-    .map(({ path, text }) => ({
-      path,
-      command: '/' + path.slice(folder.length, -'.md'.length).toLowerCase().replace(/\s+/g, '-'),
-      label: describe(text),
-      text: text.trim(),
-    }))
+    .flatMap(({ path, text }) => {
+      const command = commandOf(path)
+      return command && text.trim() ? { path, command, label: describe(text), text: text.trim() } : []
+    })
     .sort((a, b) => a.command.localeCompare(b.command))
 }
 

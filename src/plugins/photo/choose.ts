@@ -20,6 +20,22 @@ async function copiedImages() {
   )
 }
 
+/** Come back when the list of models closes, unless someone goes on in a note. */
+function comeBack(again: () => void) {
+  let listed = false
+  function moved({ target }: FocusEvent) {
+    const place = target instanceof Element ? target.closest('#chat, #chat-panel')?.id : undefined
+    // The list takes the focus when it opens, and gives it back to chat.
+    if (place === 'chat-panel') listed = true
+    else if (listed) {
+      document.removeEventListener('focusin', moved)
+      // The list is still closing.
+      if (place) queueMicrotask(again)
+    }
+  }
+  document.addEventListener('focusin', moved)
+}
+
 /** Ask for photos. Their text will go to where the cursor is now. */
 export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   const place = editor.place()
@@ -64,6 +80,7 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   }
   const reader = imageReader(() => {
     dialog.close()
+    comeBack(() => choosePhotos(editor, start))
     editor.run('model images')
   })
   form.append(reader.line)
