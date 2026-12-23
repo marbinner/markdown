@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { open, put, text, written } from './typing'
+import { open, put, text, type, written } from './typing'
 
 const toast = (page: Page) => page.locator('#toast')
 const panel = (page: Page) => page.locator('.cm-vim-panel')
@@ -36,6 +36,9 @@ test('o and O never take away what is there, as Enter does at an empty item', as
   await check(page, '> a\n>\n>‸', 'o', '> a\n>\n>\n> x‸')
   // Two spaces at the end break the line.
   await check(page, '> a‸  \n> b', 'o', '> a  \n> x‸\n> b')
+  // The blank line below a list belongs to the theorem, not to the list.
+  await check(page, '> [!proof]\n> - a\n>‸\n> End', 'o', '> [!proof]\n> - a\n>\n> x‸\n> End')
+  await check(page, '> [!proof]\n> - a\n>\n> E‸nd', 'O', '> [!proof]\n> - a\n>\n> x‸\n> End')
 })
 
 test('counts, a dot and undo work with o and O in a list', async ({ page }) => {
@@ -58,6 +61,41 @@ test('counts, a dot and undo work with o and O in a list', async ({ page }) => {
   expect(await text(page)).toBe('- ab\n- cd')
 })
 
+test('Vim repeats Enter and Backspace in a list as keys, not as what they wrote', async ({ page }) => {
+  await open(page)
+  const list = '1. a‸\n2. b\n3. c'
+  const twice = '1. a\n2. x\n3. y\n4. x\n5. y\n6. b\n7. c'
+  const write = async (keys: string) => {
+    await put(page, list)
+    await page.keyboard.press('Escape')
+    await type(page, keys)
+    return text(page)
+  }
+  expect(await write('ox<Enter>y<Escape>.')).toBe(twice)
+  expect(await write('2ox<Enter>y<Escape>')).toBe(twice)
+  expect(await write('qqox<Enter>y<Escape>q@q')).toBe(twice)
+  await put(page, '- a‸\n- b')
+  await page.keyboard.press('Escape')
+  await type(page, 'o<Backspace>x<Escape>.')
+  expect(await text(page)).toBe('- a\n  x\nx\n- b')
+})
+
+test('a line break replaces a selection also in a list, and nothing changes while reading', async ({
+  page,
+}) => {
+  await open(page)
+  await put(page, '- one ‸AND two')
+  await page.keyboard.press('Escape')
+  await type(page, 'lviwr<Enter>')
+  expect(await text(page)).toBe('- one \n-  two')
+  await expect(page.locator('#mode')).toHaveText('NORMAL')
+  await type(page, ':reading<Enter>')
+  await expect(page.locator('.cm-reading')).toBeVisible()
+  await type(page, ':normal o<Enter>')
+  await expect(content(page)).toBeFocused()
+  expect(await text(page)).toBe('- one \n-  two')
+})
+
 test('a new row of an equation does not start like the list that the last one looks like', async ({
   page,
 }) => {
@@ -66,6 +104,7 @@ test('a new row of an equation does not start like the list that the last one lo
   await check(page, '> $$\n> a\n> + b‸c\n> $$', 'o', '> $$\n> a\n> + bc\n> x‸\n> $$')
   await check(page, '- $$\n  > b‸c\n  $$', 'o', '- $$\n  > bc\n  x‸\n  $$')
   await check(page, '> $$\n>   - b‸c\n> $$', 'o', '> $$\n>   - bc\n>   x‸\n> $$')
+  await check(page, '- $$\n    b‸c\n  $$', 'o', '- $$\n    bc\n    x‸\n  $$')
   // The same with Enter, and a list goes on as before.
   for (const [before, after] of [
     ['$$\na\n- b‸\n$$', '$$\na\n- b\nx‸\n$$'],
@@ -92,7 +131,21 @@ test('Vim says in plain words what it cannot find, and screen readers hear it', 
   await expect(panel(page)).toHaveCount(0)
 
   await page.keyboard.type('/(\n')
-  await expect(toast(page)).toContainText('Vim cannot read the pattern “(”')
+  await expect(toast(page)).toContainText('Vim cannot read “(”. To find a sign such as (, * or \\, put')
+  // The message stands above the field that opens next.
+  await page.keyboard.type('/')
+  const prompt = (await panel(page).boundingBox())!
+  const message = (await toast(page).boundingBox())!
+  expect(message.y + message.height).toBeLessThanOrEqual(prompt.y)
+  await page.keyboard.press('Escape')
+  // TeX in a pattern is an easy mistake. The field closes, and the next keys work in the note.
+  for (const typed of ['/\\alpha', ':%s/\\alpha/b/g', ':%s/(a/y/']) {
+    await page.keyboard.type(typed + '\n')
+    await expect(toast(page)).toContainText(`Vim cannot read “${typed.slice(1)}”.`)
+    await expect(toast(page).getByRole('button')).toHaveCount(0)
+    await expect(panel(page)).toHaveCount(0)
+    await expect(content(page)).toBeFocused()
+  }
   await page.keyboard.type(':')
   await expect(page.getByRole('textbox', { name: 'Command' })).toBeFocused()
   await page.keyboard.type('frobnicate\n')
@@ -107,6 +160,16 @@ test('Vim says in plain words what it cannot find, and screen readers hear it', 
   await page.keyboard.type(':%s/b/c/g\n')
   await expect(toast(page)).toHaveText('No match for “b”')
   expect(await text(page)).toBe('c c\nc')
+
+  // A message with a button stays.
+  await put(page, '> [!theorem] Fatou\n> Let $f \\ge 0$.')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(':review note\n')
+  const undo = toast(page).getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeVisible()
+  await page.keyboard.type('/qqq\n')
+  await expect(panel(page)).toHaveText('No match for “qqq”')
+  await expect(undo).toBeVisible()
 })
 
 test('Vim still records and repeats keys, and asks before it replaces text', async ({ page }) => {
