@@ -134,7 +134,7 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
       return await editor.draw(...text)
     } catch (error) {
       logProblem('A review card could not be drawn', error)
-      return document.createElement('div')
+      return Object.assign(document.createElement('div'), { className: 'live-block' })
     }
   }
 

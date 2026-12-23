@@ -384,7 +384,7 @@ export function createTranscript(
       if (hasEarlier) shown++
       const row = append(entry, expanded)
       const complete = assistant && message.stopReason !== 'toolUse'
-      if (row && complete) void asking.then(() => root.isConnected && (said.textContent = spoken(row)))
+      if (row && complete) void asking.then(() => row.isConnected && (said.textContent = spoken(row)))
     }
     restore(top)
   }
