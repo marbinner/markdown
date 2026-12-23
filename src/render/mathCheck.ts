@@ -4,6 +4,7 @@ import { tex } from '@mdit/plugin-tex'
 import { Labels } from './equations.ts'
 import { mathRenderer } from './math.ts'
 import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
+import { mathInTables } from './tables.ts'
 
 type Formula = { source: string; display: boolean; line: number }
 export type BrokenFormula = { line: number; source: string; reason: string }
@@ -14,6 +15,7 @@ function noteParser(plugins: readonly string[]) {
   const md = new MarkdownIt({ linkify: true })
     .use(footnote)
     .use(tex, { delimiters: 'all', mathFence: true, render: () => '' })
+    .use(mathInTables)
   addSyntax(md, plugins)
   return (text: string) => {
     const env: NoteEnv = { numbered: false, labels: new Labels(), line: 0 }
