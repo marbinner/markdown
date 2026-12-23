@@ -198,6 +198,8 @@
   #source {
     --panel-width: 0px;
     --chat-width: 0px;
+    /* What a plugin shows right of the text, inside of the editor. */
+    --aside-width: 0px;
     flex-direction: row;
     align-items: stretch;
   }
@@ -213,14 +215,14 @@
       clamp(
         0px,
         (100% - var(--measure)) / 2 - var(--panel-width),
-        100% - var(--measure) - var(--panel-width) - var(--chat-width)
+        100% - var(--measure) - var(--panel-width) - var(--chat-width) - var(--aside-width)
       );
   }
   [data-align='right'] #source {
     justify-content: flex-end;
   }
   #editor {
-    flex: 0 1 var(--measure);
+    flex: 0 1 calc(var(--measure) + var(--aside-width));
     min-width: 0;
   }
 }

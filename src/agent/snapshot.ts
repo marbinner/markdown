@@ -1,7 +1,8 @@
 import type { EditorSnapshot } from '../core/editorContext'
 import { $, modal } from '../ui/ui'
+import { countImages } from './images'
 
-export function showContext(snapshot: EditorSnapshot) {
+export function showContext(snapshot: EditorSnapshot, images: number) {
   modal('Editor context', '<div id="agent-context"></div>')
   const panel = $('#agent-context')
   function add(tag: string, text: string, parent = panel) {
@@ -11,6 +12,7 @@ export function showContext(snapshot: EditorSnapshot) {
     return node
   }
   add('p', 'This is the editor context for your next message. It updates as you type.')
+  if (images) add('p', 'It goes along with your text and ' + countImages(images) + '.')
   add('strong', snapshot.path + ' · Line ' + snapshot.line + ', column ' + snapshot.column)
   const caret = add('pre', snapshot.cursorContext.before)
   add('mark', '│', caret).setAttribute('aria-label', 'Cursor')

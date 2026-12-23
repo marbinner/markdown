@@ -10,7 +10,7 @@ import { fileActions } from './ui/fileActions'
 import { showStatus, backupDetails } from './sync/status'
 import { review } from './sync/review'
 import { files } from './ui/files'
-import { availableName, noteName } from './notebook/notebook'
+import { availableName, noteName, visible } from './notebook/notebook'
 import { preview } from './editor/preview'
 import { openStore } from './notebook/store'
 import { protectStorage } from './notebook/unload'
@@ -27,7 +27,7 @@ import { showGuide } from './ui/guide'
 import { commandOwner, plugins } from './core/commands'
 import type { CoreCommand } from './core/coreCommands'
 import { textCommands } from './core/textCommands'
-import { saveSettings, settings, touch } from './core/config'
+import { followSettings, saveSettings, settings, touch } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
 import { offerUpdates } from './ui/update'
@@ -100,7 +100,9 @@ export async function start() {
     live,
     openNote: (...args) => openNote(...args),
     addNote: (...args) => add(...args),
+    putNote: (...args) => book.put(...args),
     command,
+    transcribe: (job) => agent!.transcribe(job),
   })
   const host = pluginHost({
     plugins,
@@ -134,6 +136,7 @@ export async function start() {
     clearActivity: activityLog.clear,
     focusEditor: layout.focus,
     openNote,
+    references: live.references,
     applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
     repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
@@ -198,13 +201,17 @@ export async function start() {
     const path = activePath()
     void versions(sync, store, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
-  function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
-    const saved = saveSettings(patch, origin)
+  /** Make the page look and work as the settings say. */
+  function applySettings() {
     appearance()
     cm.reconfigure()
     agent?.configure()
     tree.show(settings.sidebar, false)
     layout.update()
+  }
+  function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
+    const saved = saveSettings(patch, origin)
+    applySettings()
     if (origin === 'user') layout.focus()
     return saved
   }
@@ -258,8 +265,16 @@ export async function start() {
     instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
     usage: () => agent?.open({ panel: 'usage' }),
-    model: () => agent?.open({ panel: 'model' }),
+    model: (arg) => agent?.open({ panel: arg === 'images' ? 'image-model' : 'model' }),
     agent: (draft) => agent?.open({ draft }),
+    checkproof: async (arg = '') => {
+      if (arg !== 'edit') return agent?.open({ command: ('/check-proof ' + arg).trim() })
+      const { proofNote } = await import('./agent/checkProof')
+      const { path, text } = proofNote(notes)
+      if (visible(notes.get(path))) return openNote(path)
+      add(path, text)
+      notify('This note now says how proofs are checked. Delete it to go back.')
+    },
     notes: () => tree.show(),
     rename: actions.rename,
     remove: actions.remove,
@@ -303,12 +318,13 @@ export async function start() {
       }
     },
   }
-  bindKeyboard(view, command, tree, editors.escape, () => agent?.close())
+  bindKeyboard(cm, command, tree, editors.escape, () => agent?.close())
   editorEvents.on('macros.changed', () => agent?.configure())
   host.update()
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('plugins')) host.update()
   })
+  followSettings(applySettings)
   void offerUpdates(() => {
     if (store.agentBusy) return 'Wait for the agent to finish, then update.'
     if (store.needsRetry) return 'Press Ctrl S to retry the failed save, then update.'

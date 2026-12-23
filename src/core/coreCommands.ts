@@ -7,7 +7,7 @@ export const coreCommands = {
     leader: 'a',
     shortcut: 'Ctrl K',
     phrases:
-      'ask AI, ask a question, talk to assistant, open chat, start a chat, chat with agent, AI sidebar, close chat window, discuss or edit notes',
+      'ask AI, ask a question, talk to assistant, open chat, start a chat, chat with agent, AI sidebar, close chat window, discuss or edit notes, new chat, clear chat, delete conversation, OpenRouter API key, change or remove API key',
   },
   open: {
     label: 'Find or create a note',
@@ -142,7 +142,7 @@ export const coreCommands = {
   plugins: {
     label: 'Turn plugins on or off',
     phrases:
-      'extensions, add-ons, addons, optional features, manage plugins, enable plugin, disable plugin, install plugin',
+      'extensions, add-ons, addons, optional features, manage plugins, enable plugin, disable plugin, install plugin, word count, count words, spell check, spelling',
   },
   live: {
     label: 'Toggle live view',
@@ -204,7 +204,7 @@ export const coreCommands = {
     label: 'GitHub account and sign in',
     leader: 'g',
     phrases:
-      'login, log in, log out, logout, sign out, connect github, link github account, set up git backup, disconnect github',
+      'login, log in, log out, logout, sign out, connect github, link github account, set up git backup, disconnect github, where are my notes stored, where are my notes saved',
   },
   sync: {
     label: 'Sync now',
@@ -236,10 +236,24 @@ export const coreCommands = {
     phrases:
       'change agent model, switch AI model, pick a model, list models, model prices, use a different model, stronger model, cheaper model',
   },
+  'model images': {
+    label: 'Choose a model for images',
+    phrases: 'vision model, image model, model that reads images, model for photos, multimodal model',
+  },
+  checkproof: {
+    label: 'Check this proof',
+    leader: 'vp',
+    phrases:
+      'check proof, verify proof, find errors in my proof, find gaps, review math, referee this, is this correct, check selection, check derivation, ask agent to check',
+  },
+  'checkproof edit': {
+    label: 'Change how proofs are checked',
+    phrases: 'edit proof prompt, customize proof check, change check prompt, proof instructions',
+  },
   guide: {
     label: 'Editor guide',
     phrases:
-      'documentation, manual, editor help, how to, user guide, tutorial, read docs, help with settings, how to use the editor',
+      'documentation, manual, editor help, how to, user guide, tutorial, read docs, help with settings, how to use the editor, markdown syntax, cheat sheet, bold text, italic text, insert table, insert link, insert equation, write a formula, bullet list, commutative diagram',
   },
   usage: {
     label: 'Agent token usage and cost',

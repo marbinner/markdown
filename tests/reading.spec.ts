@@ -336,11 +336,15 @@ test.describe('on a phone', () => {
     await page.getByText('Paragraph 2 about').tap()
     const source = page.locator('.cm-line', { hasText: 'Paragraph 2 about' })
     await expect(source).toBeVisible()
-    await line.evaluate((el) => {
+    const goesOn = await line.evaluate((el) => {
       const lines = [...document.querySelectorAll('.cm-line')]
       const next = lines.find(({ textContent }) => textContent!.startsWith('Paragraph 2'))!
-      getSelection()!.setBaseAndExtent(el.firstChild!, 10, next.firstChild!, 9)
+      const selection = getSelection()!
+      selection.setBaseAndExtent(el.firstChild!, 10, next.firstChild!, 9)
+      return next.contains(selection.getRangeAt(0).endContainer)
     })
-    expect(await copied(page)).toBe('1 about $x_{1}$.\n\nParagraph')
+    // In Safari, it stops where the text that can be edited begins.
+    if (test.info().project.name !== 'webkit') expect(goesOn).toBe(true)
+    expect(await copied(page)).toBe('1 about $x_{1}$.' + (goesOn ? '\n\nParagraph' : ''))
   })
 })

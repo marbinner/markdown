@@ -1,3 +1,5 @@
+import type { Comment } from './comments'
+import { commentStore } from './commentStore'
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
@@ -15,7 +17,10 @@ interface Schema extends DBSchema {
   recovery: { key: number; value: Snapshot }
   chat: { key: number; value: Entry }
   notes: { key: string; value: Note }
-  meta: { key: 'session' | 'recent' | 'openrouter'; value: StoredSession | string[] | Encrypted }
+  meta: {
+    key: 'session' | 'recent' | 'openrouter' | `comments:${string}`
+    value: StoredSession | string[] | Encrypted | Comment[]
+  }
 }
 
 const dbName = 'folio:' + import.meta.env.BASE_URL
@@ -62,6 +67,7 @@ export async function openStore() {
   }
   await initial.done
   const { writeBatch, watch, writer, outstanding } = persistence(db, notes)
+  const comments = await commentStore(db, notes)
   let opening = 0
   return {
     db,
@@ -69,6 +75,7 @@ export async function openStore() {
     restored,
     watch,
     notes,
+    comments,
     recent,
     agentBusy: false,
     clearing: false,
@@ -137,7 +144,9 @@ export async function openStore() {
     },
     /** Save notes that moved, and those where only link addresses changed. */
     async move(changes: Note[], moves: Moves, relinked: string[]) {
-      await this.save(changes, { moved: [...moves], relinked })
+      const saving = this.save(changes, { moved: [...moves], relinked })
+      void comments.move(moves)
+      await saving
     },
     /** Save an import. The recovery list keeps every text that it replaces. */
     async import(changes: Note[]) {

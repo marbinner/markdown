@@ -14,7 +14,8 @@ A keyboard-first Markdown editor for mathematical notes. It runs in the browser,
 - **Connected notes.** One search box for names and text, links and equation references across notes with a preview on hover, backlinks, folders and a heading outline.
 - **Reading view.** The finished text of a note, safe from accidental edits. On a phone or tablet, writing gets a row of keys for math.
 - **Sync** through a private GitHub repository. Edits from two devices are combined, and you decide where they clash.
-- **An agent** that answers questions about your notes and edits them on request, with your own OpenRouter key.
+- **An agent** that answers questions about your notes, edits them on request and checks your proofs with comments next to the text, with your own OpenRouter key. It can also turn a photo of handwriting into text and LaTeX.
+- **Review cards** made from the definitions and theorems you already have, to repeat just before you forget them.
 - **Plugins.** Most features are small plugins that you can turn off.
 
 ## Learn more

@@ -13,18 +13,21 @@
   #menu {
     max-height: calc(var(--visible-height, 100dvh) - 60px);
   }
+  /* What people use here is at the bottom, so messages show at the top. */
   #toast {
-    bottom: calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%) + 56px);
+    top: calc(var(--visible-top, 0px) + env(safe-area-inset-top) + 8px);
+    bottom: auto;
   }
-  #app:has(> .bar:not([hidden])) ~ #toast {
-    margin-bottom: 46px;
+  #toast button {
+    padding-block: 12px;
+    margin-block: -12px;
   }
   /* The keyboard covers the edge of the screen, too. */
   [data-keyboard] #app > :is(footer, .bar) {
     padding-bottom: 0;
   }
   /* In a low window, such as a phone on its side, the text needs the room. */
-  [data-low] footer:has(+ .bar:not([hidden])) {
+  [data-low] footer:has(~ .bar:not([hidden])) {
     display: none;
   }
   [data-keyboard] #config-form textarea {
@@ -65,6 +68,13 @@
   background: var(--bg);
   padding-bottom: env(safe-area-inset-bottom);
 }
-footer:has(+ .bar:not([hidden])) {
+footer:has(~ .bar:not([hidden])) {
   padding-bottom: 0;
+}
+/* Messages stay above the bottom bar, whatever stands below that. */
+#app:has(> .bar:not([hidden])) ~ #toast {
+  margin-bottom: 46px;
+}
+#app:has(> .bar:not([hidden]) ~ .bar:not([hidden])) ~ #toast {
+  margin-bottom: 92px;
 }

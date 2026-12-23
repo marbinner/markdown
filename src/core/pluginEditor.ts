@@ -1,15 +1,18 @@
 import { isolateHistory } from '@codemirror/commands'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, findClusterBreak, type SelectionRange } from '@codemirror/state'
+import type { connectAgent } from '../agent/bridge'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
+import { formulaAt } from '../editor/math'
 import type { preview } from '../editor/preview'
 import { labelsOutside } from '../notebook/labels'
+import { combiners, type Combine } from '../notebook/merge'
 import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
 import type { Block } from '../render/render'
-import { picker } from '../search/picker'
-import { $, dialog, notify } from '../ui/ui'
+import { picker, type Places } from '../search/picker'
+import { $, dialog, modal, notify } from '../ui/ui'
 import { saveSettings, settings } from './config'
 import { editorEvents } from './events'
 import { defineMacros } from './macros'
@@ -24,17 +27,29 @@ function noteText({ path, text }: Note): NoteText {
 
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
-  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
-  store: Pick<Store, 'notes' | 'recent'>
+  session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack' | 'addPlace'>
+  store: Pick<Store, 'notes' | 'recent' | 'comments'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
+  putNote: (path: string, text: string) => void
   command: (name: string, arg?: string) => void
+  transcribe: ReturnType<typeof connectAgent>['transcribe']
 }
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, live, openNote, addNote, command }: Host) {
+export function pluginEditors({
+  cm,
+  session,
+  store,
+  live,
+  openNote,
+  addNote,
+  putNote,
+  command,
+  transcribe,
+}: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
@@ -43,9 +58,25 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
     if (view.state.readOnly) notify('Go back to editing to change this note.')
     return view.state.readOnly
   }
+  /** Vim's cursor is on a character, not between two. */
+  const onCharacter = () => cm.position().mode === 'normal'
+  /** The place after the cursor where neither a word nor a formula comes apart. */
+  function afterCursor({ to }: SelectionRange) {
+    const { state } = view
+    const { from, text } = state.doc.lineAt(to)
+    const at = onCharacter() ? from + findClusterBreak(text, to - from) : to
+    const whole = formulaAt(state, at) ?? state.wordAt(at)
+    return whole && whole.from < at ? whole.to : at
+  }
+  /** What new text replaces. */
+  function target(range: SelectionRange) {
+    return onCharacter() ? EditorSelection.cursor(afterCursor(range)) : range
+  }
 
   function create(scope: Scope, refresh: () => void) {
     scope(() => defineMacros(scope, []))
+    let closeDialog = () => {}
+    scope(() => closeDialog())
     return {
       // Read
       position: cm.position,
@@ -54,6 +85,16 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
       selection: () =>
         view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
       notes: () => session.list().map(noteText),
+      /** Remarks on passages of a note. They are kept apart from its text. */
+      comments: {
+        of: store.comments.of,
+        settle: store.comments.settle,
+        follow: store.comments.follow,
+        add: store.comments.add,
+        remove: store.comments.remove,
+        watch: (listener: Parameters<Store['comments']['watch']>[0]) =>
+          scope(store.comments.watch(listener)),
+      },
       /** Every \label in the other notes. */
       otherLabels: () => labelsOutside(session.current().path, session.list()),
       settings: settings as Readonly<Settings>,
@@ -91,6 +132,13 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         if (visible(store.notes.get(path))) openNote(path)
         else addNote(path, text, options)
       },
+      /** Write a note that the plugin keeps, without opening it. */
+      save: putNote,
+      /** Combine the versions of two devices of such a note, where comparing lines is not enough. */
+      combine(path: string, how: Combine) {
+        combiners.set(path, how)
+        scope(() => combiners.delete(path))
+      },
       run: command,
       /**
        * Ask for `extensions` again when they should change. Don't register
@@ -108,14 +156,19 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
        */
       defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
+      /** What text that is inserted at the cursor replaces. */
+      target: () => target(view.state.selection.main),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {
         if (locked()) return
         view.dispatch({
-          ...view.state.changeByRange(({ from, to }) => ({
-            changes: { from, to, insert: text },
-            range: EditorSelection.cursor(from + cursor),
-          })),
+          ...view.state.changeByRange((range) => {
+            const { from, to } = target(range)
+            return {
+              changes: { from, to, insert: text },
+              range: EditorSelection.cursor(from + cursor),
+            }
+          }),
           annotations: isolateHistory.of('full'),
           userEvent: 'input.paste',
           scrollIntoView: true,
@@ -139,12 +192,21 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
       insertBlock(markdown: string, cursor = markdown.length + 1) {
         if (locked()) return
         const { doc, selection } = view.state
-        const { from, to } = selection.main
+        let { from, to } = selection.main
+        const text = (line: number) => (line <= doc.lines ? doc.line(line).text.trim() : '')
+        let { number } = doc.lineAt(to)
+        if (onCharacter() && text(number)) {
+          // Go below the paragraph instead of into it.
+          while (text(number + 1)) number++
+          from = to = doc.line(number).to
+        }
         // Leave a blank line above. Quotes and lists that touch become one.
         let prefix = ''
         if (doc.lineAt(from).from < from) prefix = '\n\n'
         else if (from && doc.lineAt(from - 1).text.trim()) prefix = '\n'
-        const insert = prefix + markdown + '\n'
+        // There may be one below already.
+        const below = to === doc.line(number).to && number < doc.lines && !text(number + 1)
+        const insert = prefix + (below ? markdown.replace(/\n$/, '') : markdown + '\n')
         view.dispatch({
           changes: { from, to, insert },
           selection: { anchor: from + prefix.length + cursor },
@@ -153,10 +215,36 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         })
         view.focus()
       },
+      /**
+       * Remember where something should go that takes a while. The place holds
+       * while people write on, rename the note or open another one.
+       */
+      place() {
+        if (locked()) return
+        const { doc, selection } = view.state
+        const place = session.addPlace(
+          session.current().path,
+          doc.toString(),
+          afterCursor(selection.main),
+        )
+        scope(place.release)
+        return place
+      },
+      /**
+       * Let the model for images write down in a note what photos say, as one
+       * edit. Rejects with a reason for the person who waits.
+       */
+      transcribe,
 
       // Show
       notify,
-      chooseNote(title: string, paths: Iterable<string>, choose: (note: NoteText) => void) {
+      /** Let people pick one of these notes. The preview shows its place, or else its start. */
+      chooseNote(
+        title: string,
+        paths: Iterable<string>,
+        choose: (note: NoteText) => void,
+        places?: Places,
+      ) {
         if (dialog.open) return
         const selected = session.current().path
         const notes = new Map<string, Note>()
@@ -170,6 +258,7 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
             notes,
             selected,
             recent: store.recent,
+            places,
             run: command,
             open(path) {
               if (session.current().path !== selected)
@@ -180,6 +269,25 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
             },
           },
         )
+      },
+      /** Show something in a dialog until it closes. Returns a function that does that. */
+      dialog(title: string, content: HTMLElement, closed?: () => void) {
+        modal(title)
+        $('#body').append(content)
+        const close = () => {
+          if (content.isConnected) dialog.close()
+        }
+        const stop = new AbortController()
+        const { signal } = stop
+        function end() {
+          // The dialog before this one can be late to tell that it has closed.
+          if (content.isConnected) return
+          stop.abort()
+          closed?.()
+        }
+        dialog.addEventListener('close', end, { signal })
+        closeDialog = close
+        return close
       },
       /** Add a short text to the bar at the bottom. */
       status(id: string): Pick<HTMLElement, 'textContent'> {

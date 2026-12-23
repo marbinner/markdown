@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { ask, enterKey, open, router, writeNote } from './agentMock'
+import { put, written } from './typing'
 
 async function start(page: Page, text: string) {
   await page.goto('./')
@@ -290,6 +291,26 @@ test('a command inserts a theorem with the cursor in it', async ({ page }) => {
   await expect(names(page)).toHaveText(['Lemma 1. '])
   await expect(page.locator('.live-block .callout .katex')).toHaveCount(1)
   await expect(page.locator('.cm-activeLine')).toHaveText('After')
+})
+
+test('what a command inserts in normal mode leaves the text around it whole', async ({ page }) => {
+  await start(page, 'A sentence that ends.\nIts second line.\n\nNext')
+  await page.keyboard.type('fq')
+  await run(page, 'theorem proof')
+  const sentence = 'A sentence that ends.\nIts second line.\n\n'
+  const proof = '> [!proof] \n> ‸\n'
+  await expect.poll(() => written(page)).toBe(sentence + proof + '\nNext')
+  await page.keyboard.type('G$')
+  await run(page, 'theorem proof')
+  await expect
+    .poll(() => written(page))
+    .toBe(sentence + proof.replace('‸', '') + '\nNext\n\n' + proof + '\n')
+  // Between two characters, it goes right there.
+  await put(page, 'One‸ two')
+  await page.keyboard.press('Control+p')
+  await page.getByRole('combobox').fill('insert a theorem')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => written(page)).toBe('One\n\n> [!theorem] \n> ‸\n\n two')
 })
 
 test('an inserted block does not join the one above it', async ({ page }) => {

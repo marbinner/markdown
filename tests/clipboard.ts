@@ -24,10 +24,11 @@ export async function copied(page: Page) {
     }
     addEventListener('copy', done, { once: true })
   })
-  // In WebKit, the key of a test copies only while the text can be edited.
+  // In WebKit, the key of a test copies only while the text can be edited. Vim
+  // needs the key in any case, to end its selection.
   if (page.context().browser()?.browserType().name() === 'webkit')
     await page.evaluate(() => document.execCommand('copy'))
-  else await page.keyboard.press('Control+c')
+  await page.keyboard.press('Control+c')
   const body = page.locator('body')
   await expect(body).toHaveAttribute('data-copied')
   return body.evaluate((el) => {

@@ -4,6 +4,7 @@ import type { PluginEditor } from './pluginEditor.ts'
 
 /** How a command appears in the palette, Vim and the keyboard. */
 export type Command = {
+  /** The palette reads it whenever it opens, so a getter can say what the command does now. */
   label: string
   /** Default keys after Space in normal mode. People can change them. */
   leader?: string

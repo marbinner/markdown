@@ -1,4 +1,5 @@
 import { test, expect, devices, type Page } from '@playwright/test'
+import { pageErrors } from './errors'
 
 type Seed = { path: string; text: string }
 const errors: string[] = []
@@ -34,7 +35,7 @@ const notes = [
 
 test.beforeEach(({ page }) => {
   errors.length = 0
-  page.on('pageerror', (error) => errors.push(error.message))
+  pageErrors(page, errors)
 })
 test.afterEach(() => expect(errors).toEqual([]))
 

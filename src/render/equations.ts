@@ -70,7 +70,7 @@ export class Labels extends Map<string, string | undefined> {
 
 /**
  * What labels of other notes stand for. `note` is the name of the one that has
- * the label. Without it, several notes do.
+ * the label, or empty if that goes without saying. Without it, several notes do.
  */
 export type Elsewhere = ReadonlyMap<string, { note?: string; number?: string }>
 
@@ -146,7 +146,7 @@ export function fillOutside(block: Block, elsewhere?: Elsewhere): Block {
       return { number: name + '?', problem, missing: true }
     }
     const { note, number = name } = target
-    if (note) return { number, place: ' in ' + note }
+    if (note !== undefined) return { number, place: note && ' in ' + note }
     const problem =
       'Several notes have this label. Follow it to choose one, or link to the one you mean.'
     return { number, place: ' in several notes', problem }

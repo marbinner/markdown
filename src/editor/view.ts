@@ -1,12 +1,22 @@
-import { EditorSelection, type SelectionRange } from '@codemirror/state'
+import { EditorSelection, type EditorState, type SelectionRange } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { liveBlocks } from './live'
 import { pointer, type Place, type Point } from './pointer'
+
+// Chrome on Android writes into a copy of the text around the cursor.
+type Observer = { editContext?: { reset(state: EditorState): void } | null }
 
 // CodeMirror normally skips block widgets on vertical moves. A live block
 // represents editable lines, including the intermediate steps of counted Vim
 // motions. Bound each visual step to at most one underlying source line.
 export class MarkdownView extends EditorView {
+  // CodeMirror 6.44 forgets that copy here. What people write in the next note
+  // would then change the wrong words, or get lost.
+  override setState(state: EditorState) {
+    super.setState(state)
+    const { observer } = this as unknown as { observer: Observer }
+    observer.editContext?.reset(state)
+  }
   // CodeMirror sees a rendered block as one piece. Look inside it.
   override posAndSideAtCoords(coords: Point, precise: false): Place
   override posAndSideAtCoords(coords: Point): Place | null

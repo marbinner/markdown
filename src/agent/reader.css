@@ -1,0 +1,23 @@
+.image-reader {
+  overflow-wrap: anywhere;
+}
+.image-reader button {
+  display: inline;
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent);
+}
+.image-reader.blocked span {
+  color: var(--danger);
+}
+@media (pointer: coarse) {
+  .image-reader button {
+    position: relative;
+  }
+  /* As high as a finger, mostly upwards, since images may follow below. */
+  .image-reader button::after {
+    content: '';
+    position: absolute;
+    inset: -20px -8px -6px;
+  }
+}

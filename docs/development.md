@@ -6,13 +6,13 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 | --- | --- |
 | `src/main.ts`, `src/app.ts` | `main.ts` registers the plugins, reads the settings and makes sure the page may open the notebook. `app.ts` connects the parts below to the page. |
 | `src/core/` | Settings, commands, keyboard shortcuts, editor events and the plugin system. `problems.ts` remembers errors for the problem report and removes private content from them. |
-| `src/editor/` | The CodeMirror editor, live view and jump history. `pointer.ts` handles the mouse on rendered text, with `align.ts` and `blockText.ts` to find the matching Markdown. `images.ts` shows the data of embedded images as labels. `composing.ts` makes the keyboard of a phone finish its word before an edit. |
-| `src/render/` | The Markdown parser, its worker, diagrams and exports. `background.ts` talks to the worker, which only knows the note it is given. `elsewhere.ts` finds what references to other notes show. |
-| `src/notebook/` | Notes, links and storage. `moves.ts` plans what a rename or move does to every note in a folder, and `links.ts` updates the links. `labels.ts` knows which labels each note has and reads a note again only after its text has changed. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots, and `retention.ts` decides which to keep. `merge.ts` combines two edits of a note and `conflicts.ts` settles those it cannot. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
+| `src/editor/` | The CodeMirror editor, live view and jump history. `pointer.ts` handles the mouse on rendered text, with `align.ts` and `blockText.ts` to find the matching Markdown. `images.ts` shows the data of embedded images as labels. `composing.ts` makes the keyboard of a phone finish its word before an edit. `newLine.ts` starts new lines in quotes, lists and equations. `vimMessages.ts` puts the messages of Vim in plain words. `drawing.ts` cleans up drawn text for use elsewhere on the page. |
+| `src/render/` | The Markdown parser, its worker, diagrams and exports. `background.ts` talks to the worker, which only knows the note it is given. `elsewhere.ts` finds what references to other notes show. `tables.ts` keeps the bars in formulas from ending a table cell. |
+| `src/notebook/` | Notes, links and storage. `moves.ts` plans what a rename or move does to every note in a folder, and `links.ts` updates the links. `labels.ts` knows which labels each note has and reads a note again only after its text has changed. `autosave.ts` schedules writes. `persistence.ts` journals them, checks for conflicts and stores recovery snapshots, and `retention.ts` decides which to keep. `merge.ts` combines two edits of a note and `conflicts.ts` settles those it cannot. `places.ts` remembers where something should go that takes a while and finds the place again after edits and renames. `comments.ts` keeps a comment on its passage while the text changes, and `commentStore.ts` saves comments in this browser, apart from the notes. `notebookSession.ts` manages the open note and changes from other windows, sync and the agent. |
 | `src/sync/` | GitHub sign-in and requests. `reconcile.ts` compares the notebook with GitHub and picks the next upload. `sync.ts` handles timing and retries. `review.ts` shows conflicting versions side by side. |
 | `src/search/` | The picker, ranking and the search worker. |
 | `src/ui/` | Dialogs, menus, the file sidebar, the update button and shared styles. `viewport.ts` measures the part of the page above an on-screen keyboard. |
-| `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
+| `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. `proof.ts` finds the proof to check, and `comments.ts` lets the agent comment on a passage. `transcribe.ts` asks a model what a photo says, and `pictures.ts` prepares images for chat. Keep local undo snapshots and raw request traces out of prompts. |
 | `src/plugins/` | One folder for each plugin. |
 
 ## Adding a plugin
@@ -20,21 +20,21 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 1. Create `src/plugins/<name>/index.ts` and export one `Plugin` object.
 2. Add it to the list in `src/plugins/index.ts`.
 
-That is all. The plugin appears in `:plugins` and `config.json`, and its commands appear in the palette, Vim and the keyboard help. This complete example adds `:today`, which also runs with **Space j**:
+That is all. The plugin appears in `:plugins` and `config.json`, and its commands appear in the palette, Vim and the keyboard help. This complete example adds `:clock`, which also runs with **Space j**:
 
 ```ts
 import type { Plugin } from '../../core/plugin'
 
-export const today: Plugin = {
-  id: 'today',
-  label: 'Today’s date',
-  description: 'Inserts the date at the cursor.',
+export const clock: Plugin = {
+  id: 'clock',
+  label: 'Clock',
+  description: 'Inserts the time at the cursor.',
   commands: {
-    today: {
-      label: 'Insert today’s date',
-      phrases: 'date, calendar, journal entry',
+    clock: {
+      label: 'Insert the time',
+      phrases: 'hour, minutes, timestamp',
       leader: 'j',
-      run: (editor) => editor.replaceSelection(new Date().toLocaleDateString()),
+      run: (editor) => editor.replaceSelection(new Date().toLocaleTimeString()),
     },
   },
 }
@@ -48,11 +48,18 @@ A plugin can have any of these parts:
 - **`style`** is CSS for the Markdown it adds, usually from `./style.css?inline`. It is in the page while the plugin is on, and in exported pages.
 - **`enabled: false`** leaves the plugin off until someone turns it on, as in `spellcheck`. With `enabled: 'touch'` it starts on only on phones and tablets, as in `touch-keys`.
 
-`src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Use `editor.replace({ from, to, insert })` to change another part of the note without moving the cursor, and `editor.insertBlock(markdown)` for Markdown that needs lines of its own. It adds the blank lines around it. `editor.create(path, text, { cursor, draft })` creates a note and opens it, or opens the one that is there without changing it. A draft does not sync before someone writes in it. `editor.defineMacros(list)` adds TeX macros until the plugin turns off. See `daily` and `macros`. Pass paths to `editor.chooseNote` to let people pick a note.
+`src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Use `editor.replace({ from, to, insert })` to change another part of the note without moving the cursor, and `editor.insertBlock(markdown)` for Markdown that needs lines of its own. It adds the blank lines around it. `editor.create(path, text, { cursor, draft })` creates a note and opens it, or opens the one that is there without changing it. A draft does not sync before someone writes in it. `editor.defineMacros(list)` adds TeX macros until the plugin turns off. See `daily` and `macros`. Pass paths to `editor.chooseNote` to let people pick a note, and a line and column for each path to show that place in the preview. See `links`.
 
-- `editor.otherLabels()` lists the labels of the other notes. `editor.draw(note, lines)` draws some lines of any note as they look there. See `link-previews`.
+- `editor.otherLabels()` lists the labels of the other notes. `editor.draw(note, lines, { links, beside })` draws some lines of any note as they look there. It returns a finished element for a card or a dialog. Its links lead nowhere unless `links` is set. For a text of your own, leave the path empty and name the note it is about in `beside`. See `link-previews` and `comments`.
 - `editor.bar(id, label)` adds a row of buttons below the bar at the bottom. A button that changes the note while someone writes should first call `finishWord(view)` from `src/editor/composing.ts`. Otherwise the keyboard of an Android phone may overwrite the last word. See `touch-keys`.
 - `editor.refresh()` asks for the plugin’s `extensions` again when they should change, and the page stays where it is. Don’t register anything else in `extensions` then. The facet `renderAll` in `src/editor/live.ts` draws every block, also the one with the cursor, for plugins that show a note without editing it. `editor.canGoBack()` says whether the command `back` has somewhere to go. See `reading`.
+- `editor.save(path, text)` writes a note that the plugin keeps, without opening it. `editor.combine(path, how)` says how sync combines the versions of two devices. `how` gets the original, which is missing if there is none, and both versions. It returns the result, or nothing to leave it to the usual merge. See `review`.
+- `editor.dialog(title, content, closed)` shows an element in the dialog and returns a function that closes it. The event `notes.moved` lists the old and new paths after a rename or a move in this window.
+- The `label` of a command can be a getter, which the palette reads whenever it opens, also while the plugin is off.
+- `editor.place()` remembers the cursor for something that takes a while. The place holds while people write on, rename the note or open another one. Call its `release()` when you are done. `editor.transcribe(job)` lets the model for images write into a place what photos say. See `photo`. Take pictures with `receiveImages` and `chooseImages` from `src/ui/photos.ts`, and embed them with `compact`, which makes them smaller and removes location data.
+- `editor.comments` reads, adds and removes comments on a note. Call `editor.comments.follow(path, changes, doc)` for each edit, so that they stay on their passages. The agent can only comment while a plugin watches them with `editor.comments.watch`. Give an element over the text the class `over-text`. Then a tap on it does not count as a tap on the text, and links in it open with a plain click. See `comments`.
+
+In `src/plugins/review`, `cards.ts` finds cards in a note, `file.ts` reads, writes and combines `Review.md`, `deck.ts` matches cards with their lines, `schedule.ts` is FSRS 6, `book.ts` keeps all of it up to date and `session.ts` is the view. The file keeps the days and grades, and each new due day is computed from them.
 
 When you catch an error that nobody should see, pass it to `logProblem('What failed', error)` instead of `console.error`, so that it appears in the problem report. Never put note text or names in the first argument, since it is copied as it is.
 
@@ -95,6 +102,8 @@ npm run check
 ```
 
 This runs the unit tests, the type-checked production build and the browser tests in Chromium. For Firefox and WebKit, the engine of Safari, run `npx playwright install` and `npm run test:browsers`. GitHub runs all three before it publishes a new version.
+
+The build adds a content security policy, so the page only runs its own code and only talks to GitHub, OpenRouter and the sign-in service. A feature that needs another host has to add it to `policy()` in `vite.config.ts`. The dev server has no policy, so try such a feature with `npm run build` and `npm run preview`.
 
 The build takes its version from the last commit that changed the app, so it needs the full Git history. Without it, the problem report shows the latest commit or “unknown”.
 

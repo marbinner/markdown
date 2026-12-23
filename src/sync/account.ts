@@ -2,7 +2,9 @@ import { configured, login } from './auth'
 import { repositories, SignInRequired, type Access } from './github'
 import { backupState } from './status'
 import type { Sync } from './sync'
+import { visibleNotes } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
+import { downloadZip } from '../render/export'
 import { $, actions, body, dateTime, dialog, item, message, modal, notify, submit } from '../ui/ui'
 
 export function account(sync: Sync, store: Store) {
@@ -18,7 +20,7 @@ export function account(sync: Sync, store: Store) {
        <button class="wide accent" id="sync">Sync now</button>
        <button class="wide outline" id="signout">Sign out and keep local notes</button>`
     : ''
-  const connect = `<p>Sync this device’s notes with a private GitHub repository. Local copies stay in this browser.</p>
+  const connect = `<p>Your notes are saved in this browser. Clearing this site’s data deletes them. Sync them with a private GitHub repository, or download a copy.</p>
     ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p id="login-info">Choose a repository after sign-in. This browser will stay signed in, so use a trusted device.</p>' : ''}
     ${configured ? '<details><summary>Use a personal access token</summary>' : ''}
     <form>
@@ -28,14 +30,16 @@ export function account(sync: Sync, store: Store) {
       <label class="row">Keep me signed in on this device<input type="checkbox" name="remember" autocomplete="off" aria-describedby="remember-info"></label>
       <p id="remember-info">Otherwise you enter the token again after a reload. Stay signed in only on a device you trust.</p>
       <button type="submit" class="accent">Connect private repository</button>
-    </form>${configured ? '</details>' : ''}`
+    </form>${configured ? '</details>' : ''}
+    <hr>
+    <button class="outline wide" id="download">Download all notes as ZIP</button>`
   const signIn = !sync.api
   modal(
     sync.api ? 'Private backup' : 'Sign in to GitHub',
     info +
       (signIn ? connect : '') +
       (sync.repo
-        ? `<hr><button id="disconnect" class="danger wide">${sync.api ? 'Sign out and clear local notes…' : 'Clear local notes…'}</button>`
+        ? `${signIn ? '' : '<hr>'}<button id="disconnect" class="danger wide">${sync.api ? 'Sign out and clear local notes…' : 'Clear local notes…'}</button>`
         : ''),
   )
   if (sync.api) {
@@ -80,6 +84,10 @@ export function account(sync: Sync, store: Store) {
           info.textContent =
             'Could not start GitHub sign-in. Check browser storage or use a personal access token.'
         })
+    }
+    $('#download').onclick = () => {
+      dialog.close()
+      downloadZip(visibleNotes(store.notes)).catch((e) => notify(message(e)))
     }
     submit(async (data) => {
       const session = {

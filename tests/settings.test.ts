@@ -1,8 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaults, migrate, parseSettings, restoreSettings } from '../src/core/settings.ts'
+import {
+  defaults,
+  migrate,
+  parseSettings,
+  restoreSettings,
+  salvageSettings,
+} from '../src/core/settings.ts'
 import { findFiles, grep, noteIndex } from '../src/search/search.ts'
-import { commandSearch, registerPlugins } from '../src/core/commands.ts'
+import { bindings, commandSearch, registerPlugins } from '../src/core/commands.ts'
 import { plugins } from '../src/plugins/index.ts'
 
 registerPlugins(plugins)
@@ -40,8 +46,8 @@ test('the config accepts partial settings and rejects unknown or unsafe inputs',
   assert.equal(parseSettings('{"keys":{"notes":"l"}}', false).keys.open, 'o')
   for (const value of [
     { token: 'x' },
-    { keys: { new: 'f' } },
-    { keys: { new: 'fg' } },
+    { keys: { new: 'f', grepnotes: 'fg' } },
+    { keys: { ...defaults(false).keys, new: 'fg' } },
     { lineNumbers: 'invalid' },
     { keys: { notes: '<CR>' } },
     { keys: { typo: 'u' } },
@@ -71,6 +77,41 @@ test('saved preferences survive a plugin that was removed', () => {
   assert.equal(config.keys.new, 'zn')
   assert.deepEqual(config.plugins, { ...defaults(false).plugins, outline: false })
   assert.equal(Object.hasOwn(config.keys, 'retired'), false)
+})
+
+test('no default key of a new version ever clashes with one that was already chosen', () => {
+  for (const [name, key] of Object.entries(bindings))
+    // A key can also be the start of another one.
+    for (const chosen of new Set([key, key.slice(0, 1), (key + 'x').slice(0, 4)])) {
+      const other = name === 'copy' ? 'new' : 'copy'
+      if (!key) continue
+      const { keys, fontSize } = restoreSettings(
+        JSON.stringify({ fontSize: 19, keys: { [other]: chosen } }),
+        false,
+      )
+      assert.deepEqual([fontSize, keys[other], keys[name]], [19, chosen, ''], name + ' ' + chosen)
+    }
+})
+
+test('one bad preference does not take the others with it', () => {
+  const macros = ['\\Z = \\mathbb{Z}']
+  const saved = {
+    fontSize: 19,
+    theme: 'pink',
+    macros,
+    keys: { new: 'zn', copy: 'zn' },
+    plugins: null,
+    x: 1,
+  }
+  assert.throws(() => restoreSettings(JSON.stringify(saved), false))
+  assert.deepEqual(salvageSettings(JSON.stringify(saved), false), {
+    ...defaults(false),
+    fontSize: 19,
+    macros,
+  })
+  for (const text of ['', 'null', '7', '[]', '{"fontSize":']) {
+    assert.deepEqual(salvageSettings(text, false), defaults(false))
+  }
 })
 
 test('the default key of a plugin never displaces one that was already chosen', () => {

@@ -2,11 +2,11 @@ import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
 import { allowCopying } from './clipboard'
+import { pageErrors } from './errors'
 import { openLogin } from './github'
 const failures = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
-  failures.set(page, [])
-  page.on('pageerror', (e) => failures.get(page)!.push(e.message))
+  failures.set(page, pageErrors(page))
   await page.goto('./')
   await expect(page.locator('.cm-activeLine')).toHaveText('# The Gaussian integral')
 })

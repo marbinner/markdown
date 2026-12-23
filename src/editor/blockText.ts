@@ -134,6 +134,22 @@ export function sourceOf(text: BlockText, range: Range): Span {
   })
 }
 
+/** What shows the source between two offsets. A formula or an image is always whole. */
+export function partsOf({ pieces, spans }: BlockText, from: number, to: number) {
+  const shows = ({ from: start, to: end }: Span) => start < to && end > from
+  return pieces.flatMap((piece) => {
+    const { node, at, length } = piece
+    const inside = spans.slice(at, at + length)
+    const first = inside.findIndex(shows)
+    if (first < 0 || isBlank(piece)) return []
+    if (node instanceof Element) return node
+    const range = document.createRange()
+    range.setStart(node, first)
+    range.setEnd(node, inside.findLastIndex(shows) + 1)
+    return range
+  })
+}
+
 /** The piece for an offset in the source, and how far in. */
 function find({ pieces, spans }: BlockText, offset: number) {
   const next = spans.findIndex(({ to }) => to > offset)

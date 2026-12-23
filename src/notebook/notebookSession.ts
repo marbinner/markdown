@@ -3,12 +3,16 @@ import type { Change, Undo } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
+import { originalPath } from './conflicts'
 import { prepareLinks } from './links'
 import { moved, restored, type Moves } from './moves'
 import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
+import { logProblem } from '../core/problems'
 import { navigation } from './navigation'
+import { places } from './places'
 import type { Store } from './store'
+import { review } from '../sync/review'
 import type { Sync } from '../sync/sync'
 import { protectStorage } from './unload'
 import { $, dialog, notify } from '../ui/ui'
@@ -49,19 +53,23 @@ export function notebookSession(store: Store) {
   let selected = latestNote()
   const current = () => notes.get(selected)!
   const history = navigation()
+  const { add: addPlace, move: movePlaces } = places()
 
   function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
     const { view } = cm
     const locationHere = () => ({ path: selected, offset: view.state.selection.main.head })
+    const offerReview = (text: string) =>
+      notify(text, { label: 'Review', run: () => review(sync, store) })
     store.watch((paths, moves) => {
       const open = selected
       follow(new Map(moves.filter(([from, to]) => !visible(notes.get(from)) && visible(notes.get(to)))))
       if (selected !== open) title()
       for (const path of paths) {
-        if (!visible(notes.get(path))) {
+        const note = visible(notes.get(path))
+        if (!note) {
           history.move(path)
           cm.forget(path)
-        } else if (notes.get(path)?.conflict) notify('Both edits kept. Review ' + path)
+        } else if (note.conflict) offerReview(`Both edits of ${originalPath(note)} are kept.`)
       }
       if (!visible(current())) {
         local.cancel()
@@ -81,7 +89,8 @@ export function notebookSession(store: Store) {
       $('#file').title = selected + ' · Note actions'
       document.title = selected
       editorEvents.publish({ type: 'note.opened', ...cm.position() })
-      void store.opened(selected).catch(() => notify('Could not save recent files in this browser.'))
+      // Nobody can act on this, and there may be a message that matters more.
+      void store.opened(selected).catch((e) => logProblem('Could not save recent notes', e))
       tree.draw()
     }
     function load(path: string) {
@@ -136,6 +145,7 @@ export function notebookSession(store: Store) {
         // Reconciliation moved our draft to a new path. Keep the editor,
         // selection and undo stack attached to it, even after a remote deletion.
         local.cancel()
+        void store.comments.move(new Map([[selected, conflict.path]]))
         selected = conflict.path
         title()
       } else if (!visible(current())) {
@@ -144,6 +154,7 @@ export function notebookSession(store: Store) {
         if (next) {
           local.cancel()
           history.move(selected, next.path)
+          void store.comments.move(new Map([[selected, next.path]]))
           selected = next.path
           cm.replaceText(next.text, 'external')
           title()
@@ -156,7 +167,7 @@ export function notebookSession(store: Store) {
         }
         drawSoon()
       }
-      if (conflict) notify('Sync conflict. Review ' + conflict.path)
+      if (conflict) offerReview(`Sync conflict in ${originalPath(conflict)}.`)
       try {
         await action
       } catch (e) {
@@ -178,6 +189,9 @@ export function notebookSession(store: Store) {
       } else if (active) {
         cm.replaceText(active.text)
       }
+      for (const { path, text, deleted } of changes)
+        if (path !== selected && !deleted && entry.kind === 'change')
+          cm.replaceKept(path, entry.before?.text, text)
       tree.draw()
       sync.edit()
       status()
@@ -204,6 +218,13 @@ export function notebookSession(store: Store) {
       void store.apply(note).catch(failSave)
       if (note.dirty) sync.edit()
       openNote(path)
+    }
+    /** Write a note without opening it. If it is open, the change appears there. */
+    function put(path: string, text: string) {
+      // It reports a failed save by itself.
+      void changed(written(path, text, notes.get(path)?.cursor)).catch(() => {})
+      sync.edit()
+      status()
     }
     // Tells whether that worked, and reports it if not.
     async function saved(action: Promise<void>) {
@@ -240,6 +261,7 @@ export function notebookSession(store: Store) {
         history.move(from, to)
         cm.move(from, to)
       }
+      movePlaces(moves)
       store.recent.forEach((path, i) => (store.recent[i] = moves.get(path) ?? path))
       tree.follow(moves)
       selected = moves.get(selected) ?? selected
@@ -280,6 +302,7 @@ export function notebookSession(store: Store) {
         title()
       } else tree.draw()
       status()
+      editorEvents.publish({ type: 'notes.moved', moves: [...moves] })
       const back = new Map([...moves].map(([from, to]) => [to, from]))
       const [{ conflict }] = before
       takeBack = () => move(back, { ...options, ...('conflict' in options && { conflict }) })
@@ -371,6 +394,7 @@ export function notebookSession(store: Store) {
       agentCommit,
       add,
       addAll,
+      put,
       move,
       remove,
       undoMove,
@@ -380,5 +404,5 @@ export function notebookSession(store: Store) {
       forward: () => travel(1),
     }
   }
-  return { list, current, path: () => selected, canGoBack: history.canGoBack, attach }
+  return { list, current, path: () => selected, canGoBack: history.canGoBack, addPlace, attach }
 }

@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, Transaction, type Extension } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -24,15 +24,17 @@ import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror
 import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { languages } from './languages'
 import { tags } from '@lezer/highlight'
-import { vim, getCM, Vim } from '@replit/codemirror-vim'
+import { CodeMirror, vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { completion } from './completion'
 import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
+import { continueEquation, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
+import { plainMessages } from './vimMessages'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
 import { editorEvents } from '../core/events'
@@ -145,6 +147,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           ...searchKeymap,
           indentWithTab,
         ]),
+        Prec.high(keymap.of([{ key: 'Enter', run: continueEquation }])),
         markdown({
           base: markdownLanguage,
           addKeymap: true,
@@ -209,34 +212,42 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   function attach(opened = true) {
     setMode(enabled ? 'normal' : 'text')
-    getCM(view)?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
+    const cm = getCM(view)
+    if (cm) plainMessages(cm)
+    cm?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
       setMode(subMode === 'blockwise' ? 'visual block' : mode),
     )
     report(view.state, opened)
   }
   attach()
   for (const name of exNames) {
-    Vim.defineEx(name, exPrefixes[name] ?? name, (_cm, params) =>
-      queueMicrotask(() =>
-        actions.command(aliases[name] ?? name, params.argString?.trim() || undefined),
-      ),
-    )
+    Vim.defineEx(name, exPrefixes[name] ?? name, (cm, params) => {
+      // The agent reads the selection, which Vim gives up for every command.
+      const selected = /^\s*'<,'>/.test(params.input ?? '')
+      if (selected && /^(agent|checkproof)$/.test(name))
+        for (const key of 'gv') Vim.handleKey(cm, key, 'mapping')
+      queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim() || undefined))
+    })
   }
+  CodeMirror.commands.newlineAndIndentContinueComment = openLine
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
-  let visualAgent = ''
-  Vim.defineAction('openAgent', () => queueMicrotask(() => actions.command('agent')))
+  // With a selection, Vim would take the letters after an unknown Space for its
+  // own, such as `p`, which replaces the text. An action also keeps the selection.
+  Vim.defineAction('runCommand', (_cm, args) => {
+    const { name } = args as unknown as { name: string }
+    queueMicrotask(() => actions.command(aliases[name] ?? name))
+  })
   let mapped: string[] = []
   function mapKeys() {
-    for (const key of mapped) Vim.unmap('<Space>' + key, 'normal')
-    if (visualAgent) Vim.unmap(visualAgent, 'visual')
-    visualAgent = settings.keys.agent && '<Space>' + settings.keys.agent
-    if (visualAgent) Vim.mapCommand(visualAgent, 'action', 'openAgent', {}, { context: 'visual' })
+    for (const keys of mapped) for (const mode of ['normal', 'visual']) Vim.unmap(keys, mode)
     mapped = []
-    for (const [cmd, key] of Object.entries(settings.keys)) {
+    for (const [name, key] of Object.entries(settings.keys)) {
       if (!key) continue
-      Vim.map('<Space>' + key, ':' + cmd + '<CR>', 'normal')
-      mapped.push(key)
+      const keys = '<Space>' + key
+      Vim.map(keys, ':' + name + '<CR>', 'normal')
+      Vim.mapCommand(keys, 'action', 'runCommand', { name }, { context: 'visual' })
+      mapped.push(keys)
     }
   }
   mapKeys()
@@ -256,30 +267,40 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     buffers.set(path, { state: view.state, scroll: view.scrollSnapshot() })
     if (buffers.size > 16) buffers.delete(buffers.keys().next().value!)
   }
-  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
-    const before = view.state.doc.toString(),
-      next = lineFeeds(text)
-    if (before === next) return
+  function replacing(before: string, next: string, origin: 'agent' | 'external') {
     // Keep disjoint edits separate so untouched selections map through them.
     const changes = diff(before, next, { timeout: 25 }).map(({ fromA, toA, fromB, toB }) => ({
       from: fromA,
       to: toA,
       insert: next.slice(fromB, toB),
     }))
-    view.dispatch({
+    return {
       changes,
       annotations: [
         isolateHistory.of('full'),
         Transaction.userEvent.of(origin),
         Transaction.addToHistory.of(origin === 'agent'),
       ],
-    })
+    }
+  }
+  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
+    const before = view.state.doc.toString(),
+      next = lineFeeds(text)
+    if (before !== next) view.dispatch(replacing(before, next, origin))
+  }
+  /** Change a note that is not open, so that undo works once it is open again. */
+  function replaceKept(path: string, before: string | undefined, text: string) {
+    const buffer = buffers.get(path)
+    if (!buffer || buffer.state.doc.toString() !== before) return
+    const { state, changes } = buffer.state.update(replacing(before, lineFeeds(text), 'agent'))
+    buffers.set(path, { state, scroll: buffer.scroll.map(changes) ?? buffer.scroll })
   }
   return {
     view,
     position,
     remember,
     replaceText,
+    replaceKept,
     complete: suggestions.add,
     findText() {
       const cm = getCM(view)

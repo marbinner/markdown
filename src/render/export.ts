@@ -42,30 +42,33 @@ async function inlineStyles() {
   return css
 }
 
+/** Put the notes in an archive, in their folders. */
+export async function downloadZip(notes: Note[], name = 'notes') {
+  const { strToU8, zipSync } = await import('fflate')
+  const files: Record<string, Uint8Array> = Object.create(null)
+  for (const n of notes) {
+    files[n.path] = strToU8(n.text)
+    if (n.text.includes('](gaussian.svg)')) {
+      files[n.path.replace(/[^/]+$/, 'gaussian.svg')] = new Uint8Array(
+        await (await fetch('gaussian.svg')).arrayBuffer(),
+      )
+    }
+  }
+  const archive = new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' })
+  download(archive, name.split('/').pop() + '.zip')
+}
+
 export async function exportNote(
   format: string,
   note: Note,
   notes: Note[],
   render: () => Promise<string>,
   /** What to call an archive. */
-  archiveName = 'notes',
+  archiveName?: string,
 ) {
   const filename = note.path.split('/').pop()!
   if (format === 'md') return download(new Blob([note.text], { type: 'text/markdown' }), filename)
-  if (format === 'zip') {
-    const { strToU8, zipSync } = await import('fflate')
-    const files: Record<string, Uint8Array> = Object.create(null)
-    for (const n of notes) {
-      files[n.path] = strToU8(n.text)
-      if (n.text.includes('](gaussian.svg)')) {
-        files[n.path.replace(/[^/]+$/, 'gaussian.svg')] = new Uint8Array(
-          await (await fetch('gaussian.svg')).arrayBuffer(),
-        )
-      }
-    }
-    const archive = new Blob([new Uint8Array(zipSync(files))], { type: 'application/zip' })
-    return download(archive, archiveName.split('/').pop() + '.zip')
-  }
+  if (format === 'zip') return downloadZip(notes, archiveName)
   if (format !== 'html' && format !== 'pdf') throw new Error('Choose html, pdf, md or zip')
   const page = mountPage(await render())
   // Parts of the note that were never on screen load their fonts only now.

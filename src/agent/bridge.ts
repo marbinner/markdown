@@ -1,5 +1,6 @@
 import { $, dialog, message, notify } from '../ui/ui'
 import type { Host, Opening } from './chat'
+import type { PhotoJob } from './photoText'
 
 type EditorHost = Omit<Host, 'notes' | 'trace'>
 
@@ -17,7 +18,7 @@ export function connectAgent(host: EditorHost) {
   }
   let panel: Awaited<ReturnType<typeof import('./chat').createChat>> | undefined
   let chat: ReturnType<typeof import('./chat').createChat> | undefined
-  async function open(opening?: Opening) {
+  async function load() {
     try {
       chat ??= import('./chat').then(({ createChat }) =>
         createChat({
@@ -26,11 +27,18 @@ export function connectAgent(host: EditorHost) {
           trace: openTrace,
         }),
       )
-      panel = await chat
-      if (!dialog.open) panel.open(opening)
+      return (panel = await chat)
     } catch (e) {
       chat = undefined
-      notify('Could not open the agent. ' + message(e))
+      throw new Error('Could not open the agent. ' + message(e), { cause: e })
+    }
+  }
+  async function open(opening?: Opening) {
+    try {
+      const panel = await load()
+      if (!dialog.open) panel.open(opening)
+    } catch (e) {
+      notify(message(e))
     }
   }
   $('#agent-status').onclick = () => void open()
@@ -39,6 +47,7 @@ export function connectAgent(host: EditorHost) {
     open,
     close: () => panel?.close(),
     trace: openTrace,
+    transcribe: async (job: PhotoJob) => (await load()).transcribe(job),
     configure: () => panel?.configure(),
     refreshAccess: () => panel?.refreshAccess(),
   }

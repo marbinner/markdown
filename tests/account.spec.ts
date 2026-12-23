@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { unzipSync } from 'fflate'
 import { expect, test, type Page } from '@playwright/test'
 import { connect, open, openLogin, repository } from './github'
 
@@ -81,4 +83,17 @@ test('Cancel in a dialog changes nothing', async ({ page }) => {
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
   await expect(page.locator('.cm-content')).toBeFocused()
+})
+
+test('“Saved locally” says what could lose the notes and offers a copy of them', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.locator('#status').click()
+  await expect(page.locator('dialog')).toContainText('Clearing this site’s data deletes them.')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download all notes as ZIP' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('notes.zip')
+  expect(Object.keys(unzipSync(await readFile(await file.path())))).toContain('Gaussian integral.md')
+  await expect(page.locator('dialog')).toBeHidden()
 })

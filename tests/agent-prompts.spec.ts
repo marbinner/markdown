@@ -47,7 +47,7 @@ test('a saved prompt takes in the selection and waits to be sent', async ({ page
 
   // A prompt with a similar name never takes the place of a command.
   await composer.fill('/undo')
-  await expect(options.nth(0)).toHaveText('/undoUndo note edits')
+  await expect(options.nth(0)).toHaveText('/undoUndo edits and comments')
   await expect(options.nth(1)).toContainText('/check-undo')
   await page.keyboard.press('Enter')
   await expect(page.locator('#chat-alert')).toHaveText('No agent edits to undo.')

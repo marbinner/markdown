@@ -1,13 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { pageErrors } from './errors'
 
 const errors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
-  errors.set(page, [])
-  page.on('pageerror', (e) => {
-    // WebKit says this when a page is left while a worker still loads.
-    if (!e.message.endsWith('due to access control checks.')) errors.get(page)!.push(e.message)
-  })
+  errors.set(page, pageErrors(page))
   await page.goto('./')
   await expect(page.locator('.cm-content')).toBeFocused()
 })

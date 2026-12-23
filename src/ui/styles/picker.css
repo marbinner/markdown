@@ -60,8 +60,13 @@ dialog #picker .query input {
   height: auto;
   max-height: min(var(--results-space), 410px);
 }
-.matches:has(#results:empty) {
-  display: none;
+/* Without any text, only the status is left. Screen readers miss its first
+   words if it was not there before. */
+.matches:has(#results p:empty + :empty) {
+  border: 0;
+}
+#results:has(p:empty + :empty) {
+  padding: 0;
 }
 #results {
   min-width: 0;
@@ -77,7 +82,10 @@ dialog #picker .query input {
   line-height: 20px;
   overflow-wrap: anywhere;
 }
-#results p:only-child {
+#results p:empty {
+  padding-block: 0;
+}
+#results p:has(+ :empty) {
   text-align: center;
 }
 #results [role='option'] {
@@ -166,6 +174,8 @@ kbd {
 }
 #excerpt .match {
   background: var(--active);
+  /* Forced colors have no background, but show this. */
+  outline: 1px solid transparent;
 }
 /* A low window has no room to spare above the query. On touch, the on-screen
    keyboard covers the lower half. */

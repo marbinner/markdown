@@ -59,6 +59,10 @@
   .chat-user {
     border: 1px solid;
   }
+  /* A color marks the focus elsewhere. */
+  :root :is(.comment:focus-visible, .chat-entry:focus-within, #chat input:focus) {
+    outline: 2px solid Highlight;
+  }
   #editor .cm-searchMatch,
   #editor .cm-activeLine {
     outline: 1px solid;

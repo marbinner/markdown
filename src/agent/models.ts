@@ -1,8 +1,17 @@
 import { amount } from './usage.ts'
+import { settings } from '../core/config.ts'
 import { modelId } from '../core/settings.ts'
 
 /** What a run needs to know about a model. Sizes are in tokens. */
-export type Limits = { id: string; context: number; output?: number }
+export type Limits = {
+  id: string
+  /** What people call it, if that is known. */
+  name?: string
+  context: number
+  output?: number
+  /** Whether it reads images. Missing if nobody knows. */
+  images?: boolean
+}
 /** Prices are in dollars per million tokens. They are missing if they vary. */
 export type Model = Limits & { name: string; tools: boolean; input?: number; reply?: number }
 
@@ -26,6 +35,7 @@ export function parseModels(body: any): Model[] {
   if (!Array.isArray(body?.data)) throw new Error('OpenRouter sent a list this editor cannot read.')
   return body.data.flatMap((entry: any): Model[] => {
     const { id, name, pricing, top_provider: provider, supported_parameters: parameters } = entry ?? {}
+    const inputs = entry?.architecture?.input_modalities
     const context = size(provider?.context_length) ?? size(entry?.context_length)
     if (typeof id !== 'string' || !modelId.test(id) || !context) return []
     return [
@@ -37,6 +47,7 @@ export function parseModels(body: any): Model[] {
         tools: Array.isArray(parameters) && parameters.includes('tools'),
         input: price(pricing?.prompt),
         reply: price(pricing?.completion),
+        ...(Array.isArray(inputs) && { images: inputs.includes('image') }),
       },
     ]
   })
@@ -54,48 +65,62 @@ export async function listModels() {
   return models.filter(({ tools, context }) => tools && context >= smallest)
 }
 
-// Keep the size of the chosen model next to the settings, tied to its ID. A model
-// typed into config.json later can never inherit the size of another one.
+/** What answers messages with images. It is the usual model unless someone chose another one. */
+export const imageModel = () => settings.agent.imageModel || settings.agent.model
+
+// Keep what is known of the chosen models next to the settings, tied to their
+// IDs. A model typed into config.json later can never inherit the size of
+// another one. Earlier versions saved a single model.
 const key = 'folio:' + import.meta.env?.BASE_URL + 'model'
 
-export function rememberLimits({ id, context, output }: Limits) {
+function saved(): Limits[] {
   try {
-    localStorage.setItem(key, JSON.stringify({ id, context, output }))
+    return [JSON.parse(localStorage.getItem(key) ?? '[]')].flat()
+  } catch {
+    return [] // Look them up instead.
+  }
+}
+
+export function rememberLimits({ id, name, context, output, images }: Limits) {
+  const others = saved().filter((model) => model?.id !== id)
+  try {
+    const models = [{ id, name, context, output, images }, ...others]
+    localStorage.setItem(key, JSON.stringify(models.slice(0, 4)))
   } catch {
     // It can be looked up again.
   }
 }
 
 function remembered(id: string): Limits | undefined {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (saved?.id === id && size(saved.context))
-      return { id, context: saved.context, output: size(saved.output) }
-  } catch {
-    // Look it up instead.
+  const found = saved().find((model) => model?.id === id)
+  if (!found || !size(found.context)) return
+  const { name, context, output, images } = found
+  return {
+    id,
+    ...(typeof name === 'string' && { name }),
+    context,
+    output: size(output),
+    ...(typeof images === 'boolean' && { images }),
   }
-  return undefined
 }
 
-/** The size of any model, including one set by hand. */
-export async function modelLimits(id: string): Promise<Limits> {
-  if (id === standard.id) return standard
-  const saved = remembered(id)
-  if (saved) return saved
+/** The size of any model, including one set by hand, and with `images` also whether it reads them. */
+export async function modelLimits(id: string, images = false): Promise<Limits> {
+  const known = remembered(id) ?? (id === standard.id ? standard : undefined)
+  if (known && (!images || known.images !== undefined)) return known
   try {
     const models = await fetchModels(5000)
     // Variants such as ":nitro" are not listed. They share the size of the plain model.
     const found =
       models.find((model) => model.id === id) ?? models.find((model) => model.id === id.split(':')[0])
     if (found) {
-      const limits = { id, context: found.context, output: found.output }
-      rememberLimits(limits)
-      return limits
+      rememberLimits({ ...found, id })
+      return remembered(id) ?? { ...found, id }
     }
   } catch {
     // Offline or refused. Try again before the next run.
   }
-  return { id, context: cautious }
+  return known ?? { id, context: cautious }
 }
 
 const tokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 })

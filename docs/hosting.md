@@ -32,6 +32,8 @@ npx wrangler secret put CLIENT_SECRET
 | `VITE_AUTH_URL` | Worker origin, e.g. `https://markdown-auth.example.workers.dev`, without `/token` |
 | `VITE_CLIENT_ID` | Optional override when using a different registration. Must match the Worker’s `CLIENT_ID`. |
 
+The build puts a content security policy into the page that lists the hosts it may reach. The Worker in `VITE_AUTH_URL` is among them, so build again after you change it.
+
 The repository is selected at sign-in. Existing installations can remove the old `VITE_NOTES_REPO` variable and redeploy the Worker. The editor [renews the user token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) before expiry and retries once if GitHub rejects an access token early. If GitHub rejects the refresh token, sign in again.
 
 For local OAuth development use a separate registration, match the callback and Worker `APP_URL` to the local URL, and put public variables in an ignored `.env.local` file. Vite exposes all `VITE_*` values to visitors.

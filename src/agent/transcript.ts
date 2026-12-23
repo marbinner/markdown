@@ -2,13 +2,20 @@ import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { allMacros } from '../core/macros'
 import { activePlugins } from '../core/syntax'
-import { renderer } from '../render/render'
+import { logProblem } from '../core/problems'
+import { workingLinks } from '../editor/drawing'
+import { fillOutside, type Elsewhere } from '../render/equations'
+import { documentRenderer, type Block } from '../render/render'
 import { traceChannel } from '../notebook/store'
-import { plain, reasoning } from './context'
+import { plain, promptText, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
-import { cleanPath, type Change, type Entry } from './notebook'
+import { countImages, picturesOf } from './images'
+import { cleanPath, type Change, type Entry, type Remark } from './notebook'
+import { drawPictures } from './pictures'
+import { remarkCard } from './remarkCard'
+import { count } from '../ui/importNotes'
 
 function element(tag: string, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -65,17 +72,22 @@ function resultText(m: Extract<Message, { role: 'toolResult' }>) {
   }
 }
 
-export function promptText(m: Message) {
-  const last = typeof m.content === 'string' ? undefined : m.content.at(-1)
-  return last?.type === 'text' ? last.text : plain(m)
+function queued(m: Message) {
+  const images = picturesOf(m).length
+  return ['Queued', images && countImages(images), promptText(m)].filter(Boolean).join(' · ')
 }
 
-type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' }>
+type ChatEntry = Extract<
+  Entry,
+  { kind: 'message' | 'summary' | 'undo' | 'change' | 'comment' | 'photo' }
+>
 function inChat(entry: Entry): entry is ChatEntry {
   return (
     entry.kind === 'summary' ||
     entry.kind === 'undo' ||
     entry.kind === 'change' ||
+    entry.kind === 'comment' ||
+    entry.kind === 'photo' ||
     (entry.kind === 'message' && entry.message.role !== 'system')
   )
 }
@@ -88,6 +100,10 @@ function searchText(entry: ChatEntry) {
       return [...entry.paths, ...(entry.kept ?? [])].join(' ')
     case 'change':
       return [entry.path, ...changedLines(entry).map(({ text }) => text)].join('\n')
+    case 'comment':
+      return [entry.path, entry.comment.quote, entry.comment.text, entry.comment.replacement].join('\n')
+    case 'photo':
+      return entry.path + '\n' + entry.text
   }
   const m = entry.message
   if (m.role === 'user') return promptText(m)
@@ -97,19 +113,39 @@ function searchText(entry: ChatEntry) {
   return [plain(m), reasoning(m), ...calls.map((b) => b.name + ' ' + readable(b.arguments))].join(' ')
 }
 
+/** What a screen reader reads out when an answer is complete. Formulas are read as TeX. */
+function spoken(reply: HTMLElement) {
+  const copy = reply.cloneNode(true) as HTMLElement
+  for (const formula of copy.querySelectorAll('.katex'))
+    formula.replaceWith(formula.querySelector('annotation')?.textContent ?? '')
+  return Array.from(copy.querySelectorAll(':scope > :not(details)'), (el) => el.textContent).join('\n')
+}
+
+type Actions = {
+  openChange: (change: Change | Remark) => void
+  /** Open what a link in an answer leads to, unless that is in the answer itself. */
+  openLink: (href: string) => void
+  /** Find out what references to the notes show. */
+  references: (blocks: readonly Block[]) => Promise<Elsewhere>
+}
 type Call = { row: HTMLElement; path: unknown; result: (value: string, failed: boolean) => void }
 
-export function createTranscript(root: HTMLElement, log: Entry[], openChange: (change: Change) => void) {
+export function createTranscript(
+  root: HTMLElement,
+  log: Entry[],
+  { openChange, openLink, references }: Actions,
+) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(id)!
   const field = get<HTMLTextAreaElement>('textarea')
   const list = get('#chat-history'),
     transcript = get('#chat-log'),
     stream = get('#chat-stream')
   const queue = get('#chat-queue')
+  const said = get('#chat-said')
   let shown = 80
   let hasEarlier = false
-  let rules: Parameters<typeof renderer> = [allMacros(), activePlugins()]
-  let render = renderer(...rules)
+  const render = documentRenderer()
+  let rules = { macros: allMacros(), plugins: activePlugins() }
   let saved: number | undefined
   let beforeSearch: number | undefined
   // An undefined position follows the latest reply. Otherwise keep the
@@ -124,6 +160,22 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
   }
   function bottom() {
     restore(undefined)
+  }
+  /** Draw an answer again. The line at the top stays, also below an answer that grows. */
+  function keepLine(article: HTMLElement, change: () => void) {
+    if (position() === undefined) {
+      change()
+      return bottom()
+    }
+    const top = list.getBoundingClientRect().top
+    const first = [...article.children].findIndex((el) => el.getBoundingClientRect().bottom > top)
+    const place = () =>
+      first < 0
+        ? article.getBoundingClientRect().bottom
+        : article.children[first].getBoundingClientRect().top
+    const before = place()
+    change()
+    list.scrollTop += place() - before
   }
   const progress = createProgress(root, (change) => {
     const top = position()
@@ -141,10 +193,53 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     row.className = 'chat-reasoning'
     return row
   }
+  /** What references showed last. They go on showing it while the notes are asked again. */
+  let known: Elsewhere = new Map()
+  /** Done when the references of the last text show what they mean. */
+  let asking = Promise.resolve()
+  function drawText(text: string) {
+    const article = document.createElement('article')
+    let blocks: Block[]
+    try {
+      blocks = render({ text, ...rules })
+    } catch {
+      article.textContent = text
+      return article
+    }
+    function fill(answers: Elsewhere) {
+      article.innerHTML = blocks.map((block) => fillOutside(block, answers).html).join('')
+      workingLinks(article)
+    }
+    fill(known)
+    if (!blocks.some(({ outside }) => outside)) return article
+    // A reference is not missing before the notes have been asked.
+    article.ariaBusy = 'true'
+    asking = references(blocks)
+      .then((answers) => {
+        known = new Map([...known, ...answers])
+        keepLine(article, () => fill(answers))
+      })
+      .catch((error) => logProblem('References in chat could not be read', error))
+      .finally(() => (article.ariaBusy = null))
+    return article
+  }
+  transcript.onclick = ({ target }) => {
+    const link = target instanceof Element && target.closest<HTMLElement>('a[data-href]')
+    if (!link) return
+    const href = link.dataset.href!
+    // An answer can have footnotes and labels of its own.
+    const near =
+      href.startsWith('#') &&
+      link.closest('article')!.querySelector(`[id="${CSS.escape(href.slice(1))}"]`)
+    if (near) near.scrollIntoView({ block: 'nearest' })
+    else openLink(href)
+  }
   // A saved change takes the place of the call that asked for it. Of the result
   // only a failure or a report about formulas is news.
-  function drawChange(change: Change) {
-    const card = changeCard(change, () => openChange(change))
+  function drawChange(change: Change | Remark) {
+    const open = () => openChange(change)
+    const card =
+      change.kind === 'comment' ? remarkCard(change, drawText, open) : changeCard(change, open)
     const call = [...calls.values()].find(
       ({ path }) => typeof path === 'string' && cleanPath(path) === change.path,
     )
@@ -172,14 +267,29 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
       return row
     }
     if (entry.kind === 'undo') {
-      const row = element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+      const removed = entry.comments && 'Removed ' + count(entry.comments, 'comment')
+      const undid = entry.paths.length && 'Undid changes to ' + entry.paths.join(', ')
+      const row = element('div', [undid, removed].filter(Boolean).join(' · '), 'chat-event')
       if (entry.kept)
         row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
       return row
     }
-    if (entry.kind === 'change') return drawChange(entry)
+    if (entry.kind === 'change' || entry.kind === 'comment') return drawChange(entry)
+    if (entry.kind === 'photo') {
+      const row = element('div', '', 'chat-photo')
+      row.append(drawPictures(entry.images))
+      const what = entry.images.length === 1 ? 'photo' : entry.images.length + ' photos'
+      if (entry.text) row.append(detail('Text of ' + what + ' for ' + entry.path, entry.text))
+      if (entry.error) row.append(element('div', explain(entry.error, '/image-model'), 'error'))
+      return row
+    }
     const m = entry.message
-    if (m.role === 'user') return element('div', promptText(m), 'chat-user')
+    if (m.role === 'user') {
+      const row = element('div', promptText(m), 'chat-user')
+      const pictures = picturesOf(m)
+      if (pictures.length) row.prepend(drawPictures(pictures.map(({ thumb }) => thumb)))
+      return row
+    }
     if (m.role === 'toolResult') {
       const call = calls.get(m.toolCallId)
       if (call) {
@@ -197,17 +307,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     const thinking = reasoning(m)
     if (thinking) row.append(thought(thinking, expanded, m.usage?.reasoning))
     const text = plain(m)
-    if (text) {
-      const article = document.createElement('article')
-      try {
-        article.innerHTML = render(text)
-          .map((block) => block.html)
-          .join('')
-      } catch {
-        article.textContent = text
-      }
-      row.append(article)
-    }
+    if (text) row.append(drawText(text))
     for (const block of m.content)
       if (block.type === 'toolCall') {
         const { path, ...rest } = block.arguments
@@ -226,6 +326,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
   function append(entry: ChatEntry, expanded = false) {
     const row = drawEntry(entry, expanded)
     if (row) transcript.append(row)
+    return row
   }
   function loadEarlier() {
     const fromBottom = list.scrollHeight - list.scrollTop
@@ -273,18 +374,22 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     log.push(entry)
     if (!inChat(entry)) return
     const top = position()
-    const assistant = entry.kind === 'message' && entry.message.role === 'assistant'
+    const message = entry.kind === 'message' ? entry.message : undefined
+    const assistant = message?.role === 'assistant'
     if (assistant) stream.textContent = ''
+    said.textContent = ''
     const expanded = (assistant || entry.kind === 'summary') && progress.finish()
     if (search.value) draw()
     else {
       if (hasEarlier) shown++
-      append(entry, expanded)
+      const row = append(entry, expanded)
+      const complete = assistant && message.stopReason !== 'toolUse'
+      if (row && complete) void asking.then(() => row.isConnected && (said.textContent = spoken(row)))
     }
     restore(top)
   }
   function showQueue(pending: Message[]) {
-    queue.textContent = pending.map((m) => 'Queued · ' + promptText(m)).join('\n')
+    queue.textContent = pending.map(queued).join('\n')
   }
   function update(message: Message | undefined, pending: Message[] = []) {
     const top = position()
@@ -293,11 +398,10 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     restore(top)
   }
   function configure() {
-    const next: typeof rules = [allMacros(), activePlugins()]
-    if (String(next) === String(rules)) return
+    const next = { macros: allMacros(), plugins: activePlugins() }
+    if (JSON.stringify(next) === JSON.stringify(rules)) return
     const top = position()
     rules = next
-    render = renderer(...rules)
     draw()
     restore(top)
   }
@@ -338,10 +442,12 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
       progress.finish()
       stream.replaceChildren()
       queue.replaceChildren()
+      said.textContent = ''
       draw()
     },
     close() {
       if (!searchBox.hidden) toggleSearch(false)
+      said.textContent = ''
       saved = position()
     },
     open() {

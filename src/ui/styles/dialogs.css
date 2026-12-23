@@ -35,6 +35,9 @@ dialog hr {
 dialog hr {
   margin: 4px 0 18px;
 }
+dialog :is(form, details) + hr {
+  margin-top: 18px;
+}
 #menu svg {
   color: var(--muted);
 }
@@ -48,7 +51,7 @@ dialog hr {
   text-align: left;
 }
 #menu:has(#sizing) {
-  width: min(282px, calc(100vw - 16px));
+  min-width: min(282px, calc(100vw - 16px));
 }
 #menu button[aria-pressed='true'] {
   color: var(--accent);
@@ -58,6 +61,14 @@ dialog hr {
   width: 14px;
   height: 14px;
   color: inherit;
+}
+/* The checks have a column of their own at the end, also in the rows without one. */
+#menu .check {
+  order: 1;
+}
+#menu:has(.check) button:not(:has(.check))::after {
+  content: '';
+  width: 14px;
 }
 #sizing {
   padding: 4px 11px 8px;
@@ -262,8 +273,11 @@ dialog details form {
   box-shadow: var(--shadow);
   pointer-events: none;
 }
+/* It stays on the page, since a screen reader only tells what changes in there. */
 #toast:empty {
-  display: none;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
 }
 #plugins label {
   display: flex;

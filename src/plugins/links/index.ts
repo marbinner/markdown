@@ -2,7 +2,7 @@ import { ViewPlugin, type EditorView } from '@codemirror/view'
 import { touch } from '../../core/config'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { labelLine, linkAt, resolveLink, targetLine, type Target } from '../../notebook/links'
+import { lineAt, linkAt, resolveLink, targetLine, type Target } from '../../notebook/links'
 import { labelOf } from '../../render/equations'
 import { incoming } from './backlinks'
 import { linkSuggestions } from './completion'
@@ -28,25 +28,26 @@ function follow(editor: PluginEditor, target: Target) {
 
 /** Go to a label that the open note does not have. */
 function followOutside(editor: PluginEditor, label: string) {
-  const notes = editor.otherLabels().flatMap(({ name, note }) => (name === label ? note : []))
-  const open = ({ path, text }: (typeof notes)[number]) => editor.open(path, labelLine(text, label))
-  if (!notes.length) editor.notify(`No note has the label “${label}”`)
-  else if (notes.length === 1) open(notes[0])
-  else
-    editor.chooseNote(
-      `Notes with the label “${label}”`,
-      notes.map(({ path }) => path),
-      open,
-    )
+  const labels = editor.otherLabels().filter(({ name }) => name === label)
+  const places = new Map(
+    labels.map(({ at, note }) => [note.path, { line: lineAt(note.text, at), column: 0 }]),
+  )
+  const paths = [...places.keys()]
+  const open = (path: string) => editor.open(path, places.get(path)!.line)
+  if (!paths.length) editor.notify(`No note has the label “${label}”`)
+  else if (paths.length === 1) open(paths[0])
+  else editor.chooseNote(`Notes with the label “${label}”`, paths, ({ path }) => open(path), places)
 }
 
 // Ctrl or Cmd with a click follows a link, both in rendered text and in the
-// source. Capture the press as well, since it would add a second cursor.
+// source. Capture the press as well, since it would add a second cursor. What a
+// card over the text says cannot be edited, so a click is enough there.
 function clicks(view: EditorView, editor: PluginEditor) {
   let pressed: Target | undefined
   const open = () => ({ path: editor.position().path, text: editor.text() })
   function targetOf(event: MouseEvent) {
-    if (!(event.ctrlKey || event.metaKey) || event.button || !(event.target instanceof Element)) return
+    if (event.button || !(event.target instanceof Element)) return
+    if (!event.ctrlKey && !event.metaKey && !event.target.closest('.over-text')) return
     const block = event.target.closest('.live-block')
     if (block) {
       const href = event.target.closest<HTMLElement>('a[data-href]')?.dataset.href
@@ -63,10 +64,11 @@ function clicks(view: EditorView, editor: PluginEditor) {
     event.stopPropagation()
   }
   function click(event: MouseEvent) {
-    if (!pressed) return
+    const target = pressed ?? targetOf(event)
+    if (!target) return
     event.preventDefault()
     event.stopPropagation()
-    follow(editor, pressed)
+    follow(editor, target)
     pressed = undefined
   }
   view.dom.addEventListener('mousedown', press, true)
@@ -107,10 +109,15 @@ export const links: Plugin = {
         const matches = await incoming(editor, target)
         if (target !== editor.position().path) return
         if (!matches.size) return editor.notify('No other notes link here yet.')
-        editor.chooseNote(backlinksLabel, matches.keys(), ({ path }) => {
-          const { line, column } = matches.get(path)!
-          editor.open(path, line, column)
-        })
+        editor.chooseNote(
+          backlinksLabel,
+          matches.keys(),
+          ({ path }) => {
+            const { line, column } = matches.get(path)!
+            editor.open(path, line, column)
+          },
+          matches,
+        )
       },
     },
   },

@@ -1,4 +1,5 @@
 import type { Plugin } from '../core/plugin'
+import { comments } from './comments'
 import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { frontMatter } from './front-matter'
@@ -8,7 +9,9 @@ import { macros } from './macros'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
+import { photo } from './photo'
 import { reading } from './reading'
+import { reviews } from './review'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
@@ -29,9 +32,12 @@ export const plugins: Plugin[] = [
   frontMatter,
   links,
   linkPreviews,
+  comments,
   paste,
+  photo,
   templates,
   daily,
+  reviews,
   diagrams,
   wordCount,
   touchKeys,
