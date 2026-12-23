@@ -176,10 +176,11 @@ const onPhones = EditorView.updateListener.of(({ docChanged, view, state }) => {
   const shorthand = expand(before, ownMacros())
   if (!shorthand) return
   setTimeout(() => {
-    if (view.state !== state) return
+    const same = () => view.state.doc.eq(state.doc) && view.state.selection.eq(state.selection)
+    if (!same()) return
     finishWord(view)
     const from = formula.start + shorthand.from
-    if (view.state.doc.eq(state.doc)) replace(view, { ...shorthand, from }, before.slice(shorthand.from))
+    if (same()) replace(view, { ...shorthand, from }, before.slice(shorthand.from))
   })
 })
 
