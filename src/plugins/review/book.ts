@@ -32,9 +32,10 @@ function renamed(before: Doc, after: Doc) {
  */
 export function reviewBook(editor: PluginEditor) {
   const cardsOf = cardReader()
-  /** The file as it was read or saved last, and the same with later changes. */
+  /** The file as it was read or saved last, as text and line by line, and the same with later changes. */
   let text = newFile
-  let doc = read(text)
+  let saved = read(text)
+  let doc = saved
   /** What is in review now, or a moment ago if the notes have changed since. */
   let deck: Deck | undefined
   let fresh = false
@@ -43,8 +44,10 @@ export function reviewBook(editor: PluginEditor) {
   function load() {
     const now = lineFeeds(editor.notes().find(({ path }) => path === file)?.text ?? newFile)
     if (now === text) return
-    doc = carry(read(text), doc, read(now))
+    const next = read(now)
+    doc = carry(saved, doc, next)
     text = now
+    saved = next
   }
   function current() {
     if (deck && fresh) return deck
@@ -72,6 +75,7 @@ export function reviewBook(editor: PluginEditor) {
     const next = write(doc)
     if (next === text) return
     text = next
+    saved = read(next)
     editor.save(file, next)
   }
 
@@ -84,7 +88,7 @@ export function reviewBook(editor: PluginEditor) {
     if (!editor.notes().some(({ path }) => path === file)) return
     current()
     // Other devices do the same for their own edits.
-    if (edited && renamed(read(text), doc)) save()
+    if (edited && renamed(saved, doc)) save()
     edited = false
   }
   const forget = () => (fresh = false)

@@ -103,21 +103,26 @@ function start(more = 0) {
   )
 }
 /** Nothing is in review, or the file that says so has another name. */
-function tellEmpty({ cardsOf }: Book) {
+function tellEmpty(book: Book) {
+  const path = pathHere()
   const moved = editor.notes().find(({ path, text }) => path !== file && isFile(text))
   if (moved)
     editor.notify(`Your cards are in ${moved.path}. Call it ${file} again to go on.`, {
       label: 'Show',
       run: () => editor.open(moved.path),
     })
-  else if (cardsOf({ path: pathHere(), text: editor.text() }).cards.length)
-    editor.notify('Nothing is in review yet. You choose what to be asked.', {
+  else if (book.cardsOf({ path, text: editor.text() }).cards.length)
+    editor.notify('Nothing is in review. Choose what you want to be asked.', {
       label: 'Add this note',
-      run: actions.note,
+      run() {
+        book.change(choose(book.current(), path, true))
+        book.save()
+        start()
+      },
     })
   else
     editor.notify(
-      'Nothing is in review yet. Open a note with definitions or theorems and choose “Add this note to review”.',
+      'Nothing is in review. Open a note with definitions or theorems and choose “Add this note to review”.',
     )
 }
 
