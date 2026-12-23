@@ -3,6 +3,7 @@ import { $, dialog, modal } from '../ui/ui'
 import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
 import { highlights } from './words'
+import { combiners } from '../notebook/merge'
 import { noteName, visible, visibleNotes, type Note } from '../notebook/notebook'
 import { settings, touch } from '../core/config'
 import { commandSearch, type PaletteAction } from '../core/commands'
@@ -12,10 +13,14 @@ import { coreCommands } from '../core/coreCommands'
 type Mode = 'open' | 'grepnotes' | 'new' | 'commands' | { title: string }
 type Row = { label: string; positions: number[]; hit?: Hit; action?: PaletteAction; create?: string }
 export type PickerSelection = { query: string; path?: string; index: number }
+/** Where each note has what someone looks for, by path. */
+export type Places = ReadonlyMap<string, { line: number; column: number }>
 type Options = {
   notes: ReadonlyMap<string, Note>
   selected: string
   recent: string[]
+  /** What the preview shows of a note when the search has no line of its own. */
+  places?: Places
   run: (name: string, arg?: string) => void
   open: (path: string, line?: number, column?: number) => void
   remove?: (note: Note, selection: PickerSelection) => void
@@ -94,11 +99,14 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
     `
     <div id="picker">
       <div class="query"><i></i>
-        <input type="text" role="combobox" aria-expanded="true" aria-controls="results" aria-autocomplete="list"
+        <input type="text" role="combobox" aria-expanded="true" aria-controls="options" aria-autocomplete="list"
           spellcheck="false" autocomplete="off" maxlength="512" autocapitalize="off" aria-label="${placeholder}" placeholder="${placeholder}">
       </div>
       <div class="matches">
-        <div id="results" role="listbox" aria-label="Results"></div>
+        <div id="results">
+          <p role="status"></p>
+          <div id="options" role="listbox" aria-label="Results"></div>
+        </div>
         ${palette ? '' : '<div id="excerpt"><b></b><pre></pre></div>'}
       </div>
     </div>`,
@@ -106,7 +114,8 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
   $('#picker .query i').replaceWith(icon(palette ? 'Keyboard' : 'Search'))
   const input = $<HTMLInputElement>('#picker input')
   if (restore) input.value = restore.query
-  const results = $('#results')
+  const status = $('#results p')
+  const results = $('#options')
   const recent = new Map(opts.recent.map((path, i) => [path, i]))
   const rank = (path: string) =>
     path === opts.selected ? recent.size + 1 : (recent.get(path) ?? recent.size)
@@ -132,13 +141,14 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       return
     }
     const { lines } = read(note)
-    const focus = data?.line ?? 1
+    const place = data.line ? data : opts.places?.get(data.path)
+    const focus = place?.line ?? 1
     const start = Math.max(0, focus - 7)
     lines.slice(start, start + 40).forEach((line, i) => {
       const el = document.createElement('div')
-      const active = data?.line === i + start + 1
+      const active = place?.line === i + start + 1
       el.classList.toggle('match', active)
-      const column = active ? (data.column ?? 0) : 0
+      const column = active ? (place.column ?? 0) : 0
       const from = column > 200 ? column - 50 : 0
       const part = line.slice(from, from + (active ? 2000 : 300))
       const positions = highlights(part, input.value, active && data.loose)
@@ -199,9 +209,11 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       return
     }
     const notes = visibleNotes(opts.notes)
-    // Recent notes win ties, then short names. The open note comes last.
+    // Recent notes win ties, then short names. The open note comes last, and then
+    // what a plugin keeps, such as a list that repeats the titles of other notes.
+    const kept = (note: Note) => Number(!!q && combiners.has(note.path))
     const length = (note: Note) => (q && !content ? note.path.length : 0)
-    notes.sort((a, b) => rank(a.path) - rank(b.path) || length(a) - length(b))
+    notes.sort((a, b) => kept(a) - kept(b) || rank(a.path) - rank(b.path) || length(a) - length(b))
     function finish(matches?: Hit[]) {
       if (request !== revision || !input.isConnected || !dialog.open) return
       waiting = false
@@ -254,12 +266,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
     } else finish()
   }
   function paint(empty: string, undecided = false) {
-    results.replaceChildren()
-    if (empty && (undecided || !rows.length)) {
-      const p = document.createElement('p')
-      p.textContent = empty
-      results.append(p)
-    }
+    status.textContent = undecided || !rows.length ? empty : ''
     const preview = hasPreview()
     const items = document.createDocumentFragment()
     rows.forEach((row, i) => {
@@ -295,7 +302,7 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
       item.onclick = () => choose(row)
       items.append(item)
     })
-    results.append(items)
+    results.replaceChildren(items)
     // A new name or no result needs no room for a preview.
     if (!palette) $('#excerpt').hidden = !rows.some((row) => row.hit)
     if (undecided && !move) {

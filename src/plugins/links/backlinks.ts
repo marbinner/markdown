@@ -1,6 +1,7 @@
 import type { PluginEditor } from '../../core/pluginEditor'
 import { namesIn, unhurried } from '../../notebook/labels'
 import { findLinks } from '../../notebook/links'
+import { combiners } from '../../notebook/merge'
 import { lineFeeds } from '../../notebook/notebook'
 
 /** Find the notes that link to one or refer to its labels, with the place where they do. */
@@ -9,7 +10,8 @@ export async function incoming(editor: PluginEditor, path: string) {
   const notes = editor.notes()
   const { labels } = namesIn(notes.find((note) => note.path === path)?.text ?? '')
   for await (const note of unhurried(notes)) {
-    if (note.path === path) continue
+    // What a plugin keeps, such as when to review each card, is no text about the note.
+    if (note.path === path || combiners.has(note.path)) continue
     const text = lineFeeds(note.text)
     const own = namesIn(text)
     const places = Array.from(own.references).flatMap(([name, at]) =>
