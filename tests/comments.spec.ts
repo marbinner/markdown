@@ -216,6 +216,24 @@ test('a click on the last line shows all of its card', async ({ page }) => {
   await expect.poll(hidden).toBeLessThan(0)
 })
 
+test('a card also shows with long lines that do not wrap', async ({ page }) => {
+  const long = 'Some ' + 'more words '.repeat(60) + 'reach the end.\n\nA short line.\n'
+  await commented(page, 'Long.md', long, [
+    { quote: 'the end', kind: 'question', text: 'Which end?' },
+    { quote: 'short line', kind: 'suggestion', text: 'Say more.' },
+  ])
+  await expect(page.locator('.comments.beside')).toBeVisible()
+  await page.keyboard.type(':togglewrap\n')
+  await expect(page.locator('.comments.beside')).toHaveCount(0)
+  for (const words of ['Which end?', 'Say more.']) {
+    await page.keyboard.type(']c')
+    await expect(opened(page)).toContainText(words)
+    await expect(opened(page)).toBeInViewport({ ratio: 1 })
+  }
+  await page.keyboard.type(':togglewrap\n')
+  await expect(page.locator('.comments.beside')).toBeVisible()
+})
+
 test('links in a comment open with a click or Enter', async ({ page }) => {
   const linked = '# Top\n\nSee [this](Other.md) first.\n\nThe end.\n'
   await commented(page, 'Links.md', linked, [

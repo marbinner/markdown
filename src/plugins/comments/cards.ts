@@ -68,6 +68,10 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
   })
   sizes.observe(scrollDOM)
 
+  /** Keep a margin free for the cards, unless long lines go on to the right of the page. */
+  function makeRoom() {
+    source.classList.toggle('commented', !!list.length && view.lineWrapping)
+  }
   function read() {
     const page = scrollDOM.getBoundingClientRect()
     const text = view.contentDOM.getBoundingClientRect()
@@ -103,6 +107,8 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
   })
 
   function write({ left, width, room, rows }: ReturnType<typeof read>) {
+    // The editor only knows by now whether lines wrap.
+    makeRoom()
     if (beside && room < enough) open = undefined
     beside = room >= enough
     layer.classList.toggle('beside', beside)
@@ -149,10 +155,13 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
     if (focusing) card.focus({ preventScroll: true })
     focusing = false
     const page = scrollDOM.getBoundingClientRect()
-    const { top, bottom } = card.getBoundingClientRect()
+    const { top, bottom, left, right } = card.getBoundingClientRect()
     const above = beside ? 0 : 3 * view.defaultLineHeight
-    const missing = Math.min(bottom + gap - page.bottom, top - above - page.top)
-    if (missing > 0) scrollDOM.scrollTop += missing
+    const below = Math.min(bottom + gap - page.bottom, top - above - page.top)
+    if (below > 0) scrollDOM.scrollTop += below
+    // Lines that do not wrap can be wider than the page.
+    const aside = Math.min(right + gap - page.right, left - gap - page.left)
+    if (aside > 0) scrollDOM.scrollLeft += aside
   }
 
   function draw() {
@@ -176,8 +185,7 @@ export function commentCards(view: EditorView, editor: PluginEditor) {
       card.update(comment, i, list.length)
       previous = card.el
     }
-    // Long lines without wrapping go on below the cards.
-    source.classList.toggle('commented', !!list.length && view.lineWrapping)
+    makeRoom()
     layer.hidden = !list.length
     measure()
   }
