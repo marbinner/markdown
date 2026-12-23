@@ -149,3 +149,37 @@ test.describe('on a phone', { tag: '@chromium' }, () => {
     await expect(page.locator('.cm-lineNumbers')).toHaveCount(0)
   })
 })
+
+test('the scrollbar is at the edge of the window, and the text stays where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 700 })
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  const sides = (selector: string) =>
+    page.locator(selector).evaluate((el) => {
+      const { left, right } = el.getBoundingClientRect()
+      return [Math.round(left), Math.round(right)]
+    })
+  for (const [command, left, edge] of [
+    [':center', 340, 1500],
+    [':left', 252, 1500],
+    [':right', 680, 1500],
+  ] as const) {
+    await page.keyboard.type(command)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => sides('#editor .cm-scroller')).toEqual([left, edge])
+    const [, end] = await sides('#editor .cm-content')
+    // Some browsers draw the bar over the text, others next to it.
+    expect(end).toBeGreaterThan(left + 800)
+    expect(end).toBeLessThanOrEqual(left + 820)
+  }
+  // The wheel also works beside the text, and what opens below it is as wide.
+  await page.keyboard.type(':center')
+  await page.keyboard.press('Enter')
+  await page.mouse.move(1350, 300)
+  await page.mouse.wheel(0, 200)
+  await expect
+    .poll(() => page.locator('#editor .cm-scroller').evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(100)
+  await page.keyboard.press('Control+f')
+  await expect.poll(() => sides('#editor .cm-panels')).toEqual([340, 1160])
+})

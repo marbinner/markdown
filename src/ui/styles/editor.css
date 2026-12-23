@@ -218,12 +218,26 @@
         100% - var(--measure) - var(--panel-width) - var(--chat-width) - var(--aside-width)
       );
   }
+  /* The editor goes on to the edge of the window or to the chat, and so does its
+     scrollbar. The text ends where the writing column does, unless its lines do
+     not wrap. */
+  #editor {
+    --margin: max(0px, 100% - var(--measure));
+    flex: 1 1 calc(var(--measure) + var(--aside-width));
+    min-width: 0;
+  }
+  #editor .cm-scroller:has(> .cm-lineWrapping) {
+    padding-right: var(--margin);
+  }
+  #editor .cm-panels {
+    margin-right: var(--margin);
+  }
   [data-align='right'] #source {
     justify-content: flex-end;
   }
-  #editor {
-    flex: 0 1 calc(var(--measure) + var(--aside-width));
-    min-width: 0;
+  [data-align='right'] #editor,
+  #source:has(> #chat) #editor {
+    flex-grow: 0;
   }
 }
 :root[data-theme='dark'] #editor .diagram {

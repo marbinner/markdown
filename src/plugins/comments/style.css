@@ -5,13 +5,6 @@
     --free: calc(100% - var(--measure) - var(--panel-width) - var(--chat-width));
     --aside-width: clamp(0px, (var(--free) - 219px) * 999, min(300px, var(--free)));
   }
-  .commented .cm-scroller {
-    padding-right: max(0px, 100% - var(--measure));
-  }
-  /* Next to the text as always, and not on top of a card. */
-  .commented .reading-sign {
-    margin-right: calc(14px + max(0px, 100% - var(--measure)));
-  }
 }
 /* It would cover the end of a card that is open over the text. */
 .cm-editor:has(.comments:not(.beside) .comment.open) .reading-sign {
@@ -185,7 +178,7 @@
 /* All of them, in the margin. A long one shows its start until it is open. */
 .beside .comment {
   left: calc(100% + 12px);
-  width: calc(var(--room) - 24px);
+  width: calc(min(var(--room), 300px) - 24px);
   transition: top 0.15s;
 }
 .beside .comment:not(.open) {
