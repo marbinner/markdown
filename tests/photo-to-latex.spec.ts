@@ -156,7 +156,7 @@ test('photos can be dropped, however late the palette says that it closed', asyn
   expect(await text(page)).toBe('One.\n\n' + page1)
 })
 
-test('a phrase never cuts the character under the cursor in half', async ({ page }) => {
+test('a phrase never cuts the character or word under the cursor in half', async ({ page }) => {
   await router(page, ['$x$', '$y$'])
   await listModels(page, seeing)
   await useKey(page)
@@ -166,6 +166,11 @@ test('a phrase never cuts the character under the cursor in half', async ({ page
   await page.keyboard.type('l')
   await send(page)
   await expect.poll(() => text(page)).toBe('So \u{1F600} $x$ holds.')
+  await put(page, 'So ‸that holds.')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('l')
+  await send(page)
+  await expect.poll(() => text(page)).toBe('So that $y$ holds.')
 })
 
 test('stopping is quick, whatever the photo waits for', async ({ page }) => {

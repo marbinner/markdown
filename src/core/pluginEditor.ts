@@ -193,13 +193,19 @@ export function pluginEditors({
        */
       place() {
         if (locked()) return
-        const { doc, selection } = view.state
-        const { to } = selection.main
-        const { from, text } = doc.lineAt(to)
+        const { state } = view
+        const { to } = state.selection.main
+        const { from, text } = state.doc.lineAt(to)
         // Vim's cursor is on a character, not between two.
         const at = cm.position().mode === 'normal' ? from + findClusterBreak(text, to - from) : to
-        const formula = formulaAt(view.state, at)
-        const place = session.addPlace(session.current().path, doc.toString(), formula?.to ?? at)
+        // Nothing should come apart, neither a formula nor a word.
+        const whole = formulaAt(state, at) ?? state.wordAt(at)
+        const inside = whole && whole.from < at
+        const place = session.addPlace(
+          session.current().path,
+          state.doc.toString(),
+          inside ? whole.to : at,
+        )
         scope(place.release)
         return place
       },
