@@ -1,4 +1,4 @@
-import { EditorSelection, type EditorState, type Line } from '@codemirror/state'
+import { EditorSelection, EditorState, Transaction, type Line } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { withMarks } from './align'
 import { blockText, offsetAt, placeOf, showsText, sourceOf, type BlockText } from './blockText'
@@ -19,6 +19,21 @@ export function blockAround(view: EditorView, from: number, to = from) {
   })
   return found
 }
+
+/** The selection of a long press that starts in rendered text. CodeMirror does not know it. */
+export function longPress({ selection }: EditorState) {
+  const native = getSelection()
+  const node = native?.anchorNode
+  if (!node || native.isCollapsed || !selection.main.empty) return
+  const el = node instanceof Element ? node : node.parentElement
+  return el?.closest('.rendered-block') ? native : undefined
+}
+
+// CodeMirror can take it for a move of the cursor.
+const keepLongPress = EditorState.transactionFilter.of((tr) => {
+  const read = tr.annotation(Transaction.userEvent) === 'select' && !tr.scrollIntoView
+  return read && longPress(tr.startState) ? [] : tr
+})
 
 const highlight = 'rendered-selection'
 const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
@@ -262,8 +277,10 @@ export const pointer = ViewPlugin.fromClass(Pointer, {
       return !!this.placeAt(event)
     },
   },
-  provide: () =>
+  provide: () => [
+    keepLongPress,
     EditorView.editorAttributes.of((view) =>
       onRendered(view.state) ? { class: 'cm-rendered-selection' } : null,
     ),
+  ],
 })
