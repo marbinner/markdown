@@ -111,7 +111,8 @@
   display: none;
 }
 #editor .comment .live-block {
-  --prose: 14.5px;
+  /* The column is narrow, so this grows less than the note. */
+  --prose: clamp(14.5px, calc(var(--size, 15px) * 0.97), 22px);
   min-height: 0;
   margin: 0;
   padding: 0;
@@ -143,7 +144,7 @@
   color: var(--muted);
 }
 .comment-change code {
-  font: 12px/1.5 var(--mono);
+  font: 0.83em/1.5 var(--mono);
   white-space: pre-wrap;
 }
 .comment-changed {

@@ -425,4 +425,37 @@ test.describe('on a phone', () => {
     await expect.poll(() => written(page)).toContain('each bounded sequence')
     await expect(cards(page)).toHaveCount(2)
   })
+
+  test('the keyboard stays away from a comment until the next tap', async ({ page }) => {
+    await commented(page, 'Series.md', text, remarks)
+    const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+    test.skip(!touch, 'This browser does not imitate a touch screen')
+    const place = { x: 150, y: 12 }
+    // As always, a tap beside an open card only closes that.
+    const closeCard = async () => {
+      await page
+        .locator('.cm-activeLine')
+        .first()
+        .tap({ position: { x: 40, y: 12 } })
+      await expect(opened(page)).toHaveCount(0)
+    }
+    await page.locator('.live-block p', { hasText: 'This holds for' }).tap({ position: place })
+    await expect(opened(page)).toContainText('Say which')
+    await expect(content(page)).not.toBeFocused()
+    await closeCard()
+    await expect(content(page)).not.toBeFocused()
+    // Now the passage is there to write.
+    await page.locator('.cm-activeLine').tap({ position: place })
+    await expect(opened(page)).toContainText('Say which')
+    await expect(content(page)).toBeFocused()
+    // Another comment is for reading again.
+    await closeCard()
+    await page.locator('.live-block .katex-display').tap()
+    await expect(opened(page)).toContainText('Where does')
+    await expect(content(page)).not.toBeFocused()
+    // Text without a comment is for writing at once.
+    await closeCard()
+    await page.locator('.live-block h1').tap()
+    await expect(content(page)).toBeFocused()
+  })
 })
