@@ -30,20 +30,31 @@ test('after choosing a model, the photo dialog is back', async ({ page }) => {
   expect(await text(page)).toBe('One.')
 })
 
-test('someone who goes on writing is not asked for photos later', async ({ page }) => {
+test('the photo dialog is also back without another choice, but not for someone who writes', async ({
+  page,
+}) => {
   await router(page, [])
   await listModels(page, blind)
   await put(page, 'One‸.')
   await choose(page)
   await page.keyboard.press('Escape')
-  await expect(page.locator('#chat-panel')).toBeHidden()
-  await page.locator('.cm-content').focus()
-  await page.keyboard.type('i more')
-  await expect.poll(() => text(page)).toContain('more')
-  await page.keyboard.press('Escape')
-  await page.keyboard.type(':model images\n')
+  await expect(dialog(page)).toContainText('Plain cannot read images.')
+  await page.getByRole('button', { name: 'Choose a model for images' }).click()
+  await option(page).click()
+  await expect(dialog(page)).toContainText('Images go to Eyes, without location data.')
+  await page.getByRole('button', { name: 'Change' }).click()
+  await expect(option(page)).toContainText('current')
+  await option(page).click()
+  await expect(dialog(page)).toContainText('Images go to Eyes, without location data.')
+
+  // Back in the note, the list has nothing to do with photos any more.
+  await page.getByRole('button', { name: 'Change' }).click()
+  await expect(option(page)).toBeVisible()
+  await page.locator('.cm-content').click()
+  await expect(page.locator('.cm-content')).toBeFocused()
   await option(page).click()
   await expect(page.locator('#chat-alert')).toHaveText('Images now go to Eyes.')
+  await expect(page.getByLabel('OpenRouter API key')).toBeFocused()
   await expect(dialog(page)).toHaveCount(0)
 })
 

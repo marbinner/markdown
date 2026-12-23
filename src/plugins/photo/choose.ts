@@ -1,5 +1,4 @@
 import type { PluginEditor } from '../../core/pluginEditor'
-import { imageModel } from '../../agent/models'
 import { imageReader } from '../../agent/reader'
 import { maxPictures } from '../../agent/images'
 import { touch } from '../../core/config'
@@ -21,22 +20,20 @@ async function copiedImages() {
   )
 }
 
-/** Come back once there is another model for images, unless someone goes on in a note first. */
-function comeBack(editor: PluginEditor, start: (job: Job) => void) {
-  const model = imageModel()
-  const stops = [
-    editor.on('selection.changed', stop),
-    editor.on('note.opened', stop),
-    editor.on('settings.changed', () => {
-      if (imageModel() === model) return
-      stop()
-      // The list of models has to close first.
-      queueMicrotask(() => choosePhotos(editor, start))
-    }),
-  ]
-  function stop() {
-    for (const off of stops) off()
+/** Come back when the list of models closes, unless someone goes on in a note. */
+function comeBack(again: () => void) {
+  let listed = false
+  function moved({ target }: FocusEvent) {
+    const place = target instanceof Element ? target.closest('#chat, #chat-panel')?.id : undefined
+    // The list takes the focus when it opens, and gives it back to chat.
+    if (place === 'chat-panel') listed = true
+    else if (listed) {
+      document.removeEventListener('focusin', moved)
+      // The list is still closing.
+      if (place) queueMicrotask(again)
+    }
   }
+  document.addEventListener('focusin', moved)
 }
 
 /** Ask for photos. Their text will go to where the cursor is now. */
@@ -83,7 +80,7 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   }
   const reader = imageReader(() => {
     dialog.close()
-    comeBack(editor, start)
+    comeBack(() => choosePhotos(editor, start))
     editor.run('model images')
   })
   form.append(reader.line)
