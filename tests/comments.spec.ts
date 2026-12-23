@@ -69,6 +69,18 @@ function distance(page: Page, words: string) {
   }, words)
 }
 
+/** How far one side of an element is from that of a line. New lines replace them all the time. */
+const apart = (page: Page, side: 'left' | 'right', selector: string, line: number) =>
+  page.evaluate(
+    ({ side, selector, line }) => {
+      const mark = document.querySelectorAll('.comment-marks i')[line]
+      const el = document.querySelector(selector)
+      if (!mark || !el) return Infinity
+      return Math.abs(mark.getBoundingClientRect()[side] - el.getBoundingClientRect()[side])
+    },
+    { side, selector, line },
+  )
+
 test('comments stand beside the text, next to an underlined passage', async ({ page }) => {
   await start(page)
   await expect(card(page, 'This is false for')).toBeVisible()
@@ -77,11 +89,8 @@ test('comments stand beside the text, next to an underlined passage', async ({ p
   await expect(page.locator('.comment-marks i')).toHaveCount(3)
   // One passage is rendered, and its line is there, too. The next one has a formula in it.
   await expect.poll(() => distance(page, 'every sequence')).toBeLessThan(3)
-  const [equation, mark] = await Promise.all([
-    page.locator('.cm-content .katex-display .katex-base').last().boundingBox(),
-    page.locator('.comment-marks i').nth(1).boundingBox(),
-  ])
-  expect(Math.abs(equation!.x + equation!.width - mark!.x - mark!.width)).toBeLessThan(3)
+  const equation = '.cm-content .katex-display .katex-base:last-child'
+  await expect.poll(() => apart(page, 'right', equation, 1)).toBeLessThan(3)
   // The cards do not cover the text or each other.
   const right = await content(page).evaluate((el) => el.getBoundingClientRect().right)
   let bottom = 0
@@ -214,16 +223,12 @@ test('links in a comment open with a click or Enter', async ({ page }) => {
     { quote: 'Other.md', kind: 'question', text: 'Is it there?' },
   ])
   // The address does not show, so its paragraph gets the line.
-  const [paragraph, mark] = await Promise.all([
-    page.locator('.live-block p', { hasText: 'See this' }).boundingBox(),
-    page.locator('.comment-marks i').first().boundingBox(),
-  ])
-  expect(Math.abs(mark!.x - paragraph!.x)).toBeLessThan(2)
+  await expect.poll(() => apart(page, 'left', '.cm-content p', 0)).toBeLessThan(2)
 
   const link = cards(page).getByRole('link', { name: 'Lemma 2' })
   await link.click()
   await expect(toast(page)).toHaveText('There is no note called Lemma.md')
-  await page.keyboard.press('Control+Shift+e')
+  await page.keyboard.press('Control+Shift+E')
   await expect(page.locator('.cm-reading')).toBeVisible()
   await page.keyboard.press('Control+.')
   await expect(card(page, 'Is it there?')).toBeFocused()
@@ -334,7 +339,7 @@ test('comments stay out of the repository and follow what comes from there', asy
 test('people can read and dismiss comments in the reading view', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 800 })
   await start(page)
-  await page.keyboard.press('Control+Shift+e')
+  await page.keyboard.press('Control+Shift+E')
   await expect(page.locator('.cm-reading')).toBeVisible()
   await page
     .locator('.live-block p', { hasText: 'This holds for' })
