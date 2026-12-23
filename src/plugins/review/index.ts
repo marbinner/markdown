@@ -25,6 +25,13 @@ function cardHere() {
   )
 }
 
+/** What a button in a message does. The message can outlast the plugin, which then leaves the file alone. */
+const button = (label: string, own: Book, action: () => void) => ({
+  label,
+  run() {
+    if (book === own) action()
+  },
+})
 /** Change what is in review and tell about it, with a way back. */
 function change(changes: Changes, tell: () => string) {
   if (!book) return
@@ -32,13 +39,13 @@ function change(changes: Changes, tell: () => string) {
   const first = !entriesOf(current().doc).length
   const undo = book.change(changes)
   save()
-  editor.notify(tell() + (first ? ' Start with the command “Review your cards”.' : ''), {
-    label: 'Undo',
-    run() {
+  editor.notify(
+    tell() + (first ? ' Start with the command “Review your cards”.' : ''),
+    button('Undo', book, () => {
       undo()
       save()
-    },
-  })
+    }),
+  )
 }
 
 /** Put a note or a folder in review, or take it out. */
@@ -112,14 +119,14 @@ function tellEmpty(book: Book) {
       run: () => editor.open(moved.path),
     })
   else if (book.cardsOf({ path, text: editor.text() }).cards.length)
-    editor.notify('Nothing is in review. Choose what you want to be asked.', {
-      label: 'Add this note',
-      run() {
+    editor.notify(
+      'Nothing is in review. Choose what you want to be asked.',
+      button('Add this note', book, () => {
         book.change(choose(book.current(), path, true))
         book.save()
         start()
-      },
-    })
+      }),
+    )
   else
     editor.notify(
       'Nothing is in review. Open a note with definitions or theorems and choose “Add this note to review”.',
