@@ -148,6 +148,7 @@
   color: var(--danger);
 }
 #chat-alert:not(:empty) {
+  flex: none;
   padding: 6px var(--pad);
   overflow-wrap: anywhere;
   max-height: 25%;
@@ -358,7 +359,8 @@
   #chat-history {
     padding-block: 0;
   }
-  #chat-history:has(#chat-log:not(:empty)) {
+  /* Images that wait need the room. */
+  :where(#chat:has(#chat-images[hidden])) #chat-history:has(#chat-log:not(:empty)) {
     min-height: 60px;
   }
   #chat-compose {
@@ -538,6 +540,10 @@
   font-variant-numeric: tabular-nums;
   white-space: pre;
   color: var(--muted);
+}
+/* A panel covers what shows, so the rest must not move. */
+#chat:has(#chat-panel:not([hidden])) {
+  overflow: hidden;
 }
 #chat-panel {
   position: absolute;

@@ -109,6 +109,7 @@ export function chatPanels(
         : null
     main.inert = true
     panel.hidden = false
+    root.scrollTop = 0
     panel.innerHTML =
       '<div><strong></strong><button type="button" title="Back to chat · Esc" aria-label="Back to chat"></button></div>'
     const back = panel.querySelector('button')!
