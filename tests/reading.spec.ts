@@ -15,6 +15,20 @@ async function upload(page: Page, name: string, body: string) {
 }
 const scrolled = (page: Page) => page.locator('.cm-scroller').evaluate((el) => Math.round(el.scrollTop))
 
+const paragraph = (page: Page, n: number) => page.getByText(`Paragraph ${n} about`)
+const selected = (page: Page) => page.evaluate(() => getSelection()!.toString())
+/** Select the first word of a rendered paragraph, as a long press or the search of the browser does. */
+const select = (page: Page, n: number) =>
+  expect(async () => {
+    await paragraph(page, n).evaluate(async (el) => {
+      if (!el.closest('.rendered-block')) throw new Error('This is source, or gone')
+      const told = new Promise((resolve) => document.addEventListener('selectionchange', resolve))
+      getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 9)
+      await told
+    })
+    expect(await selected(page)).toBe('Paragraph')
+  }).toPass()
+
 const long = [
   '# Long note',
   'See [the other note](Other.md), [part 30](#part-30) and \\eqref{a}.',
@@ -87,6 +101,41 @@ test('editing goes on where the page is', async ({ page }) => {
   expect(Math.abs((await scrolled(page)) - place)).toBeLessThan(60)
   await page.keyboard.type('dd')
   expect(await text(page)).not.toBe(long)
+})
+
+test('text that the browser selects does not stop the keyboard', async ({ page }) => {
+  await open(page, false)
+  await upload(page, 'Long', long)
+  const all = () =>
+    page.evaluate(() => {
+      const { state } = (document.querySelector('.cm-content') as any).cmTile.view
+      return state.selection.main.to - state.selection.main.from === state.doc.length
+    })
+  await content(page).focus()
+  await select(page, 2)
+  await page.keyboard.press('Control+a')
+  expect(await all()).toBe(true)
+  await page.keyboard.press('ArrowLeft')
+  // The browser gives the focus back to the note when its search closes.
+  await content(page).blur()
+  await select(page, 2)
+  await content(page).focus()
+  await page.keyboard.type('Q')
+  expect(await text(page)).toBe('Q' + long)
+  await page.keyboard.press('Control+z')
+
+  // While someone reads on, the cursor follows the page.
+  await page.keyboard.press('Control+Shift+E')
+  await expect(page.locator('.live-block h1')).toBeVisible()
+  await select(page, 2)
+  await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 700))
+  await expect(page.locator('#outline [aria-current]')).toContainText('Part 10')
+  await page.keyboard.press('Control+Shift+E')
+  await expect(reading(page)).toHaveCount(0)
+  await page.keyboard.type('Q')
+  await expect(page.locator('.cm-activeLine')).toContainText('Q')
+  await expect(page.locator('.cm-activeLine')).toBeInViewport()
+  expect((await text(page)).indexOf('Q')).toBeGreaterThan(long.indexOf('Part 0'))
 })
 
 test('a block that is drawn again leaves the place alone', async ({ page }) => {
@@ -322,38 +371,28 @@ test.describe('on a phone', () => {
   })
 
   test('a long press keeps its selection while the editor works', async ({ page }) => {
-    const selected = () => page.evaluate(() => getSelection()!.toString())
-    const paragraph = (n: number) => page.getByText(`Paragraph ${n} about`)
-    const select = async (n: number) => {
-      await paragraph(n).evaluate(async (el) => {
-        const told = new Promise((resolve) => document.addEventListener('selectionchange', resolve))
-        getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 9)
-        await told
-      })
-      expect(await selected()).toBe('Paragraph')
-    }
     const work = () =>
       page.evaluate(() => (document.querySelector('.cm-content') as any).cmTile.view.dispatch({}))
-    await select(1)
+    await select(page, 1)
     await work()
-    expect(await selected()).toBe('Paragraph')
+    expect(await selected(page)).toBe('Paragraph')
     // Dragging the end of a selection can scroll the page. The cursor follows a
     // moment later.
     await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 600))
-    await expect(paragraph(12)).toBeInViewport()
-    await select(12)
+    await expect(paragraph(page, 12)).toBeInViewport()
+    await select(page, 12)
     await page.waitForTimeout(400)
-    expect(await selected()).toBe('Paragraph')
+    expect(await selected(page)).toBe('Paragraph')
     // The same while editing, but a tap elsewhere still ends it.
     await edit(page).tap()
-    await paragraph(11).tap()
+    await paragraph(page, 11).tap()
     await expect(page.locator('.cm-activeLine')).toContainText('Paragraph 11 about')
-    await select(13)
+    await select(page, 13)
     await work()
-    expect(await selected()).toBe('Paragraph')
-    await paragraph(12).tap()
+    expect(await selected(page)).toBe('Paragraph')
+    await paragraph(page, 12).tap()
     await expect(page.locator('.cm-activeLine')).toContainText('Paragraph 12 about')
-    await expect.poll(selected).toBe('')
+    await expect.poll(() => selected(page)).toBe('')
     await expect(content(page)).toBeFocused()
   })
 
