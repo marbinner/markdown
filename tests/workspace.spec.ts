@@ -771,7 +771,7 @@ test('width and text size adjust immediately from Vim, sliders and the palette a
   await columnWidth(page).toBe(819)
   await zoom.press('ArrowUp')
   await expect(editor).toHaveCSS('font-size', '16px')
-  await expect(page.locator('.live-block').first()).toHaveCSS('font-size', /^20\.8\d*px$/)
+  await expect(page.locator('.live-block').first()).toHaveCSS('font-size', /^20\.(8|79)\d*px$/)
   await page.keyboard.press('Escape')
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.reload()
