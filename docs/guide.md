@@ -44,6 +44,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `keys` | Vim shortcuts after Space. See Shortcuts. |
 | `macros` | One TeX definition per string. See Writing. |
 | `agent.model` | OpenRouter model ID with tool support. Use `/model` in chat to pick one from a list. |
+| `agent.imageModel` | Another model just for messages with images and for Photo to LaTeX. Leave it empty to use the same one. Use `/image-model` in chat to pick one from a list. |
 | `agent.instructions` | Personal guidance for future replies and edits |
 
 Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long lines and set the width to 940 pixels.” The agent can read your preferences and update individual settings. You review changes to the agent model or personal instructions before they take effect. It reports if the browser cannot save them. Use `/undo-settings` in the same chat tab to revert the last update before reloading.
@@ -63,11 +64,14 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | Front matter | Shows the fields at the start of a note in small print and leaves them out of exports |
 | Links between notes | Suggestions for notes, headings and labels, following links and `:backlinks` |
 | Link previews | A card with the theorem, equation or note behind a link while the mouse rests on it |
+| Comments | What the agent has to say about a passage, next to it. Comments never change the note |
 | Reading view | The whole note as finished text that cannot change by accident, with `:reading` |
 | Smart paste | Embedded images when you paste or drop them, links from pasted addresses, and `:image` |
+| Photo to LaTeX | `:transcribe` writes down in your note what a photo of handwriting or print says, as text and formulas |
 | Keys above the keyboard | Keys for math, lists, links, photos and undo while you write. On from the start on phones and tablets |
 | Templates | `:template` inserts a note from the Templates folder and fills in the date, title and selection |
 | Daily notes | `:daily` opens a note for today |
+| Review cards | `:review` asks you the definitions and theorems of the notes you choose, just before you forget them |
 | Diagram examples | `:diagram` inserts a starter to edit |
 | Word count | The length of the note in the bottom bar |
 | Spelling | Your browser’s spelling checker. On a phone, the keyboard may also correct sentences, but not math or code. Off until you turn it on |
@@ -101,6 +105,11 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Heading outline | Ctrl Shift O | Space m |
 | Previous or next heading, with the outline open | Alt ↑ or Alt ↓ | |
 | Agent, agent trace | Ctrl K, Ctrl Shift Enter | Space a, `:trace` |
+| Check this proof | | Space vp or `:checkproof` |
+| Next or previous comment | | `]c` or `[c` |
+| Open the comment at the cursor, or the nearest one | Ctrl . | Space vc or `:comment` |
+| Accept or dismiss a comment | `a` or `d` on its card | Space vy, Space vx |
+| Dismiss all comments in this note | | `:comment clear` |
 | Save and sync | Ctrl S | Space w or `:w` |
 | Import, export, copy Markdown | | Space i, Space x, Space y |
 | Recover an earlier copy, review conflicts | | `:recover`, `:conflicts` |
@@ -113,7 +122,10 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Tick or clear a task | | Space k or `:check` |
 | Insert a theorem, diagram or template | | `:theorem`, `:diagram`, `:template` |
 | Insert an image | | `:image` |
+| Photo to LaTeX | | `:transcribe` or `:ocr` |
 | Today’s note, TeX macros | | `:daily`, `:macros` |
+| Review your cards | | Space q or `:review` |
+| Add this note, block or folder to review, or take it out | | `:review note`, `:review block`, `:review folder` |
 | Copy a problem report | | `:report` |
 | Zoom out or in | | Space - or Space + |
 | Narrow or widen | | Space [ or Space ] |
@@ -184,6 +196,7 @@ By Theorem \ref{thm:fatou}, ...
 - Put `\label{...}` in the first line, next to the name. Then `\ref{...}` shows the number and leads to the block.
 - Formulas, lists and other blocks work inside. Headings inside stay out of the outline.
 - `:theorem` inserts a block at the cursor. `:theorem lemma` picks another kind.
+- Write `> [!card] What is a Banach space?` with the answer below it to make a review card of your own. `:review card` inserts one. In the note it shows as the question and its answer.
 
 **Links and structure**
 
@@ -197,7 +210,8 @@ By Theorem \ref{thm:fatou}, ...
 - Save a note under `Templates/` and run **Insert a note template** to insert its text at the cursor. `{{date}}`, `{{time}}` and `{{title}}` fill in the date, the time and the name of the note. `{{cursor}}` marks the place to go on writing. To put a template around selected text, use `{{selection}}` in it and open the palette with **Ctrl P**. For another date format, write `{{date:D MMMM YYYY}}`.
 - Type `:daily` to open today’s note in the `Daily` folder. It starts from `Templates/Daily.md` if you have that note, and syncs once you write in it. `:daily previous` and `:daily next` go to the daily notes before and after it.
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
-- Paste an image or drop it on the note to embed it. `:image` chooses one from your device, and on a phone you can also pick a photo. Large images are saved smaller, with the longest side at 1,600 pixels. GIFs and small images stay as they are.
+- Paste an image or drop it on the note to embed it. `:image` chooses one from your device, and on a phone you can also pick a photo. Large images are saved smaller, with the longest side at 1,600 pixels. Location data and other camera details are removed from photos. GIFs, other animated images and small images without such details stay as they are.
+- To turn a page into text instead, use `:transcribe` or search for **Photo to LaTeX**. Choose your photos, paste them, or use the copied image. Choose several at once to have them read as pages, in order. The text appears where your cursor was, even if you write on or open another note meanwhile. The row at the bottom shows the progress and lets you stop. Anything the model could not read is marked with `[?]`. Compare the result with the page. Tick **Keep the photo below the text** to have both. This needs an OpenRouter key and a model that reads images.
 - Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|`.
 - In the source, an embedded image shows as a short label such as **PNG, 92 KB**. The cursor steps over it like a single character, and one **x** or **Backspace** deletes it. The picture stays below the line while you edit.
 - Images on other websites stay hidden, so that opening a note never contacts them.
@@ -210,7 +224,7 @@ Press **Ctrl Shift E**, type `:reading` or choose **Reading view** in the layout
 
 **On a phone or tablet**
 
-A row of keys stands above the on-screen keyboard while you write. It has undo and redo, math in a sentence, a backslash, superscript, subscript, brackets, display equations, headings, lists, links and photos. The key with the arrow goes to the next field of a TeX command, leaves a bracket or indents the line. Swipe the row to see all keys. Turn it off under **Keys above the keyboard** in `:plugins`.
+A row of keys stands above the on-screen keyboard while you write. It has undo and redo, math in a sentence, a backslash, superscript, subscript, brackets, display equations, headings, lists, links and photos. The key next to **Photo** turns a photo of a page into text and formulas. The key with the arrow goes to the next field of a TeX command, leaves a bracket or indents the line. Swipe the row to see all keys. Turn it off under **Keys above the keyboard** in `:plugins`.
 
 ## Notes
 
@@ -248,6 +262,16 @@ You can edit the same note on two devices. If the edits touch different parts, s
 
 If most of your notes disappear from GitHub at once, sync stops and the bottom bar shows **Sync paused**. Open it to keep your notes and save them to GitHub again, or to remove them from this device too.
 
+**Reviewing**
+
+The editor can ask you what your notes say, just before you forget it. Every definition, theorem, lemma, proposition, corollary, conjecture and axiom with a name is a card. You see its kind and name, and try to say the rest. A proof right below it, or one that starts with `> [!proof] of Theorem \ref{thm:fatou}`, can be shown as a further step. Blocks without a name are not asked.
+
+You choose what to review. `:review note` adds the open note, `:review folder` its folder and `:review block` only the block at the cursor. The same command takes it out again and keeps your answers. Notes that you add to a chosen folder later are in review, too.
+
+`:review` starts. Press **Space** to see the answer, then grade yourself with **1** (again), **2** (hard), **3** (good) or **4** (easy). Each button says when the card comes back. **Space** also scrolls a long answer and then shows the proof. Press **e** to open the note at the block, **u** to take back the last answer and **Esc** to stop at any time. On a phone, tap the buttons. You get up to ten new cards a day and can ask for more at the end. A new day starts at four in the morning.
+
+Your choices and answers are in the note `Review.md`, with one line for each card, so they sync and are backed up like everything else. You can review on several devices, and the answers come together. Cards keep their answers when you edit, rename or move them. If you delete a block, its line stays for 30 days in case you bring it back. If you edit `Review.md` by hand and a line can’t be read, the line stays there and the next review tells you about it. Keep the name of the note, since the editor looks for it there.
+
 **Import**
 
 Press **Space i** or search for **import** to bring in Markdown and text files or a ZIP, such as a backup you exported here. **Import a folder of notes** takes a whole folder. You can also drop files, a ZIP or a folder anywhere on the window. Folders and links between notes stay as they are.
@@ -272,11 +296,27 @@ Press **Ctrl K** and enter an OpenRouter key in the key form. **Use once** keeps
 
 Select text before opening chat to give the agent a passage to discuss. **Enter** sends, **Shift Enter** inserts a line break and **Ctrl C** stops a run. **Esc** returns to the editor. Press **Ctrl K** in chat to hide it.
 
+To ask about a picture, paste it into chat, drop it there or click the image button in the message box. A message takes up to eight images. The line above them names the model that gets them. If it cannot read images, choose one that can. Your other messages still go to the usual model.
+
 With chat focused, press **Page Up** or **Page Down** to scroll through messages. **Ctrl U** scrolls up half a page and **Ctrl D** scrolls down half a page. Your draft and selection stay in place. Scroll up to read while the agent replies, then return to the bottom to follow new text. **Ctrl F** searches the conversation.
 
 While the agent works, the bar above the message box shows the current action and elapsed time. Click it to see details. If you hide chat, the activity moves to the bottom bar. Click it to reopen chat.
 
 Each note the agent changes appears in chat as a short diff. Click the note name to open it at the change. If a formula the agent wrote does not render, the diff says why and the agent is told too.
+
+**Check a proof**
+
+Place the cursor in a proof and choose **Check this proof** with **Ctrl P**, press **Space vp** or type `/check-proof` in chat. The agent goes through the proof step by step, looks up definitions and earlier results in your notes, and leaves a comment next to each passage where it found something. The answer in chat is a short verdict.
+
+It checks the selected text if there is any, or else the proof at the cursor together with the statement it proves, or else the section. Add what you want to know after the command, as in `:checkproof Is the bound sharp?` The agent cannot change your notes during a check. It can be wrong, so read its comments as you would those of a colleague.
+
+To change what the agent looks for, choose **Change how proofs are checked** with **Ctrl P**. This opens the note `Prompts/Check proof.md`. Delete it to go back to the original.
+
+**Comments**
+
+A comment is a problem, a question or a suggestion about an underlined passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it. **Accept** puts the suggested text in the note, and one undo takes that back. On an open card, press `a` to accept, `d` to dismiss, `n` or `p` for the next or previous comment and **Esc** to return to the text.
+
+Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. Comments stay in this browser. They are never part of the note, its exports or the sync, and they go away with a deleted note. In the reading view you can read and dismiss them.
 
 **What the agent sees**
 
@@ -288,15 +328,17 @@ The agent can look up this guide, read settings and edit notes. Questions can be
 
 Keep prompts you use often as notes in a `Prompts` folder. Type `/` in chat to find them by name. Choosing one fills the message box, so you can change it before you send it. Write `{{selection}}` where the selected text should go. For example, `Prompts/Check derivation.md` could say “Check each step of {{selection}} and name the theorem it uses.”
 
-With Vim on, you can also start a message from the editor. Type `:agent` followed by your text, and it waits in the message box. To include a selection, open chat with **Space a** or **Ctrl K** instead.
+With Vim on, you can also start a message from the editor. Type `:agent` followed by your text, and it waits in the message box. Select text first to include it.
 
 | Chat command | What it does |
 | --- | --- |
+| `/check-proof` | Check the selected text, or the proof or section at the cursor, and comment on it |
 | `/guide` | Open this guide locally |
 | `/context` | Preview nearby text and recent edits locally |
 | `/undo-settings` | Revert the last agent settings update in this tab |
-| `/undo` | Reverse the last run that edited notes. Notes you changed since stay as they are and are listed. |
+| `/undo` | Reverse the last run that edited or commented on notes. Notes you changed since stay as they are and are listed. |
 | `/model` | Choose a model by name, context size and price |
+| `/image-model` | Choose a model for images |
 | `/instructions` | Edit your personal instructions |
 | `/usage` | Review token use and cost |
 | `/trace` | Inspect model requests and tool results |
@@ -308,7 +350,7 @@ With Vim on, you can also start a message from the editor. Type `:agent` followe
 
 Long chats are summarized to keep them affordable, at about 65,000 tokens or earlier for smaller models. The agent then works from the summary and can read your notes again. Your full conversation stays in this browser.
 
-OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
+OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. They also receive the images you add, made smaller and without their location data. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
 
 ## Integrations
 
@@ -338,6 +380,7 @@ Every event has a `type`, a schema `version`, a per-tab `sequence` number and a 
 | `document.changed` | Active note `path`, `origin`, `from`, `to`, `rangeCount`, `inserted`, `removed` and resulting `length` |
 | `macros.changed` | Plugins changed the TeX macros in use, for example after an edit to `Macros.md`. No other data. |
 | `note.persisted` | Local save of changed note data, here or in another window, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
+| `notes.moved` | Notes were renamed or moved in this window. `moves` lists the old and new path of each. |
 | `settings.changed` | Changed top-level `fields`, `origin` (user or agent) and whether the browser `saved` them |
 
 A position contains `path`, `mode`, `line`, `column`, `offset`, `rangeCount` and optional selected `lines`. Lines and columns start at 1. Offsets and lengths count UTF-16 code units in Markdown with LF line endings. Offsets start at 0.
