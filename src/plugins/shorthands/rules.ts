@@ -1,3 +1,5 @@
+import { commonCommands, otherCommands } from '../tex/commands'
+
 /** What to put in the place of the text from an offset up to the cursor. */
 export type Shorthand = { from: number; insert: string }
 
@@ -7,6 +9,9 @@ export const symbols =
     ' ',
   )
 export const accents = ['hat', 'bar', 'tilde', 'vec', 'ddot', 'dot']
+const known = [...commonCommands, ...otherCommands].map(({ name }) => name)
+/** Commands that are a power or an index more often than what has one. */
+const marks = 'top star ast dagger prime intercal perp max min infty circ sharp flat'.split(' ')
 const alphabets = [
   'mathbf',
   'boldsymbol',
@@ -57,15 +62,18 @@ function lastAtom(text: string): Atom | undefined {
  */
 function target(text: string, fits: (atom: Atom) => boolean) {
   const nearest = lastAtom(text)
-  if (nearest?.kind === 'command' && !fits(nearest)) return undefined
+  const isMark = ({ from, code }: Atom) =>
+    /[_^]$/.test(text.slice(0, from)) && marks.includes(code.slice(1))
+  if (nearest?.kind === 'command' && !isMark(nearest) && !fits(nearest)) return undefined
   let rest = text
   while (rest) {
-    const [marks] = /(?:\^\*|')$/.exec(rest) ?? []
+    const [end] = /(?:\^\*|')$/.exec(rest) ?? []
     const atom = lastAtom(rest)
     const script = atom && rest[atom.from - 1]
-    if (marks) rest = rest.slice(0, -marks.length)
-    else if (script === '_' || (script === '^' && /^(?:\d|T|\{[^]*)$/.test(atom!.code)))
-      rest = rest.slice(0, atom!.from - 1)
+    // With an index as well, as in x^i_j, any power belongs to the letter.
+    const power = atom && (rest !== text || /^(?:\d|T|\{[^]*)$/.test(atom.code) || isMark(atom))
+    if (end) rest = rest.slice(0, -end.length)
+    else if (script === '_' || (script === '^' && power)) rest = rest.slice(0, atom!.from - 1)
     else {
       if (atom && fits(atom)) return { ...atom, scripts: text.slice(rest.length) }
       break
@@ -73,6 +81,11 @@ function target(text: string, fits: (atom: Atom) => boolean) {
   }
   return nearest && fits(nearest) ? { ...nearest, scripts: '' } : undefined
 }
+
+// Here TeX takes the next character, or a command only with braces around it.
+const argument = new RegExp(
+  String.raw`(?:[_^]|\\(?:${[...accents, ...alphabets].join('|')}|wide(?:hat|tilde)|(?:over|under)line|sqrt|[dt]?frac|[dt]?frac\s*(?:\{[^{}]*\}|\s[a-zA-Z]|\d))\s*)$`,
+)
 
 function embolden(code: string): string | undefined {
   const [, style, inner] = /^\\([a-zA-Z]+)\{([^]*)\}$/.exec(code) ?? []
@@ -99,11 +112,12 @@ export function expand(text: string, macros: Macros = new Map()): Shorthand | un
     if (alphabet) return /^[A-Z]$/.test(code)
     if (kind === 'letter' || kind === 'styled') return true
     // A bold 0 or 1 is a vector. Other digits belong to what is before them.
-    if (kind === 'digit') return !name && !/[\w.,)\]}^]$/.test(text.slice(0, from))
+    if (kind === 'digit') return typed === ',.' && !/[\w.,)\]}^]$/.test(text.slice(0, from))
     if (kind === 'group') return false
     const command = code.slice(1)
     // Someone may be typing a longer one.
-    if ([...macros.keys()].some((macro) => macro.startsWith(command + (name ?? ',')))) return false
+    if ([...known, ...macros.keys()].some((other) => other.startsWith(command + (name ?? ','))))
+      return false
     return symbols.includes(command) || !!macros.get(command)
   }
   // A command needs a space or its letters run into those of the shorthand.
@@ -113,9 +127,8 @@ export function expand(text: string, macros: Macros = new Map()): Shorthand | un
   const { from, code } = base
   const drawn = !name ? embolden(code) : `\\${alphabet ? 'math' : ''}${name}{${code}}`
   if (!drawn) return undefined
-  const insert = drawn + ('scripts' in base ? base.scripts : '')
-  // TeX wants braces around a command that is an index or a power.
-  return { from, insert: /[_^]$/.test(text.slice(0, from)) ? `{${insert}}` : insert }
+  const scripts = 'scripts' in base ? base.scripts : ''
+  return { from, insert: (argument.test(text.slice(0, from)) ? `{${drawn}}` : drawn) + scripts }
 }
 
 const words =

@@ -8,6 +8,7 @@ const macros = new Map([
   ['R', true],
   ['norm', false],
   ['muhat', true],
+  ...[...'cvlh'].map((name): [string, boolean] => [name, true]),
 ])
 const after = (text: string) => {
   const found = expand(text, macros)
@@ -32,11 +33,23 @@ const all: Record<string, string> = {
   'x_\\alpha,.': '\\mathbf{x}_\\alpha',
   x_ihat: '\\hat{x}_i',
   '\\mathbb{E}_xhat': '\\hat{\\mathbb{E}}_x',
+  'x^i_j,.': '\\mathbf{x}^i_j',
+  'W^l_{ij}hat': '\\hat{W}^l_{ij}',
+  'x^\\top,.': '\\mathbf{x}^\\top',
+  '\\theta^\\star hat': '\\hat{\\theta}^\\star',
+  'x^\\top_i,.': '\\mathbf{x}^\\top_i',
   // Otherwise the last letter counts, with the braces that TeX wants.
   'e^x,.': 'e^{\\mathbf{x}}',
   'x_{i,.': 'x_{\\mathbf{i}',
   '\\sum_xhat': '\\sum_{\\hat{x}}',
   ')_xbar': ')_{\\bar{x}}',
+  // The same goes for commands that take the next letter.
+  '\\hat x,.': '\\hat {\\mathbf{x}}',
+  '\\hat x_i,.': '\\hat {\\mathbf{x}}_i',
+  '\\sqrt xhat': '\\sqrt {\\hat{x}}',
+  '\\frac12xhat': '\\frac12\\hat{x}',
+  '\\frac1xhat': '\\frac1{\\hat{x}}',
+  '\\frac{1}xhat': '\\frac{1}{\\hat{x}}',
   // Accents, also on top of each other and of bold letters.
   xhat: '\\hat{x}',
   '2ybar': '2\\bar{y}',
@@ -75,7 +88,7 @@ test('what only looks like a shorthand stays as it is', () => {
   for (const text of [
     // Commands that end in the same letters.
     '\\hbar \\hat \\bar \\dot \\ddot \\tilde \\vec \\widehat \\cdot \\mathbb \\Bbb \\mathcal \\that',
-    'x_\\hbar x^\\cdot x_\\widehat',
+    'x_\\hbar x^\\cdot x_\\widehat x^\\that \\vdot \\ldot 1., 2.,',
     // A macro of the writer, and one with arguments.
     '\\muhat \\normhat \\norm,.',
     // Numbers, brackets and what is bold already.

@@ -20,6 +20,7 @@ const rows: [start: string, keys: string, end: string][] = [
   ['', '$1, ..., n$', '$1, \\dots, n$‸'],
   ['', '$0,...,m,.', '$0,\\dots,\\mathbf{m}‸'],
   ['', '$2a,. + 3bhat$', '$2\\mathbf{a} + 3\\hat{b}$‸'],
+  ['', '$2X^TXw,. - \\text{abc}y,.$', '$2X^TX\\mathbf{w} - \\text{abc}\\mathbf{y}$‸'],
   // Quotes hold words, and the second one leaves them.
   ['', '$x_"max" + 1', '$x_\\text{max} + 1‸$'],
   ['', '$x "if that, ...<Tab> y', '$x \\text{if that, ...} y‸$'],
@@ -31,6 +32,12 @@ const rows: [start: string, keys: string, end: string][] = [
   ['', '$x "<Backspace>', '$x "‸$'],
   ['', '$Rbb<Backspace><Backspace>', '$Rb‸$'],
   ['', '$xhat <Backspace><Backspace>', '$\\hat{x‸$'],
+  // Decimals, amounts, and quotes in words that no quote has opened.
+  ['', '$x \\in [0,.5]', '$x \\in [0,.5]‸$'],
+  ['', '$Ncal(x,.25)', '$\\mathcal{N}(x,.25)‸$'],
+  ['', '$x = [1., 2.]', '$x = [1., 2.]‸$'],
+  ['', 'It cost $500... or $1.5M... too much', 'It cost $500... or $1.5M... too much‸'],
+  ['', '$P(\\text{the "cat"}) + "a dog"', '$P(\\text{the "cat"}) + \\text{a dog}‸$'],
   // Everything else stays as it is.
   ['', 'what is that, "x,." or Rbb...', 'what is that, "x,." or Rbb...‸'],
   ['', '`xhat` and \\alpha', '`xhat` and \\alpha‸'],

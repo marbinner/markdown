@@ -19,6 +19,19 @@ const made = StateField.define<Made | undefined>({
   },
 })
 
+/** The words that a quote has opened and the next one closes, while the cursor is there. */
+const setQuoted = StateEffect.define<{ from: number; to: number }>()
+const inQuotes = StateField.define<{ from: number; to: number } | undefined>({
+  create: () => undefined,
+  update(value, tr) {
+    for (const effect of tr.effects) if (effect.is(setQuoted)) return effect.value
+    if (!value || (!tr.docChanged && !tr.selection)) return value
+    const [from, to] = [tr.changes.mapPos(value.from, -1), tr.changes.mapPos(value.to, 1)]
+    const { head } = tr.newSelection.main
+    return from <= head && head <= to ? { from, to } : undefined
+  },
+})
+
 function ownMacros() {
   const names = new Map<string, boolean>()
   for (const line of allMacros().split('\n')) {
@@ -29,9 +42,11 @@ function ownMacros() {
 }
 
 const quote = /^["“”„]$/
-// A word such as "month", the end of "what" or "e.g.,", or another price in front.
-const prose = /(?<!\\[a-z]*)[a-z]{3}(?![a-z]{0,2}$)|(?:^|[^a-z\\])[ctw]ha$|[a-z]\.[a-z]\.,?$/i
-const price = /\$\d[\d.,]*\W*$/
+// A word such as "month", the end of "what" or "e.g.,", an amount with dots, or
+// another price in front.
+const prose =
+  /(?:^[\d.,]*|[\s/])[a-z]{3}(?![a-z]{0,2}$)|(?:^|[^a-z\\])[ctw]ha$|[a-z]\.[a-z]\.,?$|^\d(?:[\d.,]*\d)?[a-z+%]*\.\.$/i
+const price = /\$\d[\d.,]*(?:\s+(?:and|or|to))?[^\w$]*$/
 
 /**
  * The formula around the cursor. Without its second dollar, "$2x" may also be a
@@ -60,10 +75,11 @@ const typing = (at: number, typed: string): TransactionSpec => ({
 function replace(view: EditorView, { from, insert }: Shorthand, typed: string, inside = 0) {
   const { head } = view.state.selection.main
   const to = from + insert.length
-  const marks = inside ? [addClosers.of([{ from: to - inside, to }])] : []
+  const at = to - inside
+  const marks = inside ? [addClosers.of([{ from: at, to }]), setQuoted.of({ from: at, to: at })] : []
   edit(view, {
     changes: { from, to: head, insert },
-    selection: { anchor: to - inside },
+    selection: { anchor: at },
     effects: [setMade.of({ from, to, typed }), ...marks],
     annotations: isolateHistory.of('full'),
     scrollIntoView: true,
@@ -75,9 +91,8 @@ function replace(view: EditorView, { from, insert }: Shorthand, typed: string, i
 function quoted(view: EditorView, start: number) {
   const { state } = view
   const { from, to, empty } = state.selection.main
-  const around = wordsHere(state, start)
-  if (around) {
-    if (!empty || !around.startsWith('text') || state.sliceDoc(to, to + 1) !== '}') return false
+  if (wordsHere(state, start)) {
+    if (!empty || state.field(inQuotes)?.to !== to || state.sliceDoc(to, to + 1) !== '}') return false
     edit(view, { selection: { anchor: to + 1 }, scrollIntoView: true, userEvent: 'select' })
     return true
   }
@@ -114,7 +129,7 @@ function dotsAfterAll(view: EditorView, last: Made, head: number, typed: string)
 }
 
 function type(view: EditorView, from: number, to: number, typed: string) {
-  if (!/^[a-z.,…"“”„]$/i.test(typed) || !plainTyping(view, from, to, typed)) return false
+  if (!/^[a-z\d.,…"“”„]$/i.test(typed) || !plainTyping(view, from, to, typed)) return false
   const { state } = view
   const { empty, head } = state.selection.main
   const last = state.field(made)
@@ -123,7 +138,13 @@ function type(view: EditorView, from: number, to: number, typed: string) {
     edit(view, typing(head, ' ' + typed))
     return true
   }
-  // Most letters end no shorthand.
+  // A decimal such as .5 comes after a comma, not a bold letter.
+  if (/\d/.test(typed) && last?.to === head && last.typed.endsWith(',.')) {
+    edit(view, typing(head, typed))
+    replace(view, { from: last.from, insert: last.typed + typed }, last.typed + typed)
+    return true
+  }
+  // Most characters end no shorthand.
   if (!/[trecbl.,…"“”„]/.test(typed)) return false
   const formula = formulaHere(state, typed)
   if (!formula) return false
@@ -186,6 +207,7 @@ const onPhones = EditorView.updateListener.of(({ docChanged, view, state }) => {
 
 export const shorthandTyping = [
   made,
+  inQuotes,
   Prec.high(EditorView.inputHandler.of(type)),
   Prec.highest(keymap.of([{ key: 'Backspace', run: giveBack }])),
   onPhones,
