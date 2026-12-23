@@ -28,11 +28,13 @@ export function bindKeyboard(
     },
     true,
   )
-  // A tap on the text does the same as Escape, and nothing else.
+  // A tap on the text does the same as Escape, and nothing else. A plugin can
+  // show something over the text that people tap on, such as a card.
   let uncovered = false
   const tap = (event: Event) => {
+    const above = event.target instanceof Element && event.target.closest('.over-text')
     if (event instanceof PointerEvent && event.type === 'pointerdown')
-      uncovered = event.pointerType === 'touch' && uncover()
+      uncovered = event.pointerType === 'touch' && !above && uncover()
     else if (uncovered) {
       event.preventDefault()
       event.stopPropagation()

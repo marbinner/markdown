@@ -26,7 +26,7 @@ function noteText({ path, text }: Note): NoteText {
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
   session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack'>
-  store: Pick<Store, 'notes' | 'recent'>
+  store: Pick<Store, 'notes' | 'recent' | 'comments'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
@@ -58,6 +58,16 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, put
       selection: () =>
         view.state.selection.ranges.map(({ from, to }) => view.state.sliceDoc(from, to)).join('\n'),
       notes: () => session.list().map(noteText),
+      /** Remarks on passages of a note. They are kept apart from its text. */
+      comments: {
+        of: store.comments.of,
+        settle: store.comments.settle,
+        follow: store.comments.follow,
+        add: store.comments.add,
+        remove: store.comments.remove,
+        watch: (listener: Parameters<Store['comments']['watch']>[0]) =>
+          scope(store.comments.watch(listener)),
+      },
       /** Every \label in the other notes. */
       otherLabels: () => labelsOutside(session.current().path, session.list()),
       settings: settings as Readonly<Settings>,

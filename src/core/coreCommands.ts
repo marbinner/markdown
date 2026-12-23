@@ -236,6 +236,16 @@ export const coreCommands = {
     phrases:
       'change agent model, switch AI model, pick a model, list models, model prices, use a different model, stronger model, cheaper model',
   },
+  checkproof: {
+    label: 'Check this proof',
+    leader: 'vp',
+    phrases:
+      'check proof, verify proof, find errors in my proof, find gaps, review math, referee this, is this correct, check selection, check derivation, ask agent to check',
+  },
+  'checkproof edit': {
+    label: 'Change how proofs are checked',
+    phrases: 'edit proof prompt, customize proof check, change check prompt, proof instructions',
+  },
   guide: {
     label: 'Editor guide',
     phrases:

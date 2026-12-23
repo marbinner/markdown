@@ -49,9 +49,16 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     label.textContent = (event.before ? 'Edited ' : 'Created ') + event.path
     if (event.before) extra('Before', event.before.text)
     extra('After', event.after)
+  } else if (event.kind === 'comment') {
+    const { kind, quote, text: remark, replacement } = event.comment
+    label.textContent = 'Commented on ' + event.path + ' · ' + kind
+    text(remark)
+    extra('Passage', quote)
+    if (replacement !== undefined) extra('Suggested instead', replacement)
   } else if (event.kind === 'undo') {
     label.textContent = 'Undo'
     text(event.paths.join('\n'))
+    if (event.comments) text('Removed comments: ' + event.comments)
     if (event.kept) extra('Left as is because of later changes', event.kept.join('\n'))
   } else if (event.kind === 'summary') {
     label.textContent = 'Context summary · ' + event.count + ' messages'

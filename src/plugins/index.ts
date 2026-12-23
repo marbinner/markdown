@@ -1,4 +1,5 @@
 import type { Plugin } from '../core/plugin'
+import { comments } from './comments'
 import { daily } from './daily'
 import { diagrams } from './diagrams'
 import { frontMatter } from './front-matter'
@@ -30,6 +31,7 @@ export const plugins: Plugin[] = [
   frontMatter,
   links,
   linkPreviews,
+  comments,
   paste,
   templates,
   daily,

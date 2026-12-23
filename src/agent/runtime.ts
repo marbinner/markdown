@@ -50,6 +50,7 @@ const toolActivity = new Map([
   ['read', 'Reading note'],
   ['edit', 'Editing note'],
   ['write', 'Writing note'],
+  ['comment', 'Commenting'],
   ['read_guide', 'Reading editor guide'],
   ['read_settings', 'Reading settings'],
   ['update_settings', 'Updating settings'],

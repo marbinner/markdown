@@ -10,7 +10,7 @@ import { fileActions } from './ui/fileActions'
 import { showStatus, backupDetails } from './sync/status'
 import { review } from './sync/review'
 import { files } from './ui/files'
-import { availableName, noteName } from './notebook/notebook'
+import { availableName, noteName, visible } from './notebook/notebook'
 import { preview } from './editor/preview'
 import { openStore } from './notebook/store'
 import { protectStorage } from './notebook/unload'
@@ -261,6 +261,14 @@ export async function start() {
     usage: () => agent?.open({ panel: 'usage' }),
     model: () => agent?.open({ panel: 'model' }),
     agent: (draft) => agent?.open({ draft }),
+    checkproof: async (arg = '') => {
+      if (arg !== 'edit') return agent?.open({ command: ('/check-proof ' + arg).trim() })
+      const { proofNote } = await import('./agent/checkProof')
+      const { path, text } = proofNote(notes)
+      if (visible(notes.get(path))) return openNote(path)
+      add(path, text)
+      notify('This note now says how proofs are checked. Delete it to go back.')
+    },
     notes: () => tree.show(),
     rename: actions.rename,
     remove: actions.remove,

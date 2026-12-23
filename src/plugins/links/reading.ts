@@ -7,8 +7,9 @@ const address = 'a[data-href]'
 export const readingLinks = (open: (href: string) => void) =>
   ViewPlugin.define((view) => {
     function linkOf({ target }: Event) {
-      const link = view.state.readOnly && target instanceof Element ? target.closest(address) : null
-      return link as HTMLElement | null
+      if (!view.state.readOnly || !(target instanceof Element)) return null
+      const link = target.closest<HTMLElement>(address)
+      return view.contentDOM.contains(link) ? link : null
     }
     function follow(event: Event, link: HTMLElement) {
       event.preventDefault()

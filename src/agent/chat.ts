@@ -22,6 +22,8 @@ import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
 import { chatPanels, type Panel } from './panels'
+import { checkRemark, proofPrompt } from './checkProof'
+import { agentComments, openRemark } from './comments'
 import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
@@ -58,8 +60,8 @@ export type Host = Notebook & {
   repositoryKey: () => RepoKey | undefined
 }
 
-/** How to open chat: with a panel, or with text for the message box. */
-export type Opening = { panel?: Panel; draft?: string }
+/** How to open chat: with a panel, with text for the message box, or with a command to run. */
+export type Opening = { panel?: Panel; draft?: string; command?: string }
 
 export async function createChat(host: Host) {
   const { store } = host
@@ -129,6 +131,7 @@ export async function createChat(host: Host) {
   const statusLabel = $('#agent-activity')
   const question = questionBox(root)
   const transcript = createTranscript(root, log, (change) => {
+    if (change.kind === 'comment') return openRemark(host, change)
     const text = host.notes.get(change.path)?.text ?? ''
     host.openNote(change.path, changedLine(changedLines(change), change.after, text))
   })
@@ -226,8 +229,15 @@ export async function createChat(host: Host) {
     )
       panels.refresh()
   }
+  let checking = false
   const book: Notebook = {
     notes: host.notes,
+    get comments() {
+      return agentComments(store.comments, record)
+    },
+    get checking() {
+      return checking
+    },
     async commit(entry, ...notes) {
       try {
         await host.commit(entry, ...notes)
@@ -302,6 +312,8 @@ export async function createChat(host: Host) {
   }
   field.oninput = () => {
     clearPrompt.hidden = true
+    // Someone has deleted the command instead of sending it.
+    if (!field.value) [field.value, draft] = [draft, '']
     resize()
   }
   get('#cancel-clear').onclick = () => {
@@ -323,9 +335,19 @@ export async function createChat(host: Host) {
       info(missing ? 'No text is selected. Type or paste it here, or select it in the note first.' : '')
     },
   )
+  // What was in the message box before a command came from the note.
+  let draft = ''
+  function runCommand(command: string) {
+    if (store.agentBusy) return info('Wait until the agent is done, or stop it first.')
+    // A command that still waits for the key gives way to this one.
+    if (checkRemark(field.value) === undefined) draft = field.value
+    field.value = command
+    void submit()
+  }
   function reset() {
     hideCommands()
-    field.value = ''
+    field.value = draft
+    draft = ''
     resize()
     field.focus()
   }
@@ -406,7 +428,12 @@ export async function createChat(host: Host) {
       get('#cancel-clear').focus()
       return
     }
-    if (text.startsWith('/') && !['/undo', '/clear yes', '/compact'].includes(text))
+    const check = checkRemark(text)
+    if (
+      text.startsWith('/') &&
+      check === undefined &&
+      !['/undo', '/clear yes', '/compact'].includes(text)
+    )
       return info('There is no command ' + text.split(/\s/)[0] + '. Type / to see them all.')
     const local = text === '/undo' || text === '/clear yes'
     const apiKey = keys.current()
@@ -421,7 +448,16 @@ export async function createChat(host: Host) {
         if (field.value.trim() === text) await submit(true)
       })
     }
-    const input = local || text === '/compact' ? undefined : editorPrompt(text, host.context())
+    const input =
+      local || text === '/compact'
+        ? undefined
+        : check === undefined
+          ? editorPrompt(text, host.context())
+          : proofPrompt(book, host.context(), check)
+    if (check !== undefined && !input) {
+      reset()
+      return info('This note is still empty.')
+    }
     transcript.bottom()
     if (store.agentBusy) {
       if (!run || !input) return
@@ -441,8 +477,9 @@ export async function createChat(host: Host) {
       }
       await refreshLog()
       if (text === '/undo') {
-        const { entry, changes } = undoRun(log, host.notes)
+        const { entry, changes, comments } = undoRun(log, host.notes, store.comments.has)
         await book.commit(entry, ...changes)
+        await store.comments.remove(...comments)
         transcript.bottom()
         return
       }
@@ -455,6 +492,7 @@ export async function createChat(host: Host) {
       ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
+      checking = check !== undefined
       run = createRun({
         book,
         editorTools: editor.tools,
@@ -555,7 +593,7 @@ export async function createChat(host: Host) {
     field.setSelectionRange(field.value.length, field.value.length)
     resize()
   }
-  function open({ panel, draft }: Opening = {}) {
+  function open({ panel, draft, command }: Opening = {}) {
     if (panels.active) panels.close()
     if (draft) addDraft(draft)
     if (root.isConnected) {
@@ -564,6 +602,7 @@ export async function createChat(host: Host) {
       else if (keyForm.hidden) field.focus()
       else password.focus()
       if (panel) panels.show(panel)
+      if (command) runCommand(command)
       return
     }
     $('#source').append(root)
@@ -578,6 +617,7 @@ export async function createChat(host: Host) {
     transcript.open()
     if (!store.agentBusy) void refreshLog().catch((e) => info(message(e)))
     if (panel) panels.show(panel)
+    if (command) runCommand(command)
   }
   function configure() {
     get('#chat-title').title = settings.agent.model + ' · /help'

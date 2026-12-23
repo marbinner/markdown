@@ -216,11 +216,13 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   attach()
   for (const name of exNames) {
-    Vim.defineEx(name, exPrefixes[name] ?? name, (_cm, params) =>
-      queueMicrotask(() =>
-        actions.command(aliases[name] ?? name, params.argString?.trim() || undefined),
-      ),
-    )
+    Vim.defineEx(name, exPrefixes[name] ?? name, (cm, params) => {
+      // The agent reads the selection, which Vim gives up for every command.
+      const selected = /^\s*'<,'>/.test(params.input ?? '')
+      if (selected && /^(agent|checkproof)$/.test(name))
+        for (const key of 'gv') Vim.handleKey(cm, key, 'mapping')
+      queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim() || undefined))
+    })
   }
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')

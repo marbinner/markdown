@@ -1,0 +1,17 @@
+#chat .chat-remark header small {
+  font:
+    600 11px/1.5 Inter,
+    sans-serif;
+  color: var(--danger);
+}
+#chat .chat-remark[data-kind='question'] header small {
+  color: var(--blue);
+}
+#chat .chat-remark[data-kind='suggestion'] header small {
+  color: var(--accent);
+}
+#chat .chat-remark article {
+  margin: 0;
+  padding: 6px 9px;
+  border-top: 1px solid var(--faint);
+}

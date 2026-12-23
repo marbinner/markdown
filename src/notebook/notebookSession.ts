@@ -136,6 +136,7 @@ export function notebookSession(store: Store) {
         // Reconciliation moved our draft to a new path. Keep the editor,
         // selection and undo stack attached to it, even after a remote deletion.
         local.cancel()
+        void store.comments.move(new Map([[selected, conflict.path]]))
         selected = conflict.path
         title()
       } else if (!visible(current())) {
@@ -144,6 +145,7 @@ export function notebookSession(store: Store) {
         if (next) {
           local.cancel()
           history.move(selected, next.path)
+          void store.comments.move(new Map([[selected, next.path]]))
           selected = next.path
           cm.replaceText(next.text, 'external')
           title()

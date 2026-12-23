@@ -8,7 +8,9 @@ import { plain, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
-import { cleanPath, type Change, type Entry } from './notebook'
+import { cleanPath, type Change, type Entry, type Remark } from './notebook'
+import { remarkCard } from './remarkCard'
+import { count } from '../ui/importNotes'
 
 function element(tag: string, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -70,12 +72,13 @@ export function promptText(m: Message) {
   return last?.type === 'text' ? last.text : plain(m)
 }
 
-type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' }>
+type ChatEntry = Extract<Entry, { kind: 'message' | 'summary' | 'undo' | 'change' | 'comment' }>
 function inChat(entry: Entry): entry is ChatEntry {
   return (
     entry.kind === 'summary' ||
     entry.kind === 'undo' ||
     entry.kind === 'change' ||
+    entry.kind === 'comment' ||
     (entry.kind === 'message' && entry.message.role !== 'system')
   )
 }
@@ -88,6 +91,8 @@ function searchText(entry: ChatEntry) {
       return [...entry.paths, ...(entry.kept ?? [])].join(' ')
     case 'change':
       return [entry.path, ...changedLines(entry).map(({ text }) => text)].join('\n')
+    case 'comment':
+      return [entry.path, entry.comment.quote, entry.comment.text, entry.comment.replacement].join('\n')
   }
   const m = entry.message
   if (m.role === 'user') return promptText(m)
@@ -99,7 +104,11 @@ function searchText(entry: ChatEntry) {
 
 type Call = { row: HTMLElement; path: unknown; result: (value: string, failed: boolean) => void }
 
-export function createTranscript(root: HTMLElement, log: Entry[], openChange: (change: Change) => void) {
+export function createTranscript(
+  root: HTMLElement,
+  log: Entry[],
+  openChange: (change: Change | Remark) => void,
+) {
   const get = <T extends HTMLElement = HTMLElement>(id: string) => root.querySelector<T>(id)!
   const field = get<HTMLTextAreaElement>('textarea')
   const list = get('#chat-history'),
@@ -141,10 +150,23 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     row.className = 'chat-reasoning'
     return row
   }
+  function drawText(text: string) {
+    const article = document.createElement('article')
+    try {
+      article.innerHTML = render(text)
+        .map((block) => block.html)
+        .join('')
+    } catch {
+      article.textContent = text
+    }
+    return article
+  }
   // A saved change takes the place of the call that asked for it. Of the result
   // only a failure or a report about formulas is news.
-  function drawChange(change: Change) {
-    const card = changeCard(change, () => openChange(change))
+  function drawChange(change: Change | Remark) {
+    const open = () => openChange(change)
+    const card =
+      change.kind === 'comment' ? remarkCard(change, drawText, open) : changeCard(change, open)
     const call = [...calls.values()].find(
       ({ path }) => typeof path === 'string' && cleanPath(path) === change.path,
     )
@@ -172,12 +194,14 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
       return row
     }
     if (entry.kind === 'undo') {
-      const row = element('div', 'Undid changes to ' + entry.paths.join(', '), 'chat-event')
+      const removed = entry.comments && 'Removed ' + count(entry.comments, 'comment')
+      const undid = entry.paths.length && 'Undid changes to ' + entry.paths.join(', ')
+      const row = element('div', [undid, removed].filter(Boolean).join(' · '), 'chat-event')
       if (entry.kept)
         row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
       return row
     }
-    if (entry.kind === 'change') return drawChange(entry)
+    if (entry.kind === 'change' || entry.kind === 'comment') return drawChange(entry)
     const m = entry.message
     if (m.role === 'user') return element('div', promptText(m), 'chat-user')
     if (m.role === 'toolResult') {
@@ -197,17 +221,7 @@ export function createTranscript(root: HTMLElement, log: Entry[], openChange: (c
     const thinking = reasoning(m)
     if (thinking) row.append(thought(thinking, expanded, m.usage?.reasoning))
     const text = plain(m)
-    if (text) {
-      const article = document.createElement('article')
-      try {
-        article.innerHTML = render(text)
-          .map((block) => block.html)
-          .join('')
-      } catch {
-        article.textContent = text
-      }
-      row.append(article)
-    }
+    if (text) row.append(drawText(text))
     for (const block of m.content)
       if (block.type === 'toolCall') {
         const { path, ...rest } = block.arguments
