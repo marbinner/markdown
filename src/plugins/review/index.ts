@@ -25,6 +25,13 @@ function cardHere() {
   )
 }
 
+/** What a button in a message does. The message can outlast the plugin, which then leaves the file alone. */
+const button = (label: string, own: Book, action: () => void) => ({
+  label,
+  run() {
+    if (book === own) action()
+  },
+})
 /** Change what is in review and tell about it, with a way back. */
 function change(changes: Changes, tell: () => string) {
   if (!book) return
@@ -32,13 +39,13 @@ function change(changes: Changes, tell: () => string) {
   const first = !entriesOf(current().doc).length
   const undo = book.change(changes)
   save()
-  editor.notify(tell() + (first ? ' Start with the command “Review your cards”.' : ''), {
-    label: 'Undo',
-    run() {
+  editor.notify(
+    tell() + (first ? ' Start with the command “Review your cards”.' : ''),
+    button('Undo', book, () => {
       undo()
       save()
-    },
-  })
+    }),
+  )
 }
 
 /** Put a note or a folder in review, or take it out. */
@@ -103,21 +110,26 @@ function start(more = 0) {
   )
 }
 /** Nothing is in review, or the file that says so has another name. */
-function tellEmpty({ cardsOf }: Book) {
+function tellEmpty(book: Book) {
+  const path = pathHere()
   const moved = editor.notes().find(({ path, text }) => path !== file && isFile(text))
   if (moved)
     editor.notify(`Your cards are in ${moved.path}. Call it ${file} again to go on.`, {
       label: 'Show',
       run: () => editor.open(moved.path),
     })
-  else if (cardsOf({ path: pathHere(), text: editor.text() }).cards.length)
-    editor.notify('Nothing is in review yet. You choose what to be asked.', {
-      label: 'Add this note',
-      run: actions.note,
-    })
+  else if (book.cardsOf({ path, text: editor.text() }).cards.length)
+    editor.notify(
+      'Nothing is in review. Choose what you want to be asked.',
+      button('Add this note', book, () => {
+        book.change(choose(book.current(), path, true))
+        book.save()
+        start()
+      }),
+    )
   else
     editor.notify(
-      'Nothing is in review yet. Open a note with definitions or theorems and choose “Add this note to review”.',
+      'Nothing is in review. Open a note with definitions or theorems and choose “Add this note to review”.',
     )
 }
 

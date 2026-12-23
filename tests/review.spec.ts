@@ -71,7 +71,7 @@ test('a review runs by keyboard and ends in a readable note', async ({ page }) =
   await upload(page, { 'Measure.md': measure })
   // Nothing is asked before someone chooses it.
   await run(page, 'review')
-  await expect(toast(page)).toContainText('Nothing is in review yet')
+  await expect(toast(page)).toContainText('Nothing is in review.')
   await run(page, 'review note')
   await expect(toast(page)).toContainText('This note is in review, with 3 cards. 1 block without a name')
   await page.keyboard.press('Control+p')
@@ -237,9 +237,13 @@ test('a note, a folder or a single block goes in and out with one command', asyn
   await run(page, 'review block')
   await expect(toast(page)).toContainText('“Null set” is out of review.')
   await run(page, 'review')
-  await expect(toast(page)).toContainText('Nothing is in review yet')
+  await expect(toast(page)).toContainText('Nothing is in review.')
+  // The review that someone asked for starts, with nothing on top of it.
   await toast(page).getByRole('button', { name: 'Add this note' }).click()
-  await expect(toast(page)).toContainText('with 3 cards')
+  await expect(question(page)).toHaveText('Fatou')
+  await expect(review(page)).toContainText('3 left')
+  await expect(toast(page)).toBeEmpty()
+  await end(page)
 
   await page.keyboard.type('G')
   await run(page, 'review card')
@@ -552,6 +556,20 @@ test('a review leaves the note alone in the reading view, and ends with the plug
   await page.keyboard.press('Escape')
   await run(page, 'review')
   await expect(toast(page)).toContainText('Turn on “Review cards”')
+})
+
+test('a message that outlasts the plugin changes nothing', async ({ page }) => {
+  await open(page)
+  await upload(page, { 'Measure.md': measure })
+  await run(page, 'review')
+  await run(page, 'plugins')
+  await page.getByRole('checkbox', { name: /Review cards/ }).uncheck()
+  await page.keyboard.press('Escape')
+  await toast(page).getByRole('button', { name: 'Add this note' }).click()
+  await expect(toast(page)).toBeEmpty()
+  await page.keyboard.press('Control+o')
+  await page.getByRole('combobox').fill('Review')
+  await expect(page.locator('#results [role=option]')).toHaveText([/^Create Review\.md/])
 })
 
 test('a phone reviews with taps', async ({ browser }) => {

@@ -14,7 +14,13 @@ Write Markdown in the center of the window. In **live view**, the paragraph unde
 | Edit settings | Gear | **Ctrl ,** |
 | Back up to GitHub | Person icon | |
 
-Notes save themselves as you type. The word on the left of the bar is the mode. **TEXT** means that you can just type. **NORMAL** means that Vim is on. Press **i** to write and **Esc** to stop, or click the word to turn Vim off.
+Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to download all of them as a ZIP or to connect GitHub. **Synced** means that GitHub has them, too.
+
+Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the same words there.
+
+New to Markdown? The chapter **Writing** starts with the basics.
+
+The word on the left of the bar is the mode. **TEXT** means that you can just type. **NORMAL** means that Vim is on. Press **i** to write and **Esc** to stop, or click the word to turn Vim off.
 
 **Try asking the agent**
 
@@ -103,6 +109,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Notes that link here | | `:backlinks` |
 | File browser | Ctrl B | Space e |
 | Heading outline | Ctrl Shift O | Space m |
+| Leave the text, for example for the button in a message | Esc, then Tab | |
 | Previous or next heading, with the outline open | Alt ↑ or Alt ↓ | |
 | Agent, agent trace | Ctrl K, Ctrl Shift Enter | Space a, `:trace` |
 | Check this proof | | Space vp or `:checkproof` |
@@ -143,11 +150,41 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 
 ## Writing
 
+**The basics**
+
+| To get | Write |
+| --- | --- |
+| A heading | `# Chapter`, `## Section` or `### Part` |
+| **Bold** and *italic* text | `**bold**` and `*italic*` |
+| A list | `- First` and `- Second` on lines of their own, or `1. First` with numbers |
+| A task | `- [ ] Read chapter 3` |
+| A link | `[Fatou](Measure.md)` to a note, or `[arXiv](https://arxiv.org)` |
+| A formula | `$x^2$` in a sentence |
+| Code | `` `x = 1` `` in a sentence, or lines between two lines with ```` ``` ```` |
+
+A blank line starts a new paragraph. A table has a line for each row, and dashes below the first:
+
+```markdown
+| Space | Complete |
+| --- | --- |
+| $L^2$ | Yes |
+```
+
 **Math**
 
 Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the inline equations on the current line, in order. It highlights the one you’re editing and stays visible as you move through the surrounding text. For a display equation put `$$` on separate lines above and below the formula. The preview appears under the source.
 
 The preview stays while you type `align`, `cases`, matrices and other environments, also in lists and quotes. A small square marks what is still missing, and guesses stay out of your note. If something is wrong, a short message such as “Unknown command `\foo`” appears at the preview. In finished text, point at the red source to see the reason.
+
+For a commutative diagram, use the environment `CD` in a display equation. `@>f>>` is an arrow to the right with the name *f*, and `@VgVV` one down. `@.` stands for no arrow.
+
+```tex
+\begin{CD}
+A @>f>> B \\
+@VgVV @VVhV \\
+C @>k>> D
+\end{CD}
+```
 
 **Type math faster**
 
@@ -195,7 +232,7 @@ By Theorem \ref{thm:fatou}, ...
 - Write `> [!proof] of Lemma \ref{lem:main}` to say what you prove.
 - Put `\label{...}` in the first line, next to the name. Then `\ref{...}` shows the number and leads to the block.
 - Formulas, lists and other blocks work inside. Headings inside stay out of the outline.
-- `:theorem` inserts a block at the cursor. `:theorem lemma` picks another kind.
+- `:theorem` inserts a block at the cursor. `:theorem lemma` picks another kind. The command list also offers definition, lemma, proof and the others by name.
 - Write `> [!card] What is a Banach space?` with the answer below it to make a review card of your own. `:review card` inserts one. In the note it shows as the question and its answer.
 
 **Links and structure**
@@ -242,7 +279,7 @@ Press **Ctrl D** in the file picker to delete the highlighted note. Check the fi
 
 **Browse files**
 
-Press **Ctrl B** to show the file sidebar. When you open a note, the sidebar opens its folders and scrolls to it. Click a folder or press **Tab** to move into the sidebar. Then use **↑** and **↓** to move, **→** to open a folder and **←** to close it. **Home** and **End** jump to the first and last row. With Vim on, `h` `j` `k` `l` work too. This browser remembers the folders you open and close. In a notebook with more than 60 notes, the other folders start closed.
+Press **Ctrl B** to show the file sidebar. When you open a note, the sidebar opens its folders and scrolls to it. Click a folder or, in Vim’s normal mode, press **Tab** to move into the sidebar. Without Vim, press **Esc** and then **Shift Tab**. If the outline is open, that comes first. Then use **↑** and **↓** to move, **→** to open a folder and **←** to close it. **Home** and **End** jump to the first and last row. With Vim on, `h` `j` `k` `l` work too. This browser remembers the folders you open and close. In a notebook with more than 60 notes, the other folders start closed.
 
 Right-click a note or folder, press and hold it on a touch screen, or use the **…** button on its row to create a note there, rename, move, export or delete it. From the keyboard, press **F2** to rename and **Del** to delete the selected row. With Vim on, use `r` and `d`, `n` for a new note there and `m` for the menu.
 
@@ -258,7 +295,7 @@ Edits save locally as you type. **Ctrl S** requests an immediate save and sync i
 
 If the status reads **Save failed**, keep the window open and press **Ctrl S** to try again, or export a copy. If you close the window anyway, the editor tries to restore the text the next time you open it.
 
-You can edit the same note on two devices. If the edits touch different parts, sync combines them and tells you. If they touch the same or neighboring lines, the bottom bar shows **Conflict**. Click it, or run **Review conflicting notes**, to see both versions with their differences. Keep one, keep both as separate notes, or edit your version and save the result. Closing the review settles nothing, and the recovery list keeps the version you leave out.
+You can edit the same note on two devices. If the edits touch different parts, sync combines them and tells you. If they touch the same or neighboring lines, the bottom bar shows **Conflict**. Click it, choose **Review** in the message, or run **Review conflicting notes**, to see both versions with their differences. Keep one, keep both as separate notes, or edit your version and save the result. Closing the review settles nothing, and the recovery list keeps the version you leave out.
 
 If most of your notes disappear from GitHub at once, sync stops and the bottom bar shows **Sync paused**. Open it to keep your notes and save them to GitHub again, or to remove them from this device too.
 
@@ -268,7 +305,7 @@ The editor can ask you what your notes say, just before you forget it. Every def
 
 You choose what to review. `:review note` adds the open note, `:review folder` its folder and `:review block` only the block at the cursor. The same command takes it out again and keeps your answers. Notes that you add to a chosen folder later are in review, too.
 
-`:review` starts. Press **Space** to see the answer, then grade yourself with **1** (again), **2** (hard), **3** (good) or **4** (easy). Each button says when the card comes back. **Space** also scrolls a long answer and then shows the proof. Press **e** to open the note at the block, **u** to take back the last answer and **Esc** to stop at any time. On a phone, tap the buttons. You get up to ten new cards a day and can ask for more at the end. A new day starts at four in the morning.
+`:review` starts. The first time, it offers to add the open note. Press **Space** to see the answer, then grade yourself with **1** (again), **2** (hard), **3** (good) or **4** (easy). Each button says when the card comes back. **Space** also scrolls a long answer and then shows the proof. Press **e** to open the note at the block, **u** to take back the last answer and **Esc** to stop at any time. On a phone, tap the buttons. You get up to ten new cards a day and can ask for more at the end. A new day starts at four in the morning.
 
 Your choices and answers are in the note `Review.md`, with one line for each card, so they sync and are backed up like everything else. You can review on several devices, and the answers come together. Cards keep their answers when you edit, rename or move them. If you delete a block, its line stays for 30 days in case you bring it back. If you edit `Review.md` by hand and a line can’t be read, the line stays there and the next review tells you about it. Keep the name of the note, since the editor looks for it there.
 
@@ -308,7 +345,7 @@ Each note the agent changes appears in chat as a short diff. Click the note name
 
 Place the cursor in a proof and choose **Check this proof** with **Ctrl P**, press **Space vp** or type `/check-proof` in chat. The agent goes through the proof step by step, looks up definitions and earlier results in your notes, and leaves a comment next to each passage where it found something. The answer in chat is a short verdict.
 
-It checks the selected text if there is any, or else the proof at the cursor together with the statement it proves, or else the section. Add what you want to know after the command, as in `:checkproof Is the bound sharp?` The agent cannot change your notes during a check. It can be wrong, so read its comments as you would those of a colleague.
+It checks the selected text if there is any, or else the proof at the cursor together with the statement it proves, or else the section. Add what you want to know after the command, as in `:checkproof Is the bound sharp?` The agent cannot change your notes or settings during a check. It can be wrong, so read its comments as you would those of a colleague.
 
 To change what the agent looks for, choose **Change how proofs are checked** with **Ctrl P**. This opens the note `Prompts/Check proof.md`. Delete it to go back to the original.
 
@@ -322,7 +359,7 @@ Comments follow their passage while you edit. If the passage changes, the commen
 
 Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.
 
-The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
 
 **Saved prompts**
 
