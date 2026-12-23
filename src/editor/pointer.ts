@@ -1,4 +1,4 @@
-import { EditorSelection, EditorState, Transaction, type Line } from '@codemirror/state'
+import { EditorSelection, type EditorState, type Line } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { withMarks } from './align'
 import { blockText, offsetAt, placeOf, showsText, sourceOf, type BlockText } from './blockText'
@@ -29,12 +29,6 @@ export function longPress({ selection }: EditorState) {
   return el?.closest('.rendered-block') ? native : undefined
 }
 
-// CodeMirror can take it for a move of the cursor.
-const keepLongPress = EditorState.transactionFilter.of((tr) => {
-  const read = tr.annotation(Transaction.userEvent) === 'select' && !tr.scrollIntoView
-  return read && longPress(tr.startState) ? [] : tr
-})
-
 const highlight = 'rendered-selection'
 const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
 
@@ -43,7 +37,7 @@ const lineMark = /^(?:[\s>]|(?:[-*+]|\d+[.)]|#+) )*/
 // under the pointer. The blocks only turn into source when the button is up, so
 // that nothing moves on the way.
 class Pointer {
-  private readonly view: EditorView
+  readonly view: EditorView
   private press?: AbortController
   /** Where the button went down. */
   private start?: Place
@@ -272,15 +266,17 @@ export const pointer = ViewPlugin.fromClass(Pointer, {
     copy(event) {
       return this.copy(event)
     },
+    // The browser's own search selects what it finds, also in rendered text.
+    focus() {
+      if (!this.touch) longPress(this.view.state)?.removeAllRanges()
+    },
     // Let text and files drop on rendered text.
     dragover(event) {
       return !!this.placeAt(event)
     },
   },
-  provide: () => [
-    keepLongPress,
+  provide: () =>
     EditorView.editorAttributes.of((view) =>
       onRendered(view.state) ? { class: 'cm-rendered-selection' } : null,
     ),
-  ],
 })

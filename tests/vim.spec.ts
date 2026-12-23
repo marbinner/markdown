@@ -41,6 +41,62 @@ test('o and O never take away what is there, as Enter does at an empty item', as
   await check(page, '> [!proof]\n> - a\n>\n> E‸nd', 'O', '> [!proof]\n> - a\n>\n> x‸\n> End')
 })
 
+test('a new line inside an item keeps the item whole and the numbers below', async ({ page }) => {
+  await open(page)
+  // The equation stays with its item.
+  const proof = (text: string) => text.replace('…', '\n   $$\n   y\n   $$\n2. c')
+  await check(page, proof('1. a‸…'), 'o', proof('1. a\n   x‸…'))
+  await check(page, '1. a\n   b‸\n2. c', 'o', '1. a\n   b\n   x‸\n2. c')
+  await check(page, '> 1. a\n>    b‸\n> 2. c', 'O', '> 1. a\n>    x‸\n>    b\n> 2. c')
+  await check(page, '1. a\n\n   b‸\n2. c', 'O', '1. a\n\n   x‸\n   b\n2. c')
+  await check(page, '1. a\n   - [x] b‸\n2. c', 'O', '1. a\n   - [ ] x‸\n   - [x] b\n2. c')
+  await check(page, '- a‸\n  - b\n- c', 'o', '- a\n- x‸\n  - b\n- c')
+  // Also after a blank line, and with tabs.
+  await check(
+    page,
+    '1. a‸\n\n   $$\n   y\n   $$\n\n2. c',
+    'o',
+    '1. a\n   x‸\n\n   $$\n   y\n   $$\n\n2. c',
+  )
+  await check(page, '1. a‸\n\t$$\n\ty\n\t$$\n2. c', 'o', '1. a\n\tx‸\n\t$$\n\ty\n\t$$\n2. c')
+  await check(page, '-\ta‸\n\tb\n- c', 'o', '-\ta\n\tx‸\n\tb\n- c')
+  await check(page, '- a‸\n\nb', 'o', '- a\n- x‸\n\nb')
+  // Enter counts only what is a new item.
+  for (const [before, after] of [
+    ['1. a\n   $$\n   b‸\n   $$\n2. c', '1. a\n   $$\n   b\n   x‸\n   $$\n2. c'],
+    ['1. a\n   b‸\n2. c', '1. a\n   b\n   x‸\n2. c'],
+    ['1. a‸\n2. c', '1. a\n2. x‸\n3. c'],
+    ['1. a\n2. b\n3. ‸\n4. c', '1. a\n2. b\nx‸\n3. c'],
+    // An empty row of the equation is still in the item.
+    ['1. a\n   $$\n   ‸\n   $$\n2. c', '1. a\n   $$\n   \n   x‸\n   $$\n2. c'],
+    ['1. a\n   b\n   ‸\n   $$\n   y\n   $$\n2. c', '1. a\n   b\nx‸\n   $$\n   y\n   $$\n2. c'],
+  ]) {
+    await put(page, before)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('x')
+    expect(await written(page), JSON.stringify(before)).toBe(after)
+  }
+  // Blank lines between the items do not belong into an equation.
+  const loose = (row: string) => `1. a\n\n2. b\n\n   $$\n   y${row}\n   $$\n\n3. c`
+  await check(page, loose('‸'), 'o', loose('\n   x‸'))
+})
+
+test('a new line above a theorem leaves the theorem whole', async ({ page }) => {
+  await open(page)
+  const theorem = '> [!lemma] Fa‸tou\n> Let'
+  const after = theorem.replace('‸', '')
+  await check(page, 'a\n\n' + theorem, 'O', 'a\n\nx‸\n' + after)
+  await check(
+    page,
+    '1. a\n\n   > [!lemma] F‸\n   > Let',
+    'O',
+    '1. a\n\n   x‸\n   > [!lemma] F\n   > Let',
+  )
+  await check(page, '1. a\n   > [!lemma] F‸\n   > Let', 'O', '1. a\n   x‸\n   > [!lemma] F\n   > Let')
+  await check(page, '1. a‸\n   > [!lemma] F\n   > Let', 'o', '1. a\n   x‸\n   > [!lemma] F\n   > Let')
+  await check(page, 'a\n\n> q‸\n> r', 'O', 'a\n\n> x‸\n> q\n> r')
+})
+
 test('counts, a dot and undo work with o and O in a list', async ({ page }) => {
   await open(page)
   await put(page, '- a‸b')
@@ -78,12 +134,30 @@ test('Vim repeats Enter and Backspace in a list as keys, not as what they wrote'
   await page.keyboard.press('Escape')
   await type(page, 'o<Backspace>x<Escape>.')
   expect(await text(page)).toBe('- a\n  x\nx\n- b')
+
+  // One undo takes back all of a dot, a count or a macro.
+  const once = '1. a\n2. x\n3. y\n4. b\n5. c'
+  expect(await write('ox<Enter>y<Escape>5.')).toContain('\n13. y\n')
+  await page.keyboard.type('u')
+  expect(await text(page)).toBe(once)
+  expect(await write('qqox<Enter>y<Escape>q@qu')).toBe(once)
+  // The register of the last insert holds what someone typed.
+  expect(await write('ox<Enter>(y)<Escape>Go<Control+r>.<Escape>')).toContain('5. c\n6. x\n(y)')
+  // A macro knows which of o and O it repeats, whatever came last.
+  await put(page, '- a\n  - b\n- c‸\n  - d')
+  await page.keyboard.press('Escape')
+  await type(page, 'qqox<Escape>qGOz<Escape>gg@q')
+  expect(await text(page)).toBe('- a\n- x\n  - b\n- c\n- x\n  - z\n  - d')
 })
 
 test('a line break replaces a selection also in a list, and nothing changes while reading', async ({
   page,
 }) => {
   await open(page)
+  await put(page, '- ‸abc\n- def')
+  await page.keyboard.press('Escape')
+  await type(page, '0ll<Control+v>jr<Enter>')
+  expect(await text(page)).toBe('- \nbc\n- \nef')
   await put(page, '- one ‸AND two')
   await page.keyboard.press('Escape')
   await type(page, 'lviwr<Enter>')
@@ -119,6 +193,8 @@ test('a new row of an equation does not start like the list that the last one lo
 })
 
 test('Vim says in plain words what it cannot find, and screen readers hear it', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', ({ message }) => errors.push(message))
   await open(page)
   await page.keyboard.press('Control+f')
   const field = page.getByRole('textbox', { name: 'Find in this note' })
@@ -167,9 +243,19 @@ test('Vim says in plain words what it cannot find, and screen readers hear it', 
   await page.keyboard.type(':review note\n')
   const undo = toast(page).getByRole('button', { name: 'Undo' })
   await expect(undo).toBeVisible()
-  await page.keyboard.type('/qqq\n')
-  await expect(panel(page)).toHaveText('No match for “qqq”')
-  await expect(undo).toBeVisible()
+  // What Vim says goes below it, once.
+  for (const [typed, said] of [
+    ['/qqq', 'No match for “qqq”'],
+    [':%s/(a/y/', 'Vim cannot read “%s/(a/y/”.'],
+    ['/\\alpha', 'Vim cannot read “\\alpha”.'],
+  ]) {
+    await page.keyboard.type(typed + '\n')
+    await expect(toast(page).locator('p')).toContainText(said)
+    await expect(toast(page)).toContainText('This note is in review')
+    await expect(undo).toBeVisible()
+    await expect(panel(page)).toHaveCount(0)
+  }
+  expect(errors).toEqual([])
 })
 
 test('Vim still records and repeats keys, and asks before it replaces text', async ({ page }) => {

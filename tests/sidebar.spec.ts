@@ -142,7 +142,7 @@ test('a growing notebook keeps only the folders open that were opened by hand', 
   await expect(row(page, 'Note 59.md')).toBeVisible()
   await expect(row(page, 'Algebra/One.md')).toBeVisible()
   await expect(row(page, 'Topology/Two.md')).toBeHidden()
-  // Firefox would wait with the question whether to leave before all is saved.
+  // Playwright's Firefox stops for a minute after a page that closes while it saves.
   await expect(page.locator('#toast')).toHaveText('Imported 60 notes')
 })
 

@@ -41,6 +41,16 @@ export function notify(message: string, action?: { label: string; hint?: string;
   // Leave enough time to read a long message.
   toastTimer = window.setTimeout(expire, Math.max(action ? 12000 : 4300, message.length * 70))
 }
+/** A message with a button is still of use, so this one goes below it. */
+export function alsoNotify(message: string) {
+  if (!toast.querySelector('button')) return notify(message)
+  toast.querySelector('p')?.remove()
+  const more = document.createElement('p')
+  more.textContent = message
+  toast.append(more)
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(expire, 12000)
+}
 function small(text: string) {
   const el = document.createElement('small')
   el.textContent = text

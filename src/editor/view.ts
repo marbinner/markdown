@@ -3,6 +3,7 @@ import {
   type EditorState,
   type SelectionRange,
   type Transaction,
+  type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView, type EditorViewConfig } from '@codemirror/view'
 import { liveBlocks } from './live'
@@ -37,9 +38,22 @@ export class MarkdownView extends EditorView {
       if (!longPress(this.state)) updateSelection.apply(docView, args)
     }
   }
+  // CodeMirror can take that selection for a move of the cursor. What it reads
+  // from the page comes like this, and commands come with a transaction.
+  override dispatch(...specs: (Transaction | readonly Transaction[] | TransactionSpec)[]) {
+    const [read] = specs as (TransactionSpec | undefined)[]
+    if (read?.userEvent === 'select' && !read.scrollIntoView && longPress(this.state)) return
+    super.dispatch(...(specs as TransactionSpec[]))
+  }
+  // Browsers do not type at the cursor as long as something else is selected.
+  override focus() {
+    longPress(this.state)?.removeAllRanges()
+    super.focus()
+  }
   override update(transactions: readonly Transaction[]) {
-    // The cursor goes elsewhere on purpose.
-    if (transactions.some((tr) => tr.selection)) longPress(this.state)?.removeAllRanges()
+    // The cursor goes elsewhere on purpose, and not only with the page of a reader.
+    if (transactions.some((tr) => tr.selection && !tr.isUserEvent('select.follow')))
+      longPress(this.state)?.removeAllRanges()
     super.update(transactions)
   }
   // CodeMirror sees a rendered block as one piece. Look inside it.

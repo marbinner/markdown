@@ -1,5 +1,5 @@
 import type { CodeMirror } from '@replit/codemirror-vim'
-import { notify } from '../ui/ui'
+import { alsoNotify } from '../ui/ui'
 
 function unreadable(typed: string) {
   const pattern = typed ? `“${typed}”` : 'this pattern'
@@ -21,16 +21,6 @@ const words: [RegExp, string][] = [
   [/^Error: /, ''],
 ]
 
-/** Vim throws a pattern that it cannot read. The field with the pattern has to close. */
-function understand(run: () => void, text: string) {
-  try {
-    run()
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error
-    notify(unreadable(text))
-  }
-}
-
 const prompts: Record<string, string> = {
   '/': 'Find in this note',
   '?': 'Find backwards in this note',
@@ -48,13 +38,17 @@ export function plainMessages(cm: CodeMirror) {
     // Lists, such as the one of :registers, need more room and time.
     if (!options.duration || said.includes('\n')) return show(template, options)
     const message = words.reduce((text, [vim, plain]) => text.replace(vim, plain), said)
-    if (message && document.querySelector('#toast button')) {
-      // The message with a button is still of use.
-      template.textContent = message
-      return show(template, options)
-    }
-    if (message) notify(message)
+    if (message) alsoNotify(message)
     return () => {}
+  }
+  /** Vim throws a pattern that it cannot read. Its field still has to work and to close. */
+  function understand(run: () => void, typed?: string) {
+    try {
+      run()
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+      if (typed !== undefined) alsoNotify(unreadable(typed))
+    }
   }
   const ask = cm.openDialog.bind(cm)
   cm.openDialog = (template, callback, options) => {
@@ -66,6 +60,11 @@ export function plainMessages(cm: CodeMirror) {
       // The hint says which kind of regular expressions Vim uses.
       template.children[1]?.remove()
     }
-    return ask(template, (text: string) => understand(() => callback?.(text), text), options)
+    // Vim also searches while someone is still typing the pattern.
+    const { onKeyUp } = options
+    return ask(template, (text: string) => understand(() => callback?.(text), text), {
+      ...options,
+      onKeyUp: onKeyUp && ((...args: unknown[]) => understand(() => onKeyUp(...args))),
+    })
   }
 }

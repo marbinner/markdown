@@ -1,7 +1,14 @@
+import { insertNewlineAndIndent } from '@codemirror/commands'
 import { getIndentUnit } from '@codemirror/language'
-import type { Transaction, TransactionSpec } from '@codemirror/state'
+import type { StateCommand, Transaction, TransactionSpec } from '@codemirror/state'
 import { runScopeHandlers, type Command, type EditorView } from '@codemirror/view'
-import { CodeMirror, getCM, Vim, type InsertModeChanges } from '@replit/codemirror-vim'
+import {
+  CodeMirror,
+  getCM,
+  Vim,
+  type InsertModeChanges,
+  type InsertModeKey,
+} from '@replit/codemirror-vim'
 
 /** Whether keys put text into the note: in insert mode, or with Vim off. */
 export function inserting(view: EditorView) {
@@ -52,7 +59,7 @@ function steps({ changes, startState, newDoc, newSelection }: Transaction) {
     ...press('Backspace', backspaces),
     ...press('Delete', to - cursor),
     newDoc.sliceString(start, head),
-    [behind, behind.length],
+    Object.assign([behind, behind.length], { toString: () => '' }),
   ].filter((step) => step !== '' && !(Array.isArray(step) && !behind)) as InsertModeChanges['changes']
 }
 
@@ -92,6 +99,21 @@ export function edit(view: EditorView, spec: TransactionSpec, pressed = false) {
   record(steps(tr).slice(Number(pressed)))
 }
 
+// The register with what someone typed last joins the steps to a text.
+Vim.InsertModeKey.prototype.toString = function (this: InsertModeKey) {
+  return this.keyName === 'Enter' ? '\n' : ''
+}
+
+/** Make a change for Vim. One undo takes back everything that 3o or a dot has done. */
+export function change(
+  { cm6: view, curOp }: CodeMirror,
+  { changes, selection }: Pick<Transaction, 'changes' | 'selection'>,
+) {
+  // This is how Vim itself marks the first one.
+  const start = curOp && !curOp.lastChange ? '.start' : ''
+  view.dispatch({ changes, selection, scrollIntoView: true, userEvent: 'input.type.compose' + start })
+}
+
 // Vim can only repeat the keys in this table.
 CodeMirror.keys.Enter = ({ cm6 }: CodeMirror) =>
   runScopeHandlers(cm6, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
@@ -101,8 +123,12 @@ CodeMirror.keys.Enter = ({ cm6 }: CodeMirror) =>
  * numbers below. Vim would repeat all that as text, so let it press the key again.
  */
 export const pressAgain =
-  (key: 'Enter' | 'Backspace', command: Command): Command =>
+  (key: 'Enter' | 'Backspace', command: StateCommand): Command =>
   (view) => {
+    if (repeating()) {
+      const target = { state: view.state, dispatch: (tr: Transaction) => change(getCM(view)!, tr) }
+      return command(target) || (key === 'Enter' && insertNewlineAndIndent(target))
+    }
     if (!learns(view)) return command(view)
     const done = unrecorded(() => command(view))
     // It records a Backspace itself.

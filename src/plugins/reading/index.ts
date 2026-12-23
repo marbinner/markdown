@@ -74,13 +74,13 @@ function follow(view: EditorView) {
   const { state, scrollDOM, contentDOM } = view
   const { empty, head } = state.selection.main
   const { top, bottom } = scrollDOM.getBoundingClientRect()
-  if (!empty || bottom <= top || longPress(state)) return
+  if (!empty || bottom <= top) return
   const here = view.lineBlockAt(head)
   const start = view.documentTop
   if (start + here.bottom > top && start + here.top < bottom) return
   const x = contentDOM.getBoundingClientRect().left + 30
   const anchor = view.posAtCoords({ x, y: (top + bottom) / 2 }, false)
-  view.dispatch({ selection: { anchor } })
+  view.dispatch({ selection: { anchor }, userEvent: 'select.follow' })
 }
 
 // The browser puts its own cursor beside a block that is drawn again, and
@@ -117,6 +117,8 @@ function reader(editor: PluginEditor) {
       update: ({ selectionSet }) => void (selectionSet && update()),
       destroy() {
         clearTimeout(timer)
+        // The keyboard would write nowhere as long as something else is selected.
+        longPress(view.state)?.removeAllRanges()
         el.remove()
         view.dom.removeEventListener('keydown', press, true)
         view.scrollDOM.removeEventListener('scroll', scrolled)

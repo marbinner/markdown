@@ -71,6 +71,16 @@ aside {
   gap: 12px;
   width: max-content;
 }
+#toast:has(p) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+#toast p {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--bg) 25%, transparent);
+}
 #toast button {
   flex: none;
   padding: 3px 8px;
