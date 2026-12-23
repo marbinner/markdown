@@ -161,7 +161,7 @@ test('two windows keep what the other one saves in the settings', async ({ page,
   const field = page.locator('#config-form textarea')
   const value = JSON.parse(await field.inputValue())
   value.macros.push('\\pair = \\mathbb{P}')
-  value.keys.copy = 'zc'
+  value.keys.theme = 'zc'
   await field.fill(JSON.stringify(value))
   await page.keyboard.press('Control+s')
   await expect(page.locator('dialog')).toBeHidden()
@@ -170,12 +170,9 @@ test('two windows keep what the other one saves in the settings', async ({ page,
   await other.keyboard.type('Go$\\pair$')
   await expect(other.locator('.inline-math-preview .mathbb')).toHaveText('P')
   await other.keyboard.press('Escape')
-  await other.keyboard.type(' zc')
-  await expect(other.locator('#toast')).toContainText(/copied/i)
   await other.keyboard.press('Control+b')
   await expect(other.locator('aside')).toBeVisible()
-  await other.keyboard.type(':theme')
-  await other.keyboard.press('Enter')
+  await other.keyboard.type(' zc')
   await expect.poll(() => config(page)).toEqual({ ...value, theme: 'dark', sidebar: true })
   // The theme goes along, but every window has its own panels.
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
