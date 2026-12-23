@@ -223,14 +223,21 @@ function wrap(state: EditorState, typed: string): TransactionSpec | undefined {
   })
 }
 
-const android = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent)
-function type(view: EditorView, from: number, to: number, typed: string) {
-  const { state } = view
-  const { main, ranges } = state.selection
+export const android = typeof navigator !== 'undefined' && /Android/.test(navigator.userAgent)
+
+/** Whether someone types a character at the cursor, so that an edit may go along with it. */
+export function plainTyping(view: EditorView, from: number, to: number, typed: string) {
+  const { main } = view.state.selection
   // Input methods own the text around the cursor until they are done.
   if (android ? view.composing : view.compositionStarted) return false
-  if (typed.length !== 1 || from !== main.from || to !== main.to || state.readOnly || !inserting(view))
-    return false
+  const here = typed.length === 1 && from === main.from && to === main.to
+  return here && !view.state.readOnly && inserting(view)
+}
+
+function type(view: EditorView, from: number, to: number, typed: string) {
+  if (!plainTyping(view, from, to, typed)) return false
+  const { state } = view
+  const { main, ranges } = state.selection
   const spec = !main.empty
     ? wrap(state, typed)
     : ranges.length === 1

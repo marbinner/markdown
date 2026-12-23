@@ -66,6 +66,7 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Document outline        | The headings of the note beside the text                                                                                               |
 | Math editing            | Formula colors in the source and a preview while you type                                                                              |
+| Math shorthands         | In formulas, `x,.` for bold, `xhat` for accents, `Rbb` and `Lcal`, `...` for dots and quotes for words. See Writing                    |
 | Fast math typing        | Suggestions for TeX commands, environments and labels, closing marks, **Tab** through arguments and the Vim text objects `i$` and `a$` |
 | Macros note             | TeX macros from the note `Macros.md`, opened with `:macros`                                                                            |
 | Theorems and notes      | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one                                                             |
@@ -199,6 +200,23 @@ C @>k>> D
 - Type `\eqref{` or `\ref{` to choose a label. Those of this note come first, then those of your other notes.
 - With Vim on, `o` and `O` go on with a list, a quote or a theorem, as **Enter** does. Between an item and its next lines, such as an equation, they add a line to that item.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
+
+**Shorthands in formulas**
+
+These work only inside formulas. Text, code, labels and what stands in `\text{}` stay as you type them.
+
+| Type                                              | Get                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------------- |
+| `x,.` or `x.,`                                    | $\mathbf{x}$, and $\boldsymbol{\alpha}$ for a Greek letter          |
+| `xhat`, `xbar`, `xtilde`, `xvec`, `xdot`, `xddot` | $\hat{x}$, $\bar{x}$, $\tilde{x}$, $\vec{x}$, $\dot{x}$, $\ddot{x}$ |
+| `Rbb`, `Lcal`                                     | $\mathbb{R}$, $\mathcal{L}$, with any capital letter                |
+| `...`                                             | $\dots$                                                             |
+| `x_"max"`                                         | $x_\text{max}$                                                      |
+
+- They go together: `x,.hat` gives $\hat{\mathbf{x}}$. A letter keeps its index, so `x_1,.` gives $\mathbf{x}_1$. Lists such as `x_1,...,x_n` stay as they should be.
+- The first quote starts ordinary text and the second one leaves it. With Vim off, select a part of a formula and type a quote to turn it into text.
+- **Backspace** or undo right after a shorthand gives back what you typed. To keep `f(x,.)` as it is, type a space after the comma.
+- To turn them all off, open `:plugins` and clear **Math shorthands**.
 
 **References and macros**
 

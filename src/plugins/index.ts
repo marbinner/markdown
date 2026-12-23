@@ -12,6 +12,7 @@ import { paste } from './paste'
 import { photo } from './photo'
 import { reading } from './reading'
 import { reviews } from './review'
+import { shorthands } from './shorthands'
 import { spellcheck } from './spellcheck'
 import { tasks } from './tasks'
 import { templates } from './templates'
@@ -25,6 +26,8 @@ export const plugins: Plugin[] = [
   outline,
   reading,
   math,
+  // Before tex, so that Backspace takes back a whole shorthand.
+  shorthands,
   tex,
   macros,
   theorems,
