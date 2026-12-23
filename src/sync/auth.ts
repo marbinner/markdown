@@ -1,10 +1,9 @@
 import { base64url, credentials, SignInRequired, type Session } from './github'
-import { callbackUrl, clientId } from '../../worker/public'
+import { callbackUrl, clientId, signInService } from '../../worker/public'
 
 const callback = location.origin + import.meta.env.BASE_URL
 const gateway =
-  import.meta.env.VITE_AUTH_URL?.replace(/\/$/, '') ||
-  (callback === callbackUrl ? 'https://markdown-auth.marbinner.workers.dev' : '')
+  import.meta.env.VITE_AUTH_URL?.replace(/\/$/, '') || (callback === callbackUrl ? signInService : '')
 const client = import.meta.env.VITE_CLIENT_ID || clientId
 export const configured = !!(gateway && client)
 

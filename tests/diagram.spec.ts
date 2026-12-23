@@ -51,6 +51,15 @@ for (const direction of ['LR', 'TD', 'RL', 'BT'])
     expect(crosses(arrows.AC, boxes.B)).toBe(false)
   })
 
+test('arrows from two boxes that skip a step go around the box between, too', async ({ page }) => {
+  await open(page)
+  const steps = ['A --> C', 'A --> D', 'B --> C', 'B --> D', 'C --> D', 'C --> E']
+  await put(page, `\`\`\`mermaid\nflowchart TD\n  ${steps.join('\n  ')}\n\`\`\`\n\n‸End`)
+  await expect(page.locator('img.diagram')).toBeVisible()
+  const { boxes, arrows } = await drawn(page)
+  for (const arrow of [arrows.AD, arrows.BD]) expect(crosses(arrow, boxes.C)).toBe(false)
+})
+
 test('arrows to boxes side by side leave as one', async ({ page }) => {
   await open(page)
   await put(page, '```mermaid\nflowchart TD\n  A --> B\n  A --> C\n  A --> D\n```\n\n‸End')

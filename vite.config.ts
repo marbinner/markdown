@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { defineConfig, type Plugin } from 'vite'
+import { signInService } from './worker/public.ts'
 
 // For problem reports. The last commit that changed the app, so that the same
 // app always gives the same files.
@@ -36,7 +37,7 @@ export function policy(): Plugin {
     name: 'policy',
     apply: 'build',
     configResolved({ env }) {
-      signIn = new URL(env.VITE_AUTH_URL || 'https://markdown-auth.marbinner.workers.dev').origin
+      signIn = new URL(env.VITE_AUTH_URL || signInService).origin
     },
     transformIndexHtml() {
       const content = [
@@ -59,16 +60,19 @@ export function policy(): Plugin {
 }
 
 /**
- * beautiful-mermaid draws the arrows from or to one box as a bundle, straight to
- * the nearest layer. An arrow that skips a layer then runs behind the box in
- * between. Leave the arrows to the layout if their boxes are in different layers.
+ * beautiful-mermaid draws the arrows from or to one box as a bundle that turns
+ * only once. If they pass another box on the way, they can run behind it. The
+ * layout has found a way around by then, so leave those arrows as they are.
  */
 export function diagramArrows(): Plugin {
-  const bundle = /const (targets|sources) = forward\.map\(.*\);/g
-  const apart = `
-function apart(ends, isHorizontal) {
-  const spans = ends.map(({ node: { x, y, width, height } }) => isHorizontal ? [x, x + width] : [y, y + height]);
-  return Math.max(...spans.map(([start]) => start)) > Math.min(...spans.map(([, end]) => end));
+  const bundle = /const (?:targets|sources) = forward\.map\(.*\);/g
+  const passing = `
+function passing(arrows, boxes, isHorizontal) {
+  const span = ({ x, y, width, height }) => isHorizontal ? [x, x + width] : [y, y + height];
+  const ends = boxes.filter(({ id }) => arrows.some(({ source, target }) => id === source || id === target)).map(span);
+  const from = Math.min(...ends.map(([, end]) => end));
+  const to = Math.max(...ends.map(([start]) => start));
+  return boxes.map(span).some(([start, end]) => from < start && end < to);
 }`
   return {
     name: 'diagram-arrows',
@@ -76,7 +80,7 @@ function apart(ends, isHorizontal) {
       if (!/beautiful-mermaid\/dist\/index\.js/.test(id)) return
       if (code.match(bundle)?.length !== 2)
         this.error('beautiful-mermaid has changed. See whether an arrow still hides behind a box.')
-      return code.replace(bundle, '$& if (apart($1, isHorizontal)) continue;') + apart
+      return code.replace(bundle, '$& if (passing(forward, nodes, isHorizontal)) continue;') + passing
     },
   }
 }
