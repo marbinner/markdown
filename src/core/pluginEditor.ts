@@ -4,12 +4,13 @@ import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
 import type { preview } from '../editor/preview'
 import { labelsOutside } from '../notebook/labels'
+import { combiners, type Combine } from '../notebook/merge'
 import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
 import type { Block } from '../render/render'
 import { picker } from '../search/picker'
-import { $, dialog, notify } from '../ui/ui'
+import { $, dialog, modal, notify } from '../ui/ui'
 import { saveSettings, settings } from './config'
 import { editorEvents } from './events'
 import { defineMacros } from './macros'
@@ -29,12 +30,13 @@ type Host = {
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
+  putNote: (path: string, text: string) => void
   command: (name: string, arg?: string) => void
 }
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
-export function pluginEditors({ cm, session, store, live, openNote, addNote, command }: Host) {
+export function pluginEditors({ cm, session, store, live, openNote, addNote, putNote, command }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
 
@@ -46,6 +48,8 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
 
   function create(scope: Scope, refresh: () => void) {
     scope(() => defineMacros(scope, []))
+    let closeDialog = () => {}
+    scope(() => closeDialog())
     return {
       // Read
       position: cm.position,
@@ -90,6 +94,13 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
         const path = noteName(name)
         if (visible(store.notes.get(path))) openNote(path)
         else addNote(path, text, options)
+      },
+      /** Write a note that the plugin keeps, without opening it. */
+      save: putNote,
+      /** Combine the versions of two devices of such a note, where comparing lines is not enough. */
+      combine(path: string, how: Combine) {
+        combiners.set(path, how)
+        scope(() => combiners.delete(path))
       },
       run: command,
       /**
@@ -180,6 +191,25 @@ export function pluginEditors({ cm, session, store, live, openNote, addNote, com
             },
           },
         )
+      },
+      /** Show something in a dialog until it closes. Returns a function that does that. */
+      dialog(title: string, content: HTMLElement, closed?: () => void) {
+        modal(title)
+        $('#body').append(content)
+        const close = () => {
+          if (content.isConnected) dialog.close()
+        }
+        const stop = new AbortController()
+        const { signal } = stop
+        function end() {
+          // The dialog before this one can be late to tell that it has closed.
+          if (content.isConnected) return
+          stop.abort()
+          closed?.()
+        }
+        dialog.addEventListener('close', end, { signal })
+        closeDialog = close
+        return close
       },
       /** Add a short text to the bar at the bottom. */
       status(id: string): Pick<HTMLElement, 'textContent'> {

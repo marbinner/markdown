@@ -1,4 +1,4 @@
-import { merge } from '../notebook/merge.ts'
+import { combiners, merge } from '../notebook/merge.ts'
 import { availableName, type Note } from '../notebook/notebook.ts'
 
 // Bring the notebook and the repository together. Timing, retries and sign-in
@@ -145,10 +145,12 @@ export async function reconcile(
       const dirty = !!local.deleted || local.text !== text
       await apply({ ...local, ...arrived, base: sha, dirty })
     } else if (local && edited(local) && (!sha || local.text !== text)) {
-      const combined = original === undefined ? undefined : merge(original, local.text, text)
+      const own = sha ? combiners.get(path)?.(original, local.text, text) : undefined
+      const combined = own ?? (original === undefined ? undefined : merge(original, local.text, text))
       if (combined !== undefined) {
         const dirty = combined !== text
-        if (dirty && combined !== local.text) merged.push(path)
+        // Nobody wrote the notes that a plugin combines, so there is nothing to tell.
+        if (dirty && combined !== local.text && own === undefined) merged.push(path)
         await apply({ ...local, text: combined, base: sha, sent: undefined, dirty })
         continue
       }

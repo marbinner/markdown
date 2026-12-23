@@ -100,6 +100,7 @@ export async function start() {
     live,
     openNote: (...args) => openNote(...args),
     addNote: (...args) => add(...args),
+    putNote: (...args) => book.put(...args),
     command,
   })
   const host = pluginHost({

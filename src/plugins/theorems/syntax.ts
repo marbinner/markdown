@@ -7,8 +7,8 @@ const counted = new Set(
   'theorem lemma proposition corollary definition example exercise conjecture axiom'.split(' '),
 )
 // [!word] and a name, up to the end of the line. Obsidian adds - or + to fold.
-const opening = /^\[!(\p{L}[\p{L}\p{M}\p{N} -]*)\][-+]?(?:[ \t]+(.*))?(?:\n|$)/u
-const label = /\\label\s*\{([^{}\n]+)\}/
+export const opening = /^\[!(\p{L}[\p{L}\p{M}\p{N} -]*)\][-+]?(?:[ \t]+(.*))?(?:\n|$)/u
+export const label = /\\label\s*\{([^{}\n]+)\}/
 const closing = /^(?:paragraph|list_item|bullet_list|ordered_list)_close$/
 
 /**
@@ -31,7 +31,7 @@ export const theorems: Syntax = (md) => {
       const end = new Token('callout_name', 'span', -1)
       const [line] = text.map!
       start.attrSet('class', 'callout-name')
-      Object.assign(name, { content: title + '. ', map: [line, line + 1], children: [] })
+      Object.assign(name, { content: title + ' ', map: [line, line + 1], children: [] })
       for (const token of [start, name, end]) token.level = text.level
       return [start, name, end]
     }
@@ -66,6 +66,8 @@ export const theorems: Syntax = (md) => {
       const name = rest.replace(label, '').trim()
       // Keep "of Lemma 2" after a proof as it is, and parentheses that are there.
       if (name) title += /^(?:of\s|\(.*\)$)/i.test(name) ? ' ' + name : ` (${name})`
+      // The question of a review card speaks for itself.
+      title = name && kind === 'card' ? `**${name}**` : title + '.'
 
       // Without more text in the first paragraph, continue with the next one.
       const more = line.length < text.content.length

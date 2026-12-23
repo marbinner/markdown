@@ -40,3 +40,9 @@ export function merge(original: string, mine: string, theirs: string) {
   }
   return [...result, ...base.slice(last?.to ?? 0)].join('\n')
 }
+
+/** The original is missing if GitHub never had one. Returns nothing if only a person can tell what to keep. */
+export type Combine = (original: string | undefined, mine: string, theirs: string) => string | undefined
+
+/** How to combine notes that a plugin writes, by path. */
+export const combiners = new Map<string, Combine>()
