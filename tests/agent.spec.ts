@@ -11,7 +11,7 @@ import {
   seedConversation,
   url,
 } from './agentMock'
-import { openLogin } from './github'
+import { openLogin, repository } from './github'
 
 test('Esc keeps chat visible, Ctrl K focuses or hides it without losing drafts or editor selections', async ({
   page,
@@ -378,23 +378,11 @@ test('only note contents reach GitHub and clearing the linked device also clears
   page,
 }) => {
   const token = 'test-github-credential'
-  const writes: string[] = []
-  const metadata = {
-    id: 1,
-    default_branch: 'main',
-    private: true,
-    visibility: 'private',
-    permissions: { push: true },
-  }
-  await page.route('https://api.github.com/**', async (route) => {
-    const r = route.request()
-    expect(r.headers().authorization).toBe('Bearer ' + token)
-    let json: unknown = metadata
-    if (r.method() === 'PUT') {
-      writes.push(Buffer.from(r.postDataJSON().content, 'base64').toString())
-      json = { content: { sha: 'written' } }
-    } else if (r.url().includes('git/trees/')) json = { tree: [], truncated: false }
-    await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } })
+  const github = repository()
+  await github.install(page)
+  await page.route('https://api.github.com/**', (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer ' + token)
+    return route.fallback()
   })
   const { requests, errors } = await router(page, [
     [
@@ -408,7 +396,7 @@ test('only note contents reach GitHub and clearing the linked device also clears
   await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill(token)
-  await page.getByText('Connect private repository').click()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.locator('#account')).toHaveText('Account')
   await expect(page.locator('dialog')).toBeHidden()
   await page.locator('.cm-content').focus()
@@ -419,10 +407,11 @@ test('only note contents reach GitHub and clearing the linked device also clears
   expect(JSON.stringify(requests)).not.toContain(token)
   await close(page)
   await page.keyboard.press('Control+s')
-  await expect.poll(() => writes.length).toBe(1)
-  expect(writes[0]).toContain('Private local draft')
-  expect(writes[0]).not.toContain('A private request.')
-  expect(writes[0]).not.toContain(key)
+  await expect.poll(() => github.writes).toEqual(['PUT ' + sample])
+  expect(github.text(sample)).toContain('Private local draft')
+  const everything = [...github.blobs.values()].join()
+  expect(everything).not.toContain('A private request.')
+  expect(everything).not.toContain(key)
   await expect(page.locator('#status')).toHaveText('Synced')
   await page.locator('#account').click()
   await page.locator('#disconnect').click()
@@ -662,41 +651,27 @@ test('saved OpenRouter credentials survive reload, stay encrypted and can be for
 test('repo .env stays out of notes, rotates with the checked tree and is never sent in context', async ({
   page,
 }) => {
-  let sha = 'v1'
-  const fetches: string[] = []
   const notesSecret = 'do-not-disclose'
   const token = 'github-private'
-  await page.route('https://api.github.com/**', async (route) => {
-    const req = route.request()
-    expect(req.headers().authorization).toBe('Bearer ' + token)
-    let json: unknown = {
-      id: 37,
-      private: true,
-      visibility: 'private',
-      permissions: { push: true },
-      default_branch: 'main',
-    }
-    const pathname = new URL(req.url()).pathname
-    if (pathname.includes('/git/trees/'))
-      json = {
-        tree: [
-          { path: 'Folder/.env', sha: 'nested', type: 'blob', mode: '100644' },
-          { path: '.env', sha, type: 'blob', mode: '100644' },
-        ],
-      }
-    if (pathname.includes('/git/blobs/')) {
-      const version = pathname.split('/').at(-1)!
-      fetches.push(version)
-      const value = version === 'v1' ? key : 'sk-or-v1-rotated'
-      json = {
-        encoding: 'base64',
-        content: Buffer.from(
-          'OTHER=' + notesSecret + '\nexport OPENROUTER_API_KEY = "' + value + '" # private\n',
-        ).toString('base64'),
-      }
-    }
-    await route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } })
+  const env = (value: string) =>
+    'OTHER=' + notesSecret + '\nexport OPENROUTER_API_KEY = "' + value + '" # private\n'
+  const github = repository({ 'Folder/.env': env('nested'), '.env': env(key) })
+  await github.install(page)
+  await page.route('https://api.github.com/**', (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer ' + token)
+    return route.fallback()
   })
+  /** How often a key was read. */
+  const fetches = () => github.requests.filter((request) => request.startsWith('GET /git/blobs/')).length
+  const synced = async () => {
+    const before = github.requests.length
+    await page.locator('#account').click()
+    await page.locator('#sync').click()
+    await expect.poll(() => github.requests.length).toBeGreaterThan(before)
+    await expect(page.locator('#status')).not.toHaveText('Syncing')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('dialog')).toBeHidden()
+  }
   const { requests, errors } = await router(page, [
     [['ls', {}]],
     'No .env present.',
@@ -711,10 +686,10 @@ test('repo .env stays out of notes, rotates with the checked tree and is never s
   await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill(token)
-  await page.getByText('Connect private repository').click()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.locator('#account')).toHaveText('Account')
   await expect(page.locator('dialog')).toBeHidden()
-  expect(fetches).toEqual([])
+  expect(fetches()).toBe(0)
   await page.locator('.cm-content').focus()
   await open(page)
   await expect(page.locator('#chat-key')).toBeHidden()
@@ -723,11 +698,10 @@ test('repo .env stays out of notes, rotates with the checked tree and is never s
   expect(JSON.stringify(requests)).not.toContain('.env')
   expect(JSON.stringify(requests)).not.toContain(notesSecret)
   expect(JSON.stringify(requests)).not.toContain(key)
-  expect(fetches).toEqual(['v1'])
-  sha = 'v2'
-  await page.locator('#account').click()
-  await page.locator('#sync').click()
-  await expect.poll(() => fetches).toEqual(['v1', 'v2'])
+  expect(fetches()).toBe(1)
+  github.set('.env', env('sk-or-v1-rotated'))
+  await synced()
+  await expect.poll(fetches).toBe(2)
   await expect(page.locator('#chat-key')).toBeHidden()
   await ask(page, 'Again')
   await expect(page.locator('#chat-log')).toContainText('Rotated.')
@@ -735,16 +709,14 @@ test('repo .env stays out of notes, rotates with the checked tree and is never s
   await page.getByLabel('OpenRouter API key').fill(key)
   await page.getByRole('button', { name: 'Save key' }).click()
   await expect(page.locator('#chat-key')).toBeHidden()
-  sha = 'v3'
-  await page.locator('#account').click()
-  await page.locator('#sync').click()
-  await expect(page.locator('#status')).toHaveText('Local draft')
+  github.set('.env', env('sk-or-v1-third'))
+  await synced()
   await ask(page, 'Use override')
   await expect(page.locator('#chat-log')).toContainText('Override.')
-  expect(fetches).toEqual(['v1', 'v2'])
+  expect(fetches()).toBe(2)
   expect(used).toEqual(['Bearer ' + key, 'Bearer ' + key, 'Bearer sk-or-v1-rotated', 'Bearer ' + key])
   await ask(page, '/forget')
-  await expect.poll(() => fetches).toEqual(['v1', 'v2', 'v3'])
+  await expect.poll(fetches).toBe(3)
   await page.locator('#account').click()
   await page.locator('#signout').click()
   await expect(page.locator('#chat-key')).toBeVisible()

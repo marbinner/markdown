@@ -37,10 +37,28 @@ export function autosave(store: Store, status: () => void, fail: (e: unknown) =>
       await store.apply(...notes)
     } catch (e) {
       fail(e)
+      tryLater()
     } finally {
       writing--
       status()
     }
+  }
+  // There may be space again, or another note was the one that did not fit.
+  let again: number | undefined
+  let pause = 5000
+  function tryLater() {
+    again ??= window.setTimeout(async () => {
+      again = undefined
+      if (!store.needsRetry || store.clearing) return
+      for (const [path, note] of [...store.failed]) {
+        // The status bar says it already.
+        await store.apply(store.notes.get(path) ?? note).catch(() => {})
+      }
+      status()
+      if (!store.needsRetry) return void (pause = 5000)
+      pause = Math.min(60000, 2 * pause)
+      tryLater()
+    }, pause)
   }
   window.addEventListener('pagehide', () => {
     void flush()
@@ -57,6 +75,7 @@ export function autosave(store: Store, status: () => void, fail: (e: unknown) =>
     schedule,
     flush,
     cancel,
+    tryLater,
     get busy() {
       return !!pending || writing > 0
     },

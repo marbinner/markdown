@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { unzipSync, strFromU8 } from 'fflate'
 import { allowCopying } from './clipboard'
 import { pageErrors } from './errors'
-import { openLogin } from './github'
+import { openLogin, repository } from './github'
 const failures = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   failures.set(page, pageErrors(page))
@@ -197,69 +197,46 @@ test('import, settings, layout, rename and delete with a second tab open', async
 test('private repo guard, GitHub download, conditional backup and session-only token', async ({
   page,
 }) => {
-  let publicRepo = true
-  let expired = false
-  const writes: { sha: string; content: string }[] = []
-  let sha = 'base'
-  const path = 'Week one.md'
-  const content = Buffer.from('# Remote note').toString('base64')
-  await page.route('https://api.github.com/**', async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    const res = (json: object) =>
-      route.fulfill({ json, headers: { 'Access-Control-Allow-Origin': '*' } })
-    expect(request.headers().authorization).toBe('Bearer fake-token')
-    if (expired) return route.fulfill({ status: 401, headers: { 'Access-Control-Allow-Origin': '*' } })
-    if (request.method() === 'PUT') {
-      writes.push(request.postDataJSON())
-      sha = 'next'
-      return res({ content: { sha } })
-    }
-    if (url.pathname.endsWith('/git/trees/main'))
-      return res({ truncated: false, tree: [{ path, mode: '100644', type: 'blob', sha }] })
-    if (url.pathname.includes('/git/blobs/')) return res({ encoding: 'base64', content })
-    return res({
-      id: 99,
-      private: !publicRepo,
-      visibility: publicRepo ? 'public' : 'private',
-      permissions: { push: true },
-      default_branch: 'main',
-    })
+  const github = repository({ 'Week one.md': '# Remote note' })
+  github.name = 'test/notes'
+  github.metadata = { private: false, visibility: 'public' }
+  await github.install(page)
+  await page.route('https://api.github.com/**', (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer fake-token')
+    return route.fallback()
   })
   await openLogin(page)
   await page.locator('[name=repo]').fill('test/notes')
   await page.locator('[name=token]').fill('fake-token')
+  await page.locator('[name=remember]').uncheck()
   await page.locator('form button[type=submit]').click()
   await expect(page.locator('.error')).toContainText('private')
-  expect(writes).toHaveLength(0)
-  publicRepo = false
+  expect(github.writes).toHaveLength(0)
+  github.metadata = {}
   await page.locator('form button[type=submit]').click()
   await expect(page.locator('dialog')).toBeHidden()
   await page.locator('#sidebar').click()
-  await page.locator('#files button').filter({ hasText: path }).click()
+  await page.locator('#files button').filter({ hasText: 'Week one.md' }).click()
   await expect(page.locator('.cm-activeLine')).toHaveText('# Remote note')
   await vim(page, 'A π')
   await vim(page, ':w')
-  await expect.poll(() => writes.length).toBe(1)
+  await expect.poll(() => github.text('Week one.md')).toBe('# Remote note π')
   await expect(page.locator('#status')).toHaveText('Synced')
-  expect(writes[0].sha).toEqual('base')
-  expect(Buffer.from(writes[0].content, 'base64').toString()).toEqual('# Remote note π')
-  expired = true
+  github.intercept = () => ({ status: 401 })
   await vim(page, 'A!')
   await vim(page, ':w')
   await expect(page.locator('#status')).toHaveText('Sign in to sync')
   await openLogin(page)
   await expect(page.locator('[name=repo]')).toHaveValue('test/notes')
-  expired = false
+  github.intercept = undefined
   await page.locator('[name=token]').fill('fake-token')
+  await page.locator('[name=remember]').uncheck()
   await page.locator('form button[type=submit]').click()
   await expect(page.locator('dialog')).toBeHidden()
   await page.locator('.cm-content').focus()
   await vim(page, ':w')
-  await expect.poll(() => writes.length).toBe(2)
+  await expect.poll(() => github.text('Week one.md')).toBe('# Remote note π!')
   await expect(page.locator('#status')).toHaveText('Synced')
-  expect(writes[1].sha).toEqual('next')
-  expect(Buffer.from(writes[1].content, 'base64').toString()).toEqual('# Remote note π!')
   await page.reload()
   await expect(page.locator('#status')).toContainText('Sign in to sync')
   await expect(page.locator('.cm-activeLine')).toHaveText('# Remote note π!')

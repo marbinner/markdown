@@ -1,71 +1,45 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
-import { createHash } from 'node:crypto'
+import { fakeGitHub } from './fakeGitHub'
 
-const metadata = {
-  id: 42,
-  private: true,
-  visibility: 'private',
-  permissions: { push: true },
-  default_branch: 'main',
+/** The headers that GitHub lets a web page read. */
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Expose-Headers':
+    'ETag, Link, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval',
 }
 
-// A stand-in for a private repository that behaves like Git: versions are named
-// after their content, and a write must name the version it replaces.
-export function repository(files: Record<string, string> = {}) {
-  const tree = new Map<string, string>()
-  const blobs = new Map<string, string>()
-  const writes: string[] = []
-  const repo = {
-    tree,
-    /** Every accepted write, as "PUT Note.md" or "DELETE Note.md". */
-    writes,
-    /** Called after a write is stored. Return true to lose the reply. */
-    drop: undefined as ((path: string) => boolean) | undefined,
-    /** Answer a write with this status instead of storing it. */
-    refuse: undefined as ((path: string) => number | undefined) | undefined,
-    set(path: string, text: string) {
-      const bytes = Buffer.from(text)
-      const sha = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
-      blobs.set(sha, text)
-      tree.set(path, sha)
-      return sha
-    },
-    text: (path: string) => blobs.get(tree.get(path) ?? ''),
+/** A private repository for the pages of a test. `null` leaves it empty. */
+export function repository(files: Record<string, string> | null = {}) {
+  const repo = fakeGitHub(files)
+  return Object.assign(repo, {
     async install(target: BrowserContext | Page) {
       await target.route('https://api.github.com/**', async (route) => {
         const request = route.request()
-        const path = decodeURIComponent(new URL(request.url()).pathname).replace(
-          '/repos/someone/notes',
-          '',
-        )
-        const headers = { 'Access-Control-Allow-Origin': '*' }
-        if (path.startsWith('/contents/')) {
-          const name = path.slice('/contents/'.length)
-          const { sha, content } = request.postDataJSON()
-          const status = repo.refuse?.(name) ?? (tree.get(name) === sha ? 200 : 409)
-          if (status !== 200) return route.fulfill({ headers, status, json: {} })
-          writes.push(request.method() + ' ' + name)
-          if (request.method() === 'DELETE') tree.delete(name)
-          else repo.set(name, Buffer.from(content, 'base64').toString())
-          if (repo.drop?.(name)) return route.abort('connectionreset')
-          return route.fulfill({ headers, json: { content: { sha: tree.get(name) } } })
-        }
-        if (path.startsWith('/git/trees/')) {
-          const entries = [...tree].map(([path, sha]) => ({ path, sha, mode: '100644', type: 'blob' }))
-          return route.fulfill({ headers, json: { truncated: false, tree: entries } })
-        }
-        if (path.startsWith('/git/blobs/')) {
-          const text = blobs.get(path.slice('/git/blobs/'.length))
-          if (text === undefined) return route.fulfill({ headers, status: 404, json: {} })
-          const content = Buffer.from(text).toString('base64')
-          return route.fulfill({ headers, json: { encoding: 'base64', content } })
-        }
-        return route.fulfill({ headers, json: metadata })
+        const asked = request.headers()
+        // Playwright cannot send “304 Not Modified” to this browser.
+        const context = 'context' in target ? target.context() : target
+        if (context.browser()?.browserType().name() === 'webkit') delete asked['if-none-match']
+        const {
+          drop,
+          status,
+          json,
+          headers: more,
+        } = repo.answer({
+          method: request.method(),
+          url: request.url(),
+          body: request.postData() ? request.postDataJSON() : undefined,
+          headers: asked,
+        })
+        if (drop) return route.abort('connectionreset')
+        const body = json === undefined ? '' : JSON.stringify(json)
+        await route.fulfill({
+          headers: { ...headers, 'Content-Type': 'application/json', ...more },
+          status,
+          body,
+        })
       })
     },
-  }
-  for (const [path, text] of Object.entries(files)) repo.set(path, text)
-  return repo
+  })
 }
 
 /** Open the form for a token, which is folded away when the GitHub login works. */
@@ -83,9 +57,11 @@ export async function connect(page: Page) {
   await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill('test-credential')
-  await page.getByText('Connect private repository').click()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('#account')).toHaveText('Account')
+  // The notes arrive after the dialog has closed.
+  await expect(page.locator('#status')).not.toHaveText(/Syncing|left/)
 }
 
 export async function open(page: Page, path: string) {

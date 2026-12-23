@@ -331,14 +331,21 @@ test('a comment that is dismissed in one window is gone in the other', async ({ 
   await expect(cards(other)).toHaveCount(2)
 })
 
-test('comments stay out of the repository and follow what comes from there', async ({ page }) => {
+test('comments go to a file of their own and follow what comes from the repository', async ({
+  page,
+}) => {
   const repo = repository()
   await repo.install(page)
   await start(page)
   await connect(page)
   await expect.poll(() => repo.text('Series.md')).toBe(text)
   await expect.poll(() => repo.writes).toContain('PUT Series.md')
-  expect([...repo.tree.keys()].filter((path) => !path.endsWith('.md'))).toEqual([])
+  await expect
+    .poll(() => repo.text('.markdown/comments.json'))
+    .toContain(JSON.stringify(remarks[0].quote))
+  expect([...repo.tree.keys()].filter((path) => !path.endsWith('.md'))).toEqual([
+    '.markdown/comments.json',
+  ])
 
   const changed = 'New first line.\n\n' + text.replace('real numbers', 'complex numbers')
   repo.set('Series.md', changed)

@@ -3,7 +3,7 @@ import type { Change, Undo } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
-import { originalPath } from './conflicts'
+import { conflicts, originalPath } from './conflicts'
 import { prepareLinks } from './links'
 import { moved, restored, type Moves } from './moves'
 import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
@@ -75,9 +75,9 @@ export function notebookSession(store: Store) {
         local.cancel()
         load(latestNote())
       } else if (paths.includes(selected) && view.state.doc.toString() !== lineFeeds(current().text)) {
-        cm.replaceText(current().text, 'external')
+        showText()
       }
-      tree.draw()
+      drawSoon()
       if (dialog.open) dialog.querySelector('#picker input')?.dispatchEvent(new Event('input'))
       status()
     })
@@ -94,10 +94,33 @@ export function notebookSession(store: Store) {
       tree.draw()
     }
     function load(path: string) {
+      const before = selected
       selected = path
-      cm.load(current())
-      title()
+      try {
+        cm.load(current())
+      } catch (error) {
+        // The editor still shows the note from before, so typing belongs to that one.
+        if (visible(notes.get(before))) selected = before
+        else {
+          selected = availableName('Untitled.md', notes)
+          notes.set(selected, { path: selected, cursor: 0, text: '', example: true })
+          cm.load(current())
+        }
+        throw error
+      } finally {
+        title()
+      }
       status()
+    }
+    // Change the open text in place, so that undo and the cursor stay.
+    function showText() {
+      try {
+        cm.replaceText(current().text, 'external')
+      } catch (error) {
+        // Never leave an old text there. The next edit would save it.
+        logProblem('The open note could not be updated', error)
+        cm.load(current())
+      }
     }
     function travel(direction: -1 | 1) {
       const target = history.jump(direction, locationHere(), (p) => !!visible(notes.get(p)))
@@ -163,11 +186,18 @@ export function notebookSession(store: Store) {
         if (current().text !== old.text) {
           // Map the writing position through incoming edits just as we do for
           // another tab. Reloading the buffer loses selection and undo history.
-          cm.replaceText(current().text, 'external')
+          showText()
         }
         drawSoon()
       }
-      if (conflict) offerReview(`Sync conflict in ${originalPath(conflict)}.`)
+      if (conflict) {
+        const { length } = conflicts(notes)
+        offerReview(
+          length > 1
+            ? `Sync conflicts in ${length} notes. Both versions are kept.`
+            : `Sync conflict in ${originalPath(conflict)}.`,
+        )
+      }
       try {
         await action
       } catch (e) {
@@ -219,6 +249,17 @@ export function notebookSession(store: Store) {
       if (note.dirty) sync.edit()
       openNote(path)
     }
+    // On a new device, only the untouched example is open when the notes arrive.
+    function leaveExample() {
+      const own = list().filter((note) => !note.example)
+      if (!own.length) return
+      const examples = list().filter((note) => note.example)
+      const open = examples.includes(current())
+      if (open) local.cancel()
+      void store.apply(...examples.map(retired)).catch(failSave)
+      if (open) load(latestNote())
+      tree.draw()
+    }
     /** Write a note without opening it. If it is open, the change appears there. */
     function put(path: string, text: string) {
       // It reports a failed save by itself.
@@ -233,6 +274,7 @@ export function notebookSession(store: Store) {
         return true
       } catch (error) {
         failSave(error)
+        local.tryLater()
         return false
       }
     }
@@ -249,7 +291,7 @@ export function notebookSession(store: Store) {
       const action = store.import(changes)
       protectStorage()
       sync.edit()
-      if (visible(current())) cm.replaceText(current().text, 'external')
+      if (visible(current())) showText()
       openNote(open)
       tree.draw()
       status()
@@ -297,8 +339,7 @@ export function notebookSession(store: Store) {
       sync.edit()
       follow(moves)
       if (affected) {
-        // Change the open text in place, so that undo and the cursor stay.
-        cm.replaceText(current().text, 'external')
+        showText()
         title()
       } else tree.draw()
       status()
@@ -378,7 +419,7 @@ export function notebookSession(store: Store) {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         void local.flush()
-        if (sync.dirty) void sync.run()
+        sync.leave()
       }
     })
 
@@ -393,6 +434,7 @@ export function notebookSession(store: Store) {
       changed,
       agentCommit,
       add,
+      leaveExample,
       addAll,
       put,
       move,

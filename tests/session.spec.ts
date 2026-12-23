@@ -1,35 +1,20 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test'
 import { pageErrors } from './errors'
-import { openLogin } from './github'
+import { openLogin, repository } from './github'
 
 const repo = 'someone/notes'
 const token = 'test-personal-credential'
-const metadata = {
-  id: 42,
-  private: true,
-  visibility: 'private',
-  permissions: { push: true },
-  default_branch: 'main',
-}
 
-function mockGitHub() {
-  const requests: string[] = []
-  const writes: string[] = []
-  let status = 200
-  let id = metadata.id
-  let remote: string | undefined
+function mockGitHub(files?: Record<string, string>) {
+  const github = repository(files)
   let waiting = Promise.resolve()
-  return {
-    requests,
-    writes,
-    respondWith(code: number) {
-      status = code
+  return Object.assign(github, {
+    respondWith(status: number) {
+      github.intercept = status === 200 ? undefined : () => ({ status })
     },
     changeRemote(text?: string) {
-      remote = text
-    },
-    changeIdentity() {
-      id++
+      if (text === undefined) github.remove('Draft.md')
+      else github.set('Draft.md', text)
     },
     /** Hold back every answer until the returned function is called. */
     pause() {
@@ -37,48 +22,27 @@ function mockGitHub() {
       waiting = new Promise((done) => (resume = done))
       return resume
     },
-    async install(context: BrowserContext) {
+    async setUp(context: BrowserContext) {
+      await github.install(context)
       await context.route('https://api.github.com/**', async (route) => {
-        const request = route.request()
-        const path = new URL(request.url()).pathname
-        requests.push(path)
-        expect(path).toMatch(/^\/repos\/someone\/notes(\/|$)/)
-        expect(request.headers().authorization).toBe('Bearer ' + token)
-        const headers = { 'Access-Control-Allow-Origin': '*' }
+        expect(route.request().headers().authorization).toBe('Bearer ' + token)
         await waiting
-        if (status !== 200) return route.fulfill({ headers, status })
-        if (request.method() === 'PUT') {
-          writes.push(Buffer.from(request.postDataJSON().content, 'base64').toString())
-          return route.fulfill({ headers, json: { content: { sha: 'saved' } } })
-        }
-        if (path.includes('/git/trees/')) {
-          const tree = remote ? [{ path: 'Draft.md', mode: '100644', type: 'blob', sha: remote }] : []
-          return route.fulfill({ headers, json: { truncated: false, tree } })
-        }
-        // Each version is named after its text here, so that old ones can be read too.
-        if (path.includes('/git/blobs/')) {
-          const text = decodeURIComponent(path.split('/').at(-1)!)
-          return route.fulfill({
-            headers,
-            json: { encoding: 'base64', content: Buffer.from(text).toString('base64') },
-          })
-        }
-        return route.fulfill({ headers, json: { ...metadata, id } })
+        await route.fallback()
       })
     },
-  }
+  })
 }
 
 async function connect(page: Page) {
   await openLogin(page)
   await page.locator('[name=repo]').fill(repo)
   await page.locator('[name=token]').fill(token)
-  const remember = page.getByRole('checkbox', { name: /Keep me signed in/ })
-  await expect(remember).not.toBeChecked()
-  await remember.check()
-  await page.getByText('Connect private repository').click()
+  await expect(page.getByRole('checkbox', { name: /Stay signed in/ })).toBeChecked()
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('#account')).toHaveText('Account')
+  // The notes arrive after the dialog has closed.
+  await expect(page.locator('#status')).not.toHaveText(/Syncing|left/)
 }
 
 async function stored(page: Page) {
@@ -101,7 +65,7 @@ async function stored(page: Page) {
 }
 
 test(
-  'opt-in survives a Chromium restart and syncs an offline draft without signing in again',
+  'a sign-in survives a Chromium restart and syncs an offline draft without signing in again',
   { tag: '@chromium' },
   async ({ playwright, baseURL }, testInfo) => {
     const github = mockGitHub()
@@ -109,7 +73,7 @@ test(
       const context = await playwright.chromium.launchPersistentContext(testInfo.outputPath('profile'), {
         baseURL,
       })
-      await github.install(context)
+      await github.setUp(context)
       return context
     }
     const first = await open()
@@ -142,8 +106,8 @@ test(
       const page = second.pages()[0]
       await page.goto('./')
       await expect(page.locator('#status')).toHaveText('Synced')
-      expect(github.writes).toHaveLength(1)
-      expect(github.writes[0]).toContain('offline draft')
+      expect(github.writes).toEqual(['PUT Gaussian integral.md'])
+      expect(github.text('Gaussian integral.md')).toContain('offline draft')
     } finally {
       await second.close()
     }
@@ -155,7 +119,7 @@ test(
   { tag: '@offline' },
   async ({ page, context }) => {
     const github = mockGitHub()
-    await github.install(context)
+    await github.setUp(context)
     await page.goto('./')
     await connect(page)
     await page.evaluate(async () => {
@@ -176,24 +140,85 @@ test(
     await expect(page.locator('#status')).toHaveText('Sign in to sync')
     await expect(page.locator('.cm-activeLine')).toContainText('local edit')
     expect(github.requests).toHaveLength(count)
-    github.changeIdentity()
+    expect(github.writes).toHaveLength(0)
     await openLogin(page)
+    await expect(page.locator('#why')).toContainText('1 note with newer changes is only on this device')
     await expect(page.locator('[name=repo]')).toHaveValue(repo)
     await page.locator('[name=token]').fill(token)
-    await page.locator('[name=remember]').check()
-    await page.getByText('Connect private repository').click()
-    await expect(page.locator('.error')).toContainText('changing repositories')
-    expect((await stored(page)).record).toEqual({ repo, id: 42 })
-    expect(github.writes).toHaveLength(0)
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(page.locator('#status')).toHaveText('Synced')
+    expect(github.text('Gaussian integral.md')).toContain('local edit')
   },
 )
+
+test('another repository gets the whole notebook, but only after agreeing', async ({
+  page,
+  context,
+}) => {
+  const github = mockGitHub({ 'Lemma.md': 'Zorn', 'Proof.md': 'Choice' })
+  await github.setUp(context)
+  await page.goto('./')
+  await connect(page)
+  await expect(page.locator('#toast')).toContainText('2 notes from someone/notes arrived here')
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  // Another repository with the same name, for example after deleting the first.
+  const other = mockGitHub({ 'Lemma.md': 'Zorn', 'Diary.md': 'Today' })
+  other.id++
+  await context.unroute('https://api.github.com/**')
+  await other.setUp(context)
+  const signIn = async () => {
+    await openLogin(page)
+    await page.locator('[name=token]').fill(token)
+    await page.getByRole('button', { name: 'Connect', exact: true }).click()
+    await expect(page.locator('#title')).toHaveText('Use another repository?')
+  }
+  await signIn()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  expect((await stored(page)).record).toEqual({ repo, id: 42 })
+  await signIn()
+  await page.getByRole('button', { name: 'Use this repository' }).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect.poll(() => [...other.tree.keys()].sort()).toEqual(['Diary.md', 'Lemma.md', 'Proof.md'])
+  expect(other.writes).toEqual(['PUT Proof.md'])
+  await expect(page.locator('#status')).toHaveText('Synced')
+  await page.keyboard.press('Control+b')
+  await expect(page.locator('#files')).toContainText('Diary.md')
+  await expect(page.locator('#files')).not.toContainText('conflict')
+})
+
+test('the wrong repository can be changed right after the first upload', async ({ page, context }) => {
+  const github = mockGitHub({ 'Lemma.md': 'Zorn' })
+  await github.setUp(context)
+  await page.goto('./')
+  await connect(page)
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('A and Choice')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => github.commits.length).toBeGreaterThan(1)
+  await expect(page.locator('#status')).toHaveText('Synced')
+  const other = mockGitHub({ 'README.md': 'My notes' })
+  other.id++
+  await context.unroute('https://api.github.com/**')
+  await other.setUp(context)
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await openLogin(page)
+  await page.locator('[name=token]').fill(token)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await page.getByRole('button', { name: 'Use this repository' }).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect.poll(() => other.text('Lemma.md')).toContain('Choice')
+})
 
 test('temporary failures keep credentials, a 401 removes them and stops retries', async ({
   page,
   context,
 }) => {
   const github = mockGitHub()
-  await github.install(context)
+  await github.setUp(context)
   await page.goto('./')
   await connect(page)
   github.respondWith(403)
@@ -205,22 +230,53 @@ test('temporary failures keep credentials, a 401 removes them and stops retries'
   await expect(page.locator('#status')).toHaveText('Sign in to sync')
   await expect(page.locator('#account')).toHaveText('Sign in')
   expect((await stored(page)).record).toEqual({ repo, id: 42 })
+  await expect(page.locator('#toast')).toContainText('GitHub')
   const count = github.requests.length
   await page.reload()
   await expect(page.locator('#status')).toHaveText('Sign in to sync')
+  await expect(page.locator('#status')).toHaveClass(/warning/)
   expect(github.requests).toHaveLength(count)
+})
+
+test('the notes open even if the browser cannot read the sign-in', async ({ page, context }) => {
+  const errors = pageErrors(page)
+  const github = mockGitHub({ 'Draft.md': 'Original' })
+  await github.setUp(context)
+  await page.goto('./')
+  await connect(page)
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('folio:/markdown/')
+      request.onsuccess = () => resolve(request.result)
+    })
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+    const meta = db.transaction('meta', 'readwrite').objectStore('meta')
+    const saved = await new Promise<{ saved: object }>((resolve) => {
+      const request = meta.get('session')
+      request.onsuccess = () => resolve(request.result)
+    })
+    meta.put({ ...saved, saved: { ...saved.saved, key } }, 'session')
+    await new Promise((resolve) => (meta.transaction.oncomplete = resolve))
+    db.close()
+  })
+  await page.reload()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await expect(page.locator('#toast')).toContainText(
+    'Your browser could not read the sign-in for GitHub',
+  )
+  await expect(page.getByRole('button', { name: 'Sign in again' })).toBeVisible()
+  await expect(page.locator('dialog')).toBeHidden()
+  expect(errors).toEqual([])
 })
 
 for (const remote of ['Their version', undefined]) {
   test(
     'sync keeps the active draft and Vim undo after a remote ' + (remote ? 'edit' : 'deletion'),
     async ({ page, context }) => {
-      const github = mockGitHub()
-      github.changeRemote('Original')
-      await github.install(context)
+      const github = mockGitHub({ 'Draft.md': 'Original' })
+      await github.setUp(context)
       await page.goto('./')
       await connect(page)
-      await expect(page.locator('#status')).toHaveText('Local draft')
       await page.keyboard.press('Control+o')
       await page.getByRole('combobox').fill('Draft')
       await page.keyboard.press('Enter')
@@ -233,7 +289,7 @@ for (const remote of ['Their version', undefined]) {
       await expect(page.locator('#filename')).toHaveText('Draft (local conflict).md')
       await expect(page.locator('.cm-activeLine')).toHaveText('Original plus mine')
       await expect(page.locator('#position')).toHaveText(position)
-      await expect.poll(() => github.writes).toEqual(['Original plus mine'])
+      await expect.poll(() => github.text('Draft (local conflict).md')).toBe('Original plus mine')
       await page.keyboard.type('u')
       await expect(page.locator('.cm-activeLine')).toHaveText('Original')
       await page.keyboard.press('Control+o')
@@ -241,7 +297,7 @@ for (const remote of ['Their version', undefined]) {
         await page.getByRole('combobox').fill('Draft.md')
         await expect(page.locator('#excerpt pre')).toContainText(remote)
       } else {
-        await expect(page.getByRole('option')).toHaveCount(2)
+        await expect(page.getByRole('option')).toHaveText([/^Draft \(local conflict\)/])
       }
     },
   )
@@ -318,7 +374,7 @@ test('the repository command opens only the linked GitHub page and falls back to
   context,
 }) => {
   const github = mockGitHub()
-  await github.install(context)
+  await github.setUp(context)
   await context.route('https://github.com/**', (route) => route.fulfill({ body: 'Repository' }))
   await page.goto('./')
   const run = async () => {
@@ -331,7 +387,7 @@ test('the repository command opens only the linked GitHub page and falls back to
   }
   await expect(page.locator('.cm-content')).toBeFocused()
   await run()
-  await expect(page.locator('#title')).toHaveText('Sign in to GitHub')
+  await expect(page.locator('#title')).toHaveText('Back up your notes')
   await page.keyboard.press('Escape')
   await connect(page)
   const open = page.waitForEvent('popup')
@@ -356,7 +412,7 @@ test('two windows share the repository binding and signing out pauses both', asy
   context,
 }) => {
   const github = mockGitHub()
-  await github.install(context)
+  await github.setUp(context)
   await page.goto('./')
   const second = await context.newPage()
   await second.goto('./')
@@ -376,10 +432,10 @@ test('two windows share the repository binding and signing out pauses both', asy
 
 test('signing out during a sync waits for it instead of refusing', async ({ page, context }) => {
   const github = mockGitHub()
-  await github.install(context)
+  await github.setUp(context)
   await page.goto('./')
   await connect(page)
-  await expect(page.locator('#status')).toHaveText('Local draft')
+  await expect(page.locator('#status')).toHaveText('Example note')
   await page.locator('.cm-content').focus()
   await page.keyboard.type('iMine ')
   await page.keyboard.press('Escape')
@@ -400,12 +456,10 @@ test('remote edits above the cursor preserve the active line and local undo hist
   page,
   context,
 }) => {
-  const github = mockGitHub()
-  github.changeRemote('First\nMiddle\nLast')
-  await github.install(context)
+  const github = mockGitHub({ 'Draft.md': 'First\nMiddle\nLast' })
+  await github.setUp(context)
   await page.goto('./')
   await connect(page)
-  await expect(page.locator('#status')).toHaveText('Local draft')
   await page.keyboard.press('Control+o')
   await page.getByRole('combobox').fill('Draft')
   await page.keyboard.press('Enter')
@@ -413,7 +467,7 @@ test('remote edits above the cursor preserve the active line and local undo hist
   await page.keyboard.type('2ggA local')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+s')
-  await expect.poll(() => github.writes).toEqual(['First\nMiddle local\nLast'])
+  await expect.poll(() => github.text('Draft.md')).toBe('First\nMiddle local\nLast')
   await expect(page.locator('#status')).toHaveText('Synced')
   github.changeRemote('New beginning\nFirst\nMiddle local\nLast')
   await page.keyboard.press('Control+s')
@@ -425,24 +479,10 @@ test('remote edits above the cursor preserve the active line and local undo hist
   expect(github.writes).toHaveLength(1)
 })
 
-test('a refused note is reported while imported notes keep uploading', async ({ page }) => {
-  const saved = new Map<string, string>()
-  await page.route('https://api.github.com/**', async (route) => {
-    const request = route.request()
-    const path = decodeURIComponent(new URL(request.url()).pathname)
-    const headers = { 'Access-Control-Allow-Origin': '*' }
-    if (request.method() === 'PUT') {
-      const name = path.split('/contents/')[1]
-      if (name === 'refused.md') return route.fulfill({ headers, status: 422, json: {} })
-      saved.set(name, 'sha-' + saved.size)
-      return route.fulfill({ headers, json: { content: { sha: saved.get(name) } } })
-    }
-    if (path.includes('/git/trees/')) {
-      const tree = [...saved].map(([path, sha]) => ({ path, sha, mode: '100644', type: 'blob' }))
-      return route.fulfill({ headers, json: { truncated: false, tree } })
-    }
-    return route.fulfill({ headers, json: metadata })
-  })
+test('a refused note is reported while imported notes keep uploading', async ({ page, context }) => {
+  const github = mockGitHub()
+  github.refuse = (path) => (path === 'refused.md' ? 422 : undefined)
+  await github.setUp(context)
   await page.clock.install()
   await page.goto('./')
   await connect(page)
@@ -455,7 +495,7 @@ test('a refused note is reported while imported notes keep uploading', async ({ 
     await page.clock.runFor(1000)
     await page.waitForTimeout(20)
   }
-  expect(saved.size).toBe(8)
+  expect(github.tree.size).toBe(8)
   await expect(page.locator('#status')).toHaveText('Sync issue')
   await page.locator('#status').click()
   await expect(page.locator('#sync-issues li')).toHaveText(/^refused\.md · GitHub rejected this note/)

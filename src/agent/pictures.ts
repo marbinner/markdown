@@ -23,7 +23,8 @@ export function drawPictures(thumbs: (string | undefined)[]) {
 }
 
 /** Keep only the images at full size that a request can still repeat. */
-export async function shrinkPictures({ db }: Pick<Store, 'db'>) {
+export const shrinkPictures = ({ db }: Pick<Store, 'db'>) => db.sure(() => shrink(db))
+async function shrink(db: Store['db']) {
   const { store, done } = db.transaction('chat', 'readwrite')
   let seen = 0
   let cursor = await store.openCursor(null, 'prev')

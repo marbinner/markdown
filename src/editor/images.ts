@@ -14,11 +14,24 @@ import { below, liveBlocks } from './live'
 // The data of an embedded image is a wall of letters. Show a short label in its
 // place. The cursor and every edit treat it as one character.
 
-const imageData = /data:image\/([\w.+-]+);base64,([\w+/]{64,}={0,2})/g
+const imageStart = /data:image\/([\w.+-]+);base64,/g
+// Look for the end and not for the data, which can be too long for one match.
+const dataEnd = /[^\w+/]/g
+function* imageData(text: string) {
+  for (const { index, 0: start, 1: type } of text.matchAll(imageStart)) {
+    const from = index + start.length
+    dataEnd.lastIndex = from
+    const length = (dataEnd.exec(text)?.index ?? text.length) - from
+    if (length < 64) continue
+    const end = from + length
+    const padding = text.startsWith('==', end) ? 2 : text.startsWith('=', end) ? 1 : 0
+    yield { from: index, to: end + padding, type, length }
+  }
+}
 const names: Record<string, string> = { webp: 'WebP', 'svg+xml': 'SVG' }
 
-function describe(type: string, base64: string) {
-  const size = (base64.length * 3) / 4 / 1000
+function describe(type: string, length: number) {
+  const size = (length * 3) / 4 / 1000
   const name = names[type] ?? type.toUpperCase()
   return `${name}, ${size < 1000 ? Math.ceil(size) + ' KB' : (size / 1000).toFixed(1) + ' MB'}`
 }
@@ -48,10 +61,9 @@ function labels(doc: Text, from: number, to: number) {
   let at = from
   for (const text of doc.iterRange(from, to)) {
     if (text.length > 64)
-      for (const { index, 0: data, 1: type, 2: base64 } of text.matchAll(imageData)) {
-        const start = at + index
-        const widget = new Label(describe(type, base64))
-        found.push(Decoration.replace({ widget }).range(start, start + data.length))
+      for (const { from, to, type, length } of imageData(text)) {
+        const widget = new Label(describe(type, length))
+        found.push(Decoration.replace({ widget }).range(at + from, at + to))
       }
     at += text.length
   }

@@ -180,8 +180,8 @@ test('an edited note that was deleted elsewhere can be kept or deleted', async (
     await page.keyboard.type('A changed')
     await page.keyboard.press('Escape')
   }
-  github.tree.delete('A.md')
-  github.tree.delete('B.md')
+  github.remove('A.md')
+  github.remove('B.md')
   github.refuse = undefined
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Conflict')

@@ -14,9 +14,9 @@ Write Markdown in the center of the window. In **live view**, the paragraph unde
 | Edit settings                    | Gear                                      | **Ctrl ,** |
 | Back up to GitHub                | Person icon                               |            |
 
-Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to download all of them as a ZIP or to connect GitHub. **Synced** means that GitHub has them, too.
+Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to back them up to a private repository on GitHub, which is free, or to download all of them as a ZIP. **Synced** means that GitHub has them, too.
 
-To have the editor in a window without tabs and an address bar, click the notebook icon and choose **Open in its own window**, or type `:window`. Chrome and Edge ask whether to install it. From then on it opens like any other app, also offline, with the same notes and settings. In Safari it is **File**, then **Add to Dock**. Firefox opens a plain window that still shows the address.
+To have the editor in a window without tabs and an address bar, click the notebook icon and choose **Open in its own window**, or type `:window`. Chrome and Edge ask whether to install it. From then on it opens like any other app, also offline, with the same notes and settings. In Safari it is **File**, then **Add to Dock**. That window has its own storage, so connect GitHub first to have your notes there. Firefox opens a plain window that still shows the address.
 
 Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the same words there.
 
@@ -34,7 +34,7 @@ To open this guide again, find **Editor guide** among the commands or type `/gui
 
 ## Settings
 
-Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save with **Ctrl S**. The layout menu has sliders for text size and column width. Preferences stay in this browser. Use **Download** and **Import** to move them between profiles. **Defaults** and **Import** fill the form for review before you save.
+Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save with **Ctrl S**. The layout menu has sliders for text size and column width. With a backup, your preferences go along to your other devices. Text size, Vim and other things that depend on the screen or the keyboard stay as they are there. You can also use **Download** and **Import** to move them. **Defaults** and **Import** fill the form for review before you save.
 
 | Setting              | Values                                                                                                                                                                                                                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -60,7 +60,7 @@ Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long
 
 ## Plugins
 
-Extra features are plugins that you can turn on and off. Type `:plugins` or search for “plugins” with **Ctrl P**. Changes apply right away and stay in this browser. The `plugins` field in `config.json` holds the same switches.
+Extra features are plugins that you can turn on and off. Type `:plugins` or search for “plugins” with **Ctrl P**. Changes apply right away. The `plugins` field in `config.json` holds the same switches.
 
 | Plugin                  | What it adds                                                                                                                           |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -230,7 +230,7 @@ You can also define macros for this browser only, as strings in the `macros` arr
 
 **Numbered mode**
 
-Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or ask the agent. The setting applies to all notes in this browser. Each note starts its own sequence.
+Numbered mode starts on. To toggle it, choose **Layout → Numbered mode**, search for **numbered** with **Ctrl P**, or ask the agent. The setting applies to all notes. Each note starts its own sequence.
 
 - Headings from `#` through `######` follow the outline hierarchy. For example, `# Results`, `## Trial A`, `## Trial B` and `# Discussion` become **1 Results**, **1.1 Trial A**, **1.2 Trial B** and **2 Discussion**.
 - Display equations such as `$$x^2$$` get right-aligned labels **(1)**, **(2)** and so on across sections. A manual `\tag{A}` keeps its label and skips the automatic count. Inline math stays unnumbered.
@@ -315,9 +315,9 @@ After you move or delete something, choose **Undo** in the message or press **Sp
 
 **Save and recover**
 
-Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Open the backup status to check whether changes have reached GitHub. **Local draft** means that a note is only on this device. GitHub gets it once you edit it. Use **Recover notes and drafts** to restore a local copy under a new name. **Version history** shows saved GitHub versions of the current note. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
+Edits save locally as you type. **Ctrl S** requests an immediate save and sync if GitHub is connected. Click the status in the bar to see when everything was last backed up. **Not backed up** warns you if new text has been only in this browser for more than a day. Use **Recover notes and drafts** to restore a local copy under a new name. **Version history** (**Space h**) lists every version of the open note on GitHub by day and shows what changed since then. You can go back to one or open it as a new note. **Go back to an earlier day** in the backup dialog brings back notes that were deleted or changed since that day. If the status reads **Sync issue**, open it to see which note could not sync and why. Other notes keep syncing.
 
-If the status reads **Save failed**, keep the window open and press **Ctrl S** to try again, or export a copy. If you close the window anyway, the editor tries to restore the text the next time you open it.
+If the status reads **Save failed**, keep the window open. The editor tries again by itself, and **Ctrl S** does so at once. You can also export a copy. If you close the window anyway, the editor tries to restore the text the next time you open it.
 
 You can edit the same note on two devices. If the edits touch different parts, sync combines them and tells you. If they touch the same or neighboring lines, the bottom bar shows **Conflict**. Click it, choose **Review** in the message, or run **Review conflicting notes**, to see both versions with their differences. Keep one, keep both as separate notes, or edit your version and save the result. Closing the review settles nothing, and the recovery list keeps the version you leave out.
 
@@ -341,7 +341,7 @@ Before a ZIP or a folder is saved, a summary shows how many notes are new, alrea
 
 **Back up and export**
 
-Use the account icon to link a private GitHub notebook. Local notes can be lost if you clear site data. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To download one folder as a ZIP, choose **Export folder** in its menu in the file browser. To export just the current note, search for Markdown, HTML or PDF export in the palette. The HTML file works on its own, with fonts, formulas and images inside. For a PDF, choose **Save as PDF** in the print dialog. Links to other notes become plain text in both. Links within the note still work in the HTML file. Long equations wrap between their terms on paper, and wide matrices shrink to fit. Settings and chat history stay out of note exports.
+Click the person icon to back up to a private repository on GitHub. The dialog leads you through it, also if you have no account there yet. Your settings and comments go along, so another device looks the same. Keys and chats never do. Without a backup, notes are lost if you clear the data of this site. Download a ZIP for a separate copy of the notebook. To restore it, import the ZIP in any browser. You get the same notes and folders back. To download one folder as a ZIP, choose **Export folder** in its menu in the file browser. To export just the current note, search for Markdown, HTML or PDF export in the palette. The HTML file works on its own, with fonts, formulas and images inside. For a PDF, choose **Save as PDF** in the print dialog. Links to other notes become plain text in both. Links within the note still work in the HTML file. Long equations wrap between their terms on paper, and wide matrices shrink to fit. Settings and chats are not part of an export.
 
 **Updates**
 
@@ -377,7 +377,7 @@ To change what the agent looks for, choose **Change how proofs are checked** wit
 
 A comment is a problem, a question or a suggestion about an underlined passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it. On a phone, tap beside the card to close it, then tap the passage again to write there. **Accept** puts the suggested text in the note, and one undo takes that back. On an open card, press `a` to accept, `d` to dismiss, `n` or `p` for the next or previous comment and **Esc** to return to the text.
 
-Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. Comments stay in this browser. They are never part of the note, its exports or the sync, and they go away with a deleted note. In the reading view you can read and dismiss them.
+Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. Comments are never part of the note or its exports, and they go away with a deleted note. If you have a backup, they come to your other devices, too. In the reading view you can read and dismiss them.
 
 **Links in answers**
 
@@ -387,7 +387,7 @@ References in an answer show the number and the note, as in your notes. Click on
 
 Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.
 
-The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Browser preferences stay local. Changes to the model or personal instructions take effect on the next run.
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Changes to the model or personal instructions take effect on the next run.
 
 **Saved prompts**
 

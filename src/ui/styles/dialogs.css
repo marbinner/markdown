@@ -114,6 +114,10 @@ dialog::backdrop {
 .dialog-head button {
   margin-right: -7px;
 }
+/* It takes the focus only so that its text is read out. */
+#title:focus {
+  outline: none;
+}
 .dialog-head h2 {
   margin: 0;
   font-size: 19px;
@@ -249,13 +253,74 @@ dialog details form {
 #repo-list input {
   flex: none;
 }
-.repo-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.steps {
+  display: grid;
   gap: 8px;
+  margin: 0 0 14px;
+  padding-left: 20px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.steps b {
+  color: var(--text);
+  font-weight: 560;
+}
+dialog .link {
+  display: inline;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}
+#backup p:first-child {
+  margin-bottom: 4px;
+}
+#history h3 {
+  position: sticky;
+  z-index: 1;
+  /* Below the title, which stays in view. */
+  top: 60px;
+  margin: 0;
+  padding: 8px 0 4px;
+  background: var(--bg);
   font-size: 13px;
-  margin-top: 14px;
+  font-weight: 600;
+}
+/* The day above would cover a part of the frame outside. */
+#history .item {
+  outline-offset: -2px;
+}
+#history + #older {
+  margin-top: 10px;
+}
+#day-notes {
+  display: grid;
+  gap: 2px;
+  max-height: 40dvh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-block: 1px solid var(--border);
+}
+#day-notes label {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 9px;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#day-notes input {
+  flex: none;
+  margin: 0;
+}
+#day-notes small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
 }
 #toast {
   position: fixed;

@@ -21,7 +21,7 @@
 }
 @media (max-width: 740px) {
   #position,
-  #status span,
+  #status:not(.warning) span,
   footer .divider,
   #filename span,
   #excerpt {

@@ -10,6 +10,8 @@ export interface Note {
   conflict?: boolean | 'window'
   /** Git blob ids of our own versions that GitHub has not confirmed yet, or “deleted”. */
   sent?: string[]
+  /** The latest commit on GitHub when the first of these was sent. */
+  since?: string
   /** Older file on GitHub that this note takes over from, until it has arrived itself. */
   replaces?: string
 }
@@ -31,6 +33,9 @@ export const isNote = (path: string) =>
   !/[\\\u0000-\u001f\u007f]/.test(path) &&
   path.split('/').every((p) => p.trim() === p && p.length > 0 && !p.startsWith('.'))
 
+/** Whether a new note can have this path. Git cannot keep a folder next to a note with its name. */
+export const isFree = (path: string) => isNote(path) && !/\.md\//i.test(path)
+
 /** The name of a note without its folder. */
 export const noteTitle = (path: string) => path.split('/').pop()!.replace(/\.md$/i, '')
 
@@ -38,6 +43,7 @@ export function noteName(value: string) {
   const trimmed = value.trim()
   const name = /\.md$/i.test(trimmed) ? trimmed : trimmed + '.md'
   if (!isNote(name)) throw new Error('Use a file name like Calculus/Limits.md, without hidden folders.')
+  if (!isFree(name)) throw new Error('The name of a folder cannot end with .md.')
   return name
 }
 

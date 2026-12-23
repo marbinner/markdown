@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { availableName, isNote, noteName, type Note } from '../src/notebook/notebook.ts'
 import { reconcile, uploadOne, uploads, pending, NoteError, type Remote } from '../src/sync/reconcile.ts'
-import { GitHub, repositories } from '../src/sync/github.ts'
+import { GitHub } from '../src/sync/github.ts'
+import { repositories } from '../src/sync/repositories.ts'
 import worker from '../worker/index.ts'
 import { callbackUrl, clientId } from '../worker/public.ts'
 
@@ -63,6 +64,10 @@ test('generated paths remain valid for long names, repeated conflicts and deep f
     notes.clear()
     notes.set(path, { path, text: 'local', cursor: 0, dirty: true })
     api.tree = async () => new Map([[path, 'remote']])
+    api.read = async (sha) => {
+      if (sha !== 'remote') throw new NoteError('Not there')
+      return 'remote'
+    }
     await reconcile(notes, api, apply)
     const draft = pending(notes)[0]
     assert.ok(isNote(draft.path))
@@ -245,7 +250,7 @@ test('the repository picker requires write access for the installation and the u
     assert.equal(path, '/user/installations/3/repositories')
     return Response.json({ total_count: entries.length, repositories: entries })
   })
-  assert.deepEqual(await repositories('test'), [{ repo: 'user/notes', id: 7 }])
+  assert.deepEqual((await repositories('test')).choices, [{ repo: 'user/notes', id: 7 }])
 })
 
 test('one unreadable file or refused note never stops the others', async (t) => {
@@ -291,7 +296,7 @@ test('one unreadable file or refused note never stops the others', async (t) => 
   // An immutable blob that can't be decoded is not downloaded twice.
   assert.equal(calls.filter((call) => call === 'GET /git/blobs/latin1.md').length, 1)
   await assert.rejects(uploadOne(notes, github, apply), NoteError)
-  await uploadOne(notes, github, apply, undefined, new Set(['refused.md']))
+  await uploadOne(notes, github, apply, { skip: new Set(['refused.md']) })
   assert.deepEqual(
     pending(notes).map((n) => n.path),
     ['refused.md'],
@@ -304,7 +309,7 @@ test('a deleted original stays on GitHub until its renamed copy has arrived', as
   notes.set('new.md', { path: 'new.md', text: 'draft', cursor: 0, dirty: true, replaces: 'n.md' })
   const refused = new Set(['new.md'])
   assert.deepEqual(uploads(notes, refused), [])
-  await uploadOne(notes, api, apply, undefined, refused)
+  await uploadOne(notes, api, apply, { skip: refused })
   assert.equal(notes.get('n.md')?.dirty, true)
   await uploadOne(notes, api, apply)
   await uploadOne(notes, api, apply)

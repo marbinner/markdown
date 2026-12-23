@@ -34,7 +34,7 @@ const isMissing = (error: unknown) =>
     parts(error).message ?? '',
   )
 
-/** iOS can cut a page in the background off from its database. Only a reload helps. */
+/** iOS can cut a page in the background off from its database. */
 export const isCutOff = (error: unknown) =>
   ['InvalidStateError', 'UnknownError'].includes(parts(error).name ?? '')
 
@@ -47,6 +47,10 @@ export function explain(error: unknown) {
   if (isOffline(error)) return 'Could not connect. Check your internet connection and try again.'
   if (isBug(error)) return 'Something unexpected went wrong. “Copy problem report” has the details.'
   const { name, message } = parts(error)
+  if (name === 'TimeoutError') return 'GitHub is taking too long to answer. Try again in a moment.'
+  if (isCutOff(error)) return 'The browser has closed its storage. Reload the page and try again.'
+  if (name === 'SecurityError')
+    return 'This browser does not let the page store anything. Allow that in its settings for this site, or leave private browsing.'
   if (name === 'QuotaExceededError') return 'This device has no space left for notes.'
   return message || String(error)
 }

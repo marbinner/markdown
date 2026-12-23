@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { createServer, type ViteDevServer } from 'vite'
 import { pageErrors } from './errors'
+import { repository } from './github'
 
 let server: ViteDevServer
 const root = 'http://localhost:5179/markdown/'
@@ -30,7 +31,7 @@ const repo = {
 }
 const headers = { 'Access-Control-Allow-Origin': '*' }
 
-async function mockOAuth(page: Page) {
+async function mockOAuth(page: Page, expires = 28000) {
   let challenge = ''
   let refreshed = 0
   await page.route('https://github.com/login/oauth/authorize**', async (route) => {
@@ -60,7 +61,7 @@ async function mockOAuth(page: Page) {
       headers: { 'Access-Control-Allow-Origin': '*' },
       json: refresh_token
         ? { access_token: 'new', refresh_token: 'new-refresh', expires_in: 28000 }
-        : { access_token: 'temporary', refresh_token: 'first-refresh', expires_in: 1 },
+        : { access_token: 'temporary', refresh_token: 'first-refresh', expires_in: expires },
     })
   })
   return () => refreshed
@@ -71,13 +72,48 @@ async function signIn(page: Page) {
   await page.locator('.cm-content').waitFor()
   await page.locator('#account').click()
   await page.locator('#login').click()
-  await expect(page.locator('#title')).toHaveText('Choose a repository')
+  await expect(page.locator('#title')).toHaveText('Where should your notes go?')
 }
 
-test('blocked session storage leaves sign-in on the page with a usable fallback', async ({ page }) => {
+/** What the list of repositories says about one of them. */
+const listed = (name: string, id: number) => ({ ...repo, full_name: name, id })
+
+/** GitHub with the app installed. The user can pick from these repositories. */
+async function installed(
+  page: Page,
+  choices: () => object[] | undefined,
+  files?: Record<string, string> | null,
+) {
+  const github = repository(files)
+  github.name = repo.full_name
+  await github.install(page)
+  await page.route('https://api.github.com/user/installations**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url())
+    const all = choices()
+    const installation = {
+      id: 9,
+      html_url: 'https://github.com/settings/installations/9',
+      permissions: { contents: 'write' },
+    }
+    if (pathname === '/user/installations')
+      return route.fulfill({
+        headers,
+        json: { total_count: all ? 1 : 0, installations: all ? [installation] : [] },
+      })
+    expect(pathname).toBe('/user/installations/9/repositories')
+    const first = 100 * (Number(searchParams.get('page') ?? 1) - 1)
+    return route.fulfill({
+      headers,
+      json: { total_count: all!.length, repositories: all!.slice(first, first + 100) },
+    })
+  })
+  return github
+}
+
+test('blocked storage leaves sign-in on the page with a usable fallback', async ({ page }) => {
   const errors = pageErrors(page)
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'sessionStorage', {
+    Object.defineProperty(window, 'localStorage', {
       get() {
         throw new DOMException('Storage disabled', 'SecurityError')
       },
@@ -87,7 +123,7 @@ test('blocked session storage leaves sign-in on the page with a usable fallback'
   await page.locator('.cm-content').waitFor()
   await page.locator('#account').click()
   await page.locator('#login').click()
-  await expect(page.locator('#login-info')).toContainText('Check browser storage')
+  await expect(page.locator('#login-info')).toContainText('Check that this site may store data')
   await page.locator('dialog summary').click()
   await expect(page.locator('[name=repo]')).toBeEditable()
   await expect(page).toHaveURL(root)
@@ -97,46 +133,31 @@ test('blocked session storage leaves sign-in on the page with a usable fallback'
 test('OAuth with PKCE waits for a selection, renews, remembers the chosen repo and clears the device', async ({
   page,
 }) => {
-  const refreshed = await mockOAuth(page)
-  const paths: string[] = []
-  await page.route('https://api.github.com/**', async (route) => {
-    const request = route.request()
-    const url = new URL(request.url())
-    expect(request.headers().authorization).toBe('Bearer ' + (refreshed() ? 'new' : 'temporary'))
-    if (url.pathname === '/user/installations')
-      return route.fulfill({
-        headers,
-        json: { total_count: 1, installations: [{ id: 9, permissions: { contents: 'write' } }] },
-      })
-    if (url.pathname === '/user/installations/9/repositories') {
-      const repositories =
-        url.searchParams.get('page') === '1'
-          ? [
-              { ...repo, id: 88, full_name: 'Author/Notes' },
-              { ...repo, id: 50, full_name: 'Author/Public', private: false, visibility: 'public' },
-            ]
-          : [repo]
-      return route.fulfill({ headers, json: { total_count: 3, repositories } })
-    }
-    paths.push(url.pathname)
-    expect(url.pathname).toMatch(/^\/repos\/Author\/Research(\/|$)/)
-    const json = url.pathname.includes('/git/trees/') ? { truncated: false, tree: [] } : repo
-    await route.fulfill({ headers, json })
+  const refreshed = await mockOAuth(page, 1)
+  const github = await installed(page, () => [
+    listed('Author/Notes', 88),
+    { ...listed('Author/Public', 50), private: false, visibility: 'public' },
+    repo,
+  ])
+  await page.route('https://api.github.com/**', (route) => {
+    expect(route.request().headers().authorization).toBe('Bearer ' + (refreshed() ? 'new' : 'temporary'))
+    return route.fallback()
   })
   await signIn(page)
   await expect(page.getByRole('radio')).toHaveCount(2)
-  await expect(page.getByRole('button', { name: 'Sync notes' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Back up here' })).toBeDisabled()
   await page.getByRole('radio', { name: 'Author/Research' }).check()
-  expect(paths).toHaveLength(0)
-  await page.getByRole('button', { name: 'Sync notes' }).click()
+  expect(github.requests).toHaveLength(0)
+  await page.getByRole('button', { name: 'Back up here' }).click()
   await expect(page.locator('dialog')).toBeHidden()
   await expect(page.locator('#account')).toHaveText('Account')
+  await expect(page.locator('#toast')).toContainText('Connected to Author/Research')
   await expect.poll(refreshed).toBe(1)
-  await expect(page.locator('#status')).toHaveText('Local draft')
+  await expect(page.locator('#status')).toHaveText('Example note')
   await expect(page).toHaveURL(root)
   await page.reload()
   await expect(page.locator('#account')).toHaveText('Account')
-  await expect(page.locator('#status')).toHaveText('Local draft')
+  await expect(page.locator('#status')).toHaveText('Example note')
   await page.locator('#account').click()
   await page.locator('#disconnect').click()
   const folders = 'folio:/markdown/folders'
@@ -215,7 +236,7 @@ test('a migrated session recovers from a failed save during token rotation', asy
   await page.locator('#account').click()
   await expect(page.locator('#details')).toContainText('Could not save your sign-in')
   await page.locator('#sync').click()
-  await expect(page.locator('#status')).toHaveText('Local draft')
+  await expect(page.locator('#status')).toHaveText('Example note')
   expect(refreshes).toEqual(['original'])
   reject = true
   await page.reload()
@@ -226,70 +247,229 @@ test('a migrated session recovers from a failed save during token rotation', asy
   expect(refreshes).toHaveLength(2)
 })
 
-test('OAuth can refresh access, search repositories and cancel without binding the notebook', async ({
+test('a first setup leads from an empty account to the new repository', async ({ page }) => {
+  await mockOAuth(page)
+  let choices: object[] | undefined
+  const github = await installed(page, () => choices, null)
+  await signIn(page)
+  // Nothing to choose from yet, so the dialog says what to do.
+  await expect(page.locator('#repo-steps li')).toHaveCount(3)
+  await expect(page.locator('#repo-steps a').first()).toHaveAttribute(
+    'href',
+    /^https:\/\/github\.com\/new\?name=notes&.*visibility=private/,
+  )
+  await expect(page.getByRole('button', { name: 'Back up here' })).toBeHidden()
+  // A phone may reload this page while the other tab is open.
+  await page.reload()
+  await expect(page.locator('#title')).toHaveText('Where should your notes go?')
+  await expect(page.locator('#repo-steps')).toBeVisible()
+  choices = [repo]
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('radio', { name: 'Author/Research' })).toBeChecked()
+  await expect(page.locator('#repo-steps')).toBeHidden()
+  await page.getByRole('button', { name: 'Back up here' }).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#account')).toHaveText('Account')
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('A first words')
+  await page.keyboard.press('Control+s')
+  await expect.poll(() => github.text('Gaussian integral.md')).toContain('first words')
+  await expect(page.locator('#status')).toHaveText('Synced')
+})
+
+test('leaving the list of repositories keeps the notebook as it is and says what is missing', async ({
   page,
 }) => {
   await mockOAuth(page)
-  let installed = false
-  const paths: string[] = []
-  await page.route('https://api.github.com/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
-    paths.push(path)
-    if (path === '/user/installations') {
-      const installations = installed ? [{ id: 13, permissions: { contents: 'write' } }] : []
-      return route.fulfill({ headers, json: { total_count: installations.length, installations } })
-    }
-    expect(path).toBe('/user/installations/13/repositories')
-    const repositories = Array.from({ length: 8 }, (_, i) => ({
-      ...repo,
-      id: 101 + i,
-      full_name: 'Author/Journal-' + i,
-    }))
-    return route.fulfill({ headers, json: { total_count: repositories.length, repositories } })
-  })
+  const github = await installed(page, () =>
+    Array.from({ length: 8 }, (_, i) => listed('Author/Journal-' + i, 101 + i)),
+  )
   await signIn(page)
-  await expect(page.locator('#repo-info')).toContainText('No writable private repositories')
-  installed = true
-  await page.getByRole('button', { name: 'Refresh list' }).click()
   await page.getByRole('searchbox', { name: 'Filter repositories' }).fill('journal-4')
   await expect(page.getByRole('radio')).toHaveCount(1)
   await page.getByRole('radio', { name: 'Author/Journal-4' }).check()
   await page.keyboard.press('Escape')
   await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#toast')).toContainText('You are signed in, but nothing is backed up yet.')
+  await page.getByRole('button', { name: 'Choose a repository' }).click()
+  await expect(page.getByRole('radio')).toHaveCount(8)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#toast')).toContainText('nothing is backed up yet')
+  await page.waitForTimeout(200)
   await page.reload()
   await expect(page.locator('#status')).toHaveText('Saved locally')
   await expect(page.locator('#account')).toHaveText('Sign in')
-  expect(paths).toHaveLength(3)
+  await expect(page.locator('dialog')).toBeHidden()
+  expect(github.requests).toHaveLength(0)
 })
 
-test('OAuth cannot replace the repository of an existing notebook', async ({ page }) => {
+test('signing in again goes straight back to the repository of the notebook', async ({ page }) => {
   await mockOAuth(page)
-  await page.route('https://api.github.com/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
-    if (path === '/user/installations')
-      return route.fulfill({
-        headers,
-        json: { total_count: 1, installations: [{ id: 13, permissions: { contents: 'write' } }] },
-      })
-    if (path === '/user/installations/13/repositories') {
-      const repositories = [repo, { ...repo, id: 88, full_name: 'Author/Other' }]
-      return route.fulfill({ headers, json: { total_count: 2, repositories } })
-    }
-    expect(path).toMatch(/^\/repos\/author\/research(\/|$)/)
+  let choices: object[] | undefined = [repo, listed('Author/Other', 88)]
+  const github = await installed(page, () => choices, { 'Lemma.md': 'Zorn' })
+  await signIn(page)
+  await page.getByRole('radio', { name: 'Author/Research' }).check()
+  await page.getByRole('button', { name: 'Back up here' }).click()
+  await expect(page.locator('#toast')).toContainText('1 note from Author/Research arrived here.')
+  const again = async () => {
+    await page.locator('#account').click()
+    await page.locator('#login').click()
+  }
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  await again()
+  await expect(page.locator('#account')).toHaveText('Account')
+  await expect(page.locator('dialog')).toBeHidden()
+  // The editor may no longer use this repository.
+  await page.locator('#account').click()
+  await page.locator('#signout').click()
+  github.name = 'Author/Elsewhere'
+  github.id = 7
+  choices = [listed('Author/Elsewhere', 7)]
+  await again()
+  await expect(page.locator('#title')).toHaveText('Could not open your repository')
+  await page.getByRole('button', { name: 'Use another repository…' }).click()
+  await page.getByRole('radio', { name: 'Author/Elsewhere' }).check()
+  await page.getByRole('button', { name: 'Back up here' }).click()
+  await expect(page.locator('#title')).toHaveText('Use another repository?')
+  await page.getByRole('button', { name: 'Use this repository' }).click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#account')).toHaveText('Account')
+})
+
+test('cancelling on GitHub leads back to the setup', async ({ page }) => {
+  await page.goto(root + '?error=access_denied&state=whatever')
+  await expect(page.locator('#title')).toHaveText('Back up your notes')
+  await expect(page.locator('#why')).toContainText('You did not finish on GitHub. Nothing has changed.')
+  await expect(page).toHaveURL(root)
+  // Someone comes back from the page that installs the app.
+  await page.goto(root + '?installation_id=9&setup_action=install')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await expect(page).toHaveURL(root)
+  await expect(page.locator('dialog')).toBeHidden()
+})
+
+/** Hold back the answers to a request until the returned function is called. */
+async function slow(page: Page, address: string) {
+  let go = () => {}
+  const waiting = new Promise<void>((done) => (go = done))
+  await page.route(address, async (route) => {
+    await waiting
+    await route.fallback()
+  })
+  return go
+}
+async function connected(page: Page) {
+  const button = page.getByRole('button', { name: 'Back up here' })
+  await button.click()
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('#account')).toHaveText('Account')
+}
+
+test('a dialog that someone has closed neither opens again nor connects anything', async ({ page }) => {
+  await mockOAuth(page)
+  const github = await installed(page, () => [repo])
+  let go = await slow(page, 'https://auth.example.org/token')
+  await page.goto(root)
+  await page.locator('#account').click()
+  await page.locator('#login').click()
+  await expect(page.locator('#title')).toHaveText('Signing in to GitHub')
+  await page.keyboard.press('Escape')
+  await page.locator('.cm-content').focus()
+  await page.keyboard.type('OMy private diary')
+  go()
+  await expect(page.locator('#toast')).toContainText('You are signed in, but nothing is backed up yet.')
+  await page.keyboard.type(' about today')
+  await expect(page.locator('dialog')).toBeHidden()
+  await expect(page.locator('.cm-content')).toContainText('My private diary about today')
+  // The same while GitHub checks a repository.
+  go = await slow(page, 'https://api.github.com/repos/**')
+  await page.getByRole('button', { name: 'Choose a repository' }).click()
+  await expect(page.getByRole('radio', { name: 'Author/Research' })).toBeFocused()
+  await page.getByRole('button', { name: 'Back up here' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#toast')).toContainText('nothing is backed up yet')
+  go()
+  await page.waitForTimeout(500)
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  expect(github.writes).toEqual([])
+})
+
+test('the list of repositories always has a way on', async ({ page }) => {
+  await mockOAuth(page)
+  let choices = [{ ...repo, full_name: 'Author/notes', private: false, visibility: 'public' }]
+  await installed(page, () => choices)
+  let status = 0
+  await page.route('https://api.github.com/user/installations?**', (route) =>
+    status ? route.fulfill({ headers, status, json: {} }) : route.fallback(),
+  )
+  await page.route('https://github.com/login/oauth/authorize**', (route) => {
+    status = 500
+    return route.fallback()
+  })
+  await signIn(page)
+  const info = page.locator('#repo-info')
+  await expect(info).toHaveText('GitHub has a problem (500). Try again later.')
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeFocused()
+  status = 0
+  await page.keyboard.press('Enter')
+  // It says what is wrong with the one that is there.
+  await expect(info).toContainText('Author/notes is not private, so others could read your notes there.')
+  await expect(page.locator('#repo-steps')).toBeVisible()
+  choices = [listed('Author/notes', 42)]
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('radio', { name: 'Author/notes' })).toBeChecked()
+  // The sign-in ends while the dialog is open.
+  await page.route('https://api.github.com/repos/**', (route) =>
+    route.fulfill({ headers, status: 401, json: {} }),
+  )
+  await page.getByRole('button', { name: 'Back up here' }).click()
+  await expect(info).toHaveText('Your sign-in has ended. Sign in again to go on.')
+  await page.getByRole('button', { name: 'Sign in again' }).click()
+  await expect(info).toHaveText('GitHub has a problem (500). Try again later.')
+})
+
+test('nothing on GitHub’s pages harms a backup that works, and signing out forgets everything', async ({
+  page,
+}) => {
+  await mockOAuth(page)
+  await installed(page, () => [repo], { 'Lemma.md': 'Zorn' })
+  await signIn(page)
+  await connected(page)
+  await expect(page.locator('#status')).toHaveText('Synced')
+  // Back leads through GitHub to an address that has been used.
+  await page.goto(root + '?code=example&state=used')
+  await expect(page.locator('#status')).toHaveText('Synced')
+  await expect(page.locator('dialog')).toBeHidden()
+  const another = async () => {
+    await page.locator('#account').click()
+    await page.getByRole('button', { name: 'Use another repository…' }).click()
+    await page.locator('#login').click()
+  }
+  // Cancelling the change of the repository still means that.
+  await page.route('https://github.com/login/oauth/authorize**', (route) => {
+    const state = new URL(route.request().url()).searchParams.get('state')
+    const target = root + '?error=access_denied&state=' + state
     return route.fulfill({
-      headers,
-      json: path.includes('/git/trees/') ? { truncated: false, tree: [] } : repo,
+      contentType: 'text/html',
+      body: `<script>location.replace(${JSON.stringify(target)})</script>`,
     })
   })
-  await page.goto(root)
-  await page.locator('.cm-content').waitFor()
+  await another()
+  await expect(page.locator('#title')).toHaveText('Use another repository')
+  await expect(page.locator('#why')).toContainText('You did not finish on GitHub. Nothing has changed.')
+  await page.unroute('https://github.com/login/oauth/authorize**')
+  await mockOAuth(page)
+  await page.locator('#login').click()
+  await expect(page.locator('#title')).toHaveText('Where should your notes go?')
+  // Someone leaves in the middle and signs out later.
+  await page.reload()
+  await expect(page.locator('#status')).toHaveText('Synced')
   await page.locator('#account').click()
-  await page.locator('dialog summary').click()
-  await page.locator('[name=repo]').fill('author/research')
-  await page.locator('[name=token]').fill('test-personal-token')
-  await page.getByText('Connect private repository').click()
+  await page.locator('#signout').click()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  await page.reload()
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  await page.waitForTimeout(300)
   await expect(page.locator('dialog')).toBeHidden()
-  await signIn(page)
-  await expect(page.getByRole('radio')).toHaveCount(1)
-  await expect(page.getByRole('radio', { name: 'Author/Research' })).toBeVisible()
 })

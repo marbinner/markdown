@@ -1,13 +1,14 @@
 import { connectAgent } from './agent/bridge'
 import { openSearchPanel } from '@codemirror/search'
 import { EditorView } from '@codemirror/view'
-import { $, dialog, notify, message } from './ui/ui'
-import { account, chooseRepository, versions } from './sync/account'
-import { returned } from './sync/auth'
+import { alsoNotify, $, count, dialog, notify, message } from './ui/ui'
+import { account, type Restore } from './sync/account'
 import { repositoryUrl } from './sync/github'
 import { editor } from './editor/editor'
 import { fileActions } from './ui/fileActions'
-import { showStatus, backupDetails } from './sync/status'
+import { showStatus, backupDetails, remind } from './sync/status'
+import { resumeSetup } from './sync/setup'
+import { versions } from './sync/history'
 import { review } from './sync/review'
 import { files } from './ui/files'
 import { availableName, noteName, visible } from './notebook/notebook'
@@ -16,6 +17,7 @@ import { openStore } from './notebook/store'
 import { protectStorage } from './notebook/unload'
 import { autosave } from './notebook/autosave'
 import { Sync } from './sync/sync'
+import { commentsFile, settingsFile } from './sync/ownFiles'
 import type { Settings } from './core/settings'
 import { bindKeyboard } from './core/keyboard'
 import { picker, type PickerSelection } from './search/picker'
@@ -51,11 +53,44 @@ export async function start() {
   const activityLog = activity()
   const local = autosave(store, status, failSave)
   let agent: ReturnType<typeof connectAgent> | undefined
+  // Every key tries to save again. Say it once, until that works.
+  let warned = false
   const sync = new Sync(store, {
     status,
     changed: (...notes) => book.changed(...notes),
     message: notify,
+    expired: (reason) => {
+      status()
+      // An open dialog is about a sign-in that has ended.
+      if ($('#backup')) backup()
+      notify(reason, { label: 'Sign in again', run: () => backup() })
+    },
+    connected(repo, { came, sent, told }) {
+      if (came) book.leaveExample()
+      protectStorage()
+      if (told) return
+      const both = came && sent
+      alsoNotify(
+        both
+          ? `${count(came, 'note')} from ${repo} arrived here, and ${sent} went there.`
+          : came
+            ? `${count(came, 'note')} from ${repo} arrived here.`
+            : sent
+              ? `All your notes are backed up in ${repo}.`
+              : `Connected to ${repo}. Your notes are backed up there from now on.`,
+      )
+    },
+    extras: [
+      settingsFile(settings, touch(), (next) => {
+        saveSettings(next)
+        applySettings()
+      }),
+      commentsFile(store.comments),
+    ],
   })
+  const restore: Restore = (texts, open) => book.addAll(texts, open, false)
+  const backup = () => account(sync, store, restore)
+  store.comments.onChange(() => sync.changedExtras())
   await sync.init()
   watchProblems(
     () => ({ names: [...notes.keys(), sync.repo ?? ''], text: current().text }),
@@ -139,7 +174,8 @@ export async function start() {
     references: live.references,
     applySettings: (next) => configure(next, 'agent'),
     commit: agentCommit,
-    repositoryKey: () => (sync.problem ? undefined : sync.api?.repositoryKey),
+    // The same function as long as it reads the same key.
+    repositoryKey: () => (sync.problem ? undefined : sync.repositoryKey),
   })
   dialog.addEventListener('close', () => {
     if (
@@ -150,8 +186,6 @@ export async function start() {
     )
       layout.focus()
   })
-  // Every key tries to save again. Say it once, until that works.
-  let warned = false
   const retry = 'Keep this window open and try again, or export a copy.'
   function failSave(e: unknown) {
     logProblem('Saving failed', e)
@@ -190,16 +224,31 @@ export async function start() {
     newNote: (folder) => showPicker('new', { query: folder, index: 0 }),
     linked: () => !!sync.repo,
   })
-  $('#account').onclick = () => account(sync, store)
-  $('#status').onclick = () => (store.needsRetry ? unsaved() : backupDetails(sync, store))
+  $('#account').onclick = backup
+  $('#status').onclick = () => (store.needsRetry ? unsaved() : backupDetails(sync, store, restore))
   $('#mode').onclick = () => command('togglevim')
   $('#finder').onclick = () => command('open')
   $('#commands').onclick = () => command('commands')
   $('#guide-button').onclick = () => command('guide')
   $('#settings').onclick = () => command('config')
   function timeline() {
-    const path = activePath()
-    void versions(sync, store, path, (text) => add(availableName(path, notes, 'restored'), text))
+    void versions(sync, store, activePath(), {
+      replace(path, text) {
+        if (path !== activePath()) return
+        const before = view.state.doc.toString()
+        cm.replaceText(text, 'version')
+        notify('This is the earlier version now.', {
+          label: 'Undo',
+          run() {
+            if (!visible(notes.get(path))) return
+            if (path !== activePath()) openNote(path)
+            cm.replaceText(before, 'version')
+          },
+        })
+      },
+      copy: (path, text) => add(availableName(path, notes, 'restored'), text),
+      connect: backup,
+    })
   }
   /** Make the page look and work as the settings say. */
   function applySettings() {
@@ -258,7 +307,7 @@ export async function start() {
     commands: () => showPicker('commands'),
     repo: () => {
       const url = repositoryUrl(sync.repo)
-      if (!url) return account(sync, store)
+      if (!url) return backup()
       window.open(url, '_blank', 'noopener,noreferrer')
     },
     trace: () => agent?.trace(),
@@ -299,8 +348,8 @@ export async function start() {
       configure({ lineNumbers: next[settings.lineNumbers] })
       notify('Line numbers · ' + settings.lineNumbers)
     },
-    account: () => account(sync, store),
-    sync: () => (sync.api ? save() : account(sync, store)),
+    account: backup,
+    sync: () => (sync.api ? save() : backup()),
     conflicts: () => review(sync, store),
     export: actions.export,
     versions: timeline,
@@ -323,6 +372,7 @@ export async function start() {
   host.update()
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('plugins')) host.update()
+    sync.changedExtras()
   })
   followSettings(applySettings)
   void offerUpdates(() => {
@@ -333,16 +383,18 @@ export async function start() {
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
   if (!store.restored)
     notify('Your last changes are not back yet. Make some space on this device, then reload the page.')
+  else if (store.rescued.length)
+    notify(
+      `The last words that you typed in ${store.rescued[0]} are in “Recover notes and drafts”, since another window has changed the note.`,
+    )
   title()
   status()
   if (current().cursor)
     view.dispatch({ effects: EditorView.scrollIntoView(current().cursor, { y: 'center' }) })
-  try {
-    const access = await returned()
-    if (access) await chooseRepository(sync, access)
-    else void sync.run()
-  } catch (e) {
-    notify(message(e))
-  }
+  // The page is ready. Nothing about the backup may keep someone from writing.
+  if (!(await resumeSetup(sync, store))) void sync.run()
   status()
+  const ask = () => remind(sync, backup)
+  setTimeout(ask, 8000)
+  setInterval(ask, 600000)
 }

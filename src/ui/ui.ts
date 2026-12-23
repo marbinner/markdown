@@ -63,6 +63,20 @@ export function message(e: unknown) {
 }
 export const dateTime = (time: number | string) =>
   new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+/** How long ago something was, in words. */
+export function ago(time: number) {
+  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000))
+  if (seconds < 60) return 'just now'
+  const [size, unit] =
+    seconds < 3600
+      ? ([60, 'minute'] as const)
+      : seconds < 86400
+        ? ([3600, 'hour'] as const)
+        : ([86400, 'day'] as const)
+  return new Intl.RelativeTimeFormat('en').format(-Math.floor(seconds / size), unit)
+}
+/** Such as “1 note” or “12 notes”. */
+export const count = (number: number, thing: string) => `${number} ${thing}${number === 1 ? '' : 's'}`
 
 export const dialog = $<HTMLDialogElement>('dialog')
 export const body = $('#body')
@@ -70,11 +84,15 @@ dialog.addEventListener('close', () => {
   if (!dialog.open) body.replaceChildren()
 })
 export function modal(title: string, html = '') {
-  $('#title').textContent = title
+  const heading = $('#title')
+  // The next step of a dialog that is open already. Whoever listens to the page hears its title.
+  const next = dialog.open
+  heading.textContent = title
   body.innerHTML = html
   dialog.showModal()
-  const first = '[autofocus], input:not([type=checkbox])'
-  body.querySelector<HTMLElement>(first)?.focus()
+  const first = body.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox])')
+  if (first) first.focus()
+  else if (next) heading.focus()
 }
 /** The last row of a dialog that asks for something. */
 export const actions = (label: string, look = 'accent') => `<div class="actions">
@@ -111,12 +129,14 @@ export function submit(action: (form: FormData) => unknown) {
   const form = $<HTMLFormElement>('dialog form')
   const fault = document.createElement('p')
   fault.className = 'error'
+  fault.setAttribute('role', 'alert')
   const row = form.querySelector('.actions')
   if (row) row.before(fault)
   else form.append(fault)
   form.onsubmit = async (e) => {
     e.preventDefault()
-    const button = form.querySelector('button[type=submit]')!
+    const button = form.querySelector<HTMLElement>('button[type=submit]')!
+    const place = document.activeElement as HTMLElement | null
     button.setAttribute('disabled', '')
     try {
       await action(new FormData(form))
@@ -125,6 +145,7 @@ export function submit(action: (form: FormData) => unknown) {
       fault.textContent = message(e)
     } finally {
       button.removeAttribute('disabled')
+      if (body.contains(form) && document.activeElement === document.body) place?.focus()
     }
   }
 }

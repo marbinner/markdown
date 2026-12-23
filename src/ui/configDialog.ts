@@ -25,7 +25,7 @@ export function editConfig(apply: (config: Settings) => boolean) {
           <strong>Vim keys</strong>
           <p>Each shortcut starts with Space in normal mode. Both <code>find</code> and <code>open</code> open the file picker. An empty string disables a shortcut.</p>
           <strong>File</strong>
-          <p>This is your <code>config.json</code>. It is saved only in this browser and holds no notes, keys or tokens. Download it to use it elsewhere.</p>
+          <p>This is your <code>config.json</code>. It holds no notes, keys or tokens. With a backup, it goes to your private repository and to your other devices.</p>
         </div>
       </div>
       <div class="config-actions">
@@ -78,6 +78,6 @@ export function editConfig(apply: (config: Settings) => boolean) {
   }
   submit(() => {
     const next = parseSettings(field.value, touch())
-    if (apply(next)) notify('Settings saved in this browser')
+    if (apply(next)) notify('Settings saved')
   })
 }

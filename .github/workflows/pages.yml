@@ -34,6 +34,7 @@ jobs:
           VITE_BASE: ${{ steps.pages.outputs.base_path }}/
           VITE_CLIENT_ID: ${{ vars.VITE_CLIENT_ID }}
           VITE_AUTH_URL: ${{ vars.VITE_AUTH_URL }}
+          VITE_APP_NAME: ${{ vars.VITE_APP_NAME }}
       - uses: actions/upload-pages-artifact@v4
         with:
           path: dist

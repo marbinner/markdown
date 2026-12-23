@@ -1,4 +1,4 @@
-import { availableName, isNote, lineFeeds, visible, type Note } from './notebook.ts'
+import { availableName, isFree, lineFeeds, visible, type Note } from './notebook.ts'
 
 // Turn files, folders and ZIP archives into notes, and compare them with the
 // notes that are here. Nothing is saved yet. See ui/importNotes.ts for that.
@@ -68,7 +68,7 @@ export async function readNotes(chosen: Chosen[]): Promise<Found> {
   function problem(path: string, size: number) {
     if (system.test(path)) return 'hidden'
     if (!/\.(?:md|markdown|txt)$/i.test(path)) return 'not Markdown or text'
-    if (!isNote(asNote(path))) return 'named in a way the editor cannot use'
+    if (!isFree(asNote(path))) return 'named in a way the editor cannot use'
     if (size > maxNote || size > room) return 'too large'
     return undefined
   }

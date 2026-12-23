@@ -1,4 +1,4 @@
-import { isNote, visible, visibleNotes, type Note } from './notebook.ts'
+import { isFree, isNote, visible, visibleNotes, type Note } from './notebook.ts'
 
 // Folders exist only in the paths of their notes. Written out, a folder ends
 // with a slash, so that it never looks like a note.
@@ -22,6 +22,7 @@ export function folderName(value: string) {
   const name = value.trim().replace(/^\/+|\/+$/g, '')
   if (!isNote(name + '/a.md'))
     throw new Error('Use a folder name like Math/Topology, without hidden folders.')
+  if (!isFree(name + '/a.md')) throw new Error('The name of a folder cannot end with .md.')
   return name + '/'
 }
 
@@ -53,6 +54,7 @@ export function moved(note: Note, path: string, gone?: Note): Note {
     path,
     base: gone?.base,
     sent: gone?.sent,
+    since: gone?.since,
     replaces: note.base || note.sent ? note.path : earlier,
     dirty: true,
     example: false,
@@ -61,6 +63,6 @@ export function moved(note: Note, path: string, gone?: Note): Note {
 
 /** The note as it was before a deletion, whether or not GitHub has heard of that. */
 export function restored(note: Note, gone?: Note): Note {
-  const { base, sent } = gone ?? {}
-  return { ...note, base, sent, dirty: note.dirty || (!note.example && base !== note.base) }
+  const { base, sent, since } = gone ?? {}
+  return { ...note, base, sent, since, dirty: note.dirty || (!note.example && base !== note.base) }
 }

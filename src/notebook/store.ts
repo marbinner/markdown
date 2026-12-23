@@ -3,10 +3,11 @@ import { commentStore } from './commentStore'
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
-import { forgetProblems } from '../core/problems'
+import { forgetProblems, isCutOff } from '../core/problems'
 import type { Moves } from './moves'
 import { visible, type Note } from './notebook'
 import { settings } from '../core/config'
+import type { Known } from '../sync/extras'
 import type { Encrypted, StoredSession } from '../sync/session'
 import type { Change, Entry, Undo } from '../agent/notebook'
 import { sample } from './sample'
@@ -18,8 +19,8 @@ interface Schema extends DBSchema {
   chat: { key: number; value: Entry }
   notes: { key: string; value: Note }
   meta: {
-    key: 'session' | 'recent' | 'openrouter' | `comments:${string}`
-    value: StoredSession | string[] | Encrypted | Comment[]
+    key: 'session' | 'setup' | 'recent' | 'openrouter' | `comments:${string}` | `extra:${string}`
+    value: StoredSession | string[] | Encrypted | Comment[] | Known
   }
 }
 
@@ -28,8 +29,8 @@ const dbName = 'folio:' + import.meta.env.BASE_URL
 // credentials never travel on this channel.
 export const traceChannel =
   typeof BroadcastChannel === 'function' ? new BroadcastChannel(dbName + ':trace') : undefined
-export function openDatabase() {
-  return openDB<Schema>(dbName, 3, {
+const connect = () =>
+  openDB<Schema>(dbName, 3, {
     upgrade(db, old) {
       db.createObjectStore('applied')
       db.createObjectStore('pending')
@@ -41,11 +42,52 @@ export function openDatabase() {
       db.createObjectStore('meta')
     },
   })
+
+/**
+ * The database of this page. A phone can cut a page in the background off from
+ * it. A new connection works at once, so nobody has to reload.
+ */
+export async function openDatabase() {
+  type Connection = Awaited<ReturnType<typeof connect>>
+  let now = await connect()
+  let opening: Promise<boolean> | undefined
+  async function replace() {
+    try {
+      const next = await connect()
+      now.close()
+      now = next
+      return true
+    } catch {
+      return false
+    }
+  }
+  /** Run a transaction, and once more with a new connection if the page was cut off. */
+  async function sure<T>(run: () => Promise<T>) {
+    try {
+      return await run()
+    } catch (error) {
+      if (!isCutOff(error)) throw error
+      opening ??= replace().finally(() => (opening = undefined))
+      if (!(await opening)) throw error
+      return run()
+    }
+  }
+  const single = new Set<PropertyKey>(['add', 'get', 'getAll', 'getAllKeys', 'put', 'delete', 'clear'])
+  return new Proxy({ sure } as Connection & { sure: typeof sure }, {
+    get(own, key) {
+      if (key in own) return Reflect.get(own, key)
+      const value = Reflect.get(now, key)
+      if (typeof value !== 'function') return value
+      const call = (...args: unknown[]) => Reflect.get(now, key).apply(now, args)
+      if (!single.has(key)) return call
+      return (...args: unknown[]) => sure(async () => call(...args))
+    },
+  })
 }
 
 export async function openStore() {
   const db = await openDatabase()
-  const restored = await resume(db)
+  const { complete: restored, rescued } = await resume(db)
   const initial = db.transaction(['notes', 'meta'], 'readwrite')
   const all = await initial.objectStore('notes').getAll()
   const history = await initial.objectStore('meta').get('recent')
@@ -66,20 +108,26 @@ export async function openStore() {
     await initial.objectStore('notes').put(note)
   }
   await initial.done
-  const { writeBatch, watch, writer, outstanding } = persistence(db, notes)
+  const { writeBatch, refresh, watch, writer, outstanding } = persistence(db, notes)
   const comments = await commentStore(db, notes)
   let opening = 0
   return {
     db,
     /** Whether changes that an earlier page could not save are here now. */
     restored,
+    /** Notes with words that only the recovery list has. */
+    rescued,
     watch,
+    /** Take over what other windows have saved, without waiting for their message. */
+    refresh: () => refresh([...notes.values()].flatMap(({ path, dirty }) => (dirty ? path : []))),
     notes,
     comments,
     recent,
     agentBusy: false,
     clearing: false,
     failed: new Map<string, Note>(),
+    /** The last texts of notes that were deleted or replaced while saving failed. */
+    drafts: new Map<string, string>(),
     failedEdit: undefined as Change | Undo | undefined,
     get needsRetry() {
       return this.failed.size > 0 || !!this.failedEdit
@@ -131,10 +179,12 @@ export async function openStore() {
       recent.splice(0, recent.length, path, ...other.slice(0, 99))
       opening++
       try {
-        const tx = db.transaction('meta', 'readwrite')
-        const request = tx.store.put(recent, 'recent')
-        tx.commit?.()
-        await Promise.all([request, tx.done])
+        await db.sure(async () => {
+          const tx = db.transaction('meta', 'readwrite')
+          const request = tx.store.put(recent, 'recent')
+          tx.commit?.()
+          await Promise.all([request, tx.done])
+        })
       } finally {
         opening--
       }
@@ -171,11 +221,18 @@ export async function openStore() {
       // Update the in-memory notebook synchronously. A failed transaction
       // stays visible until every affected path has been successfully saved.
       for (const note of changes) {
+        const { deleted, text } = this.failed.get(note.path) ?? {}
+        if (text && text !== note.text && (deleted || recovery?.archive))
+          this.drafts.set(note.path, text)
         if (note.deleted && !note.dirty) notes.delete(note.path)
         else notes.set(note.path, note)
       }
+      const drafts = [...this.drafts]
       try {
-        await writeBatch(entry, changes, recovery)
+        await db.sure(() =>
+          writeBatch(entry, changes, drafts.length ? { ...recovery, drafts } : recovery),
+        )
+        for (const [path, text] of drafts) if (this.drafts.get(path) === text) this.drafts.delete(path)
         for (const note of changes) this.failed.delete(note.path)
       } catch (error) {
         if (entry) this.failedEdit = entry

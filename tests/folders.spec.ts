@@ -243,18 +243,13 @@ test('a change of capitals and a quick undo reach GitHub as one clean move', asy
   await page.keyboard.press('Enter')
   await expect(page.locator('#filename')).toHaveText('Topology/Knots.md')
   await expect(page.locator('dialog')).toBeHidden()
-  for (let i = 0; i < 3; i++) {
-    const before = github.writes.length
-    await page.keyboard.press('Control+s')
-    await expect.poll(() => github.writes.length).toBeGreaterThan(before)
-  }
+  const { length } = github.commits
+  await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.commits).toHaveLength(length + 1)
   expect([...github.tree.keys()].sort()).toEqual(['Index.md', 'Topology/Knots.md'])
   expect(github.text('Topology/Knots.md')).toBe('knots')
   expect(github.text('Index.md')).toBe('[k](Topology/Knots.md)')
-  expect(github.writes.indexOf('PUT Topology/Knots.md')).toBeLessThan(
-    github.writes.indexOf('DELETE topology/Knots.md'),
-  )
 })
 
 test('another window keeps its note open when the folder moves', async ({ page, context }) => {

@@ -97,40 +97,52 @@ export function review(sync: Sync, store: Store, news = '') {
   both.focus({ preventScroll: true })
 }
 
-// Show the other version on the left and an editable one on the right. A narrow
+// Show the other version on the left and this one on the right, where `edited`
+// hears of changes to it. A narrow
 // screen shows one editor instead, with the other version above each change.
 type Version = [name: string, text: string | Text]
-function compare(
+export function compare(
   container: HTMLElement,
   [theirName, theirs]: Version,
   [myName, mine]: Version,
-  edited: (doc: Text) => void,
+  edited?: (doc: Text) => void,
 ) {
-  container.innerHTML = `<div id="sides"><span>${theirName}</span><span>${myName}</span></div><div id="diff"></div>`
+  container.innerHTML = '<div id="sides"><span></span><span></span></div><div id="diff"></div>'
+  const [first, second] = container.querySelectorAll('#sides span')
+  first.textContent = theirName
+  second.textContent = myName
   const parent = $('#diff')
   const shared: Extension = [
     EditorView.lineWrapping,
     EditorView.darkTheme.of(document.documentElement.dataset.theme === 'dark'),
     imageLabels,
   ]
-  const editable: Extension = [
+  const fixed = (name: string): Extension => [
     shared,
-    history(),
-    EditorView.contentAttributes.of({ 'aria-label': myName + ', editable' }),
-    EditorView.updateListener.of((update) => update.docChanged && edited(update.state.doc)),
-    keymap.of([
-      // Leave the text first, so that a habitual Escape does not throw it away.
-      {
-        key: 'Escape',
-        run: () => {
-          body.querySelector<HTMLElement>('.actions .accent')!.focus()
-          return true
-        },
-      },
-      ...defaultKeymap,
-      ...historyKeymap,
-    ]),
+    EditorState.readOnly.of(true),
+    EditorView.editable.of(false),
+    EditorView.contentAttributes.of({ 'aria-label': name }),
   ]
+  const own: Extension = !edited
+    ? fixed(myName)
+    : [
+        shared,
+        history(),
+        EditorView.contentAttributes.of({ 'aria-label': myName + ', editable' }),
+        EditorView.updateListener.of((update) => update.docChanged && edited(update.state.doc)),
+        keymap.of([
+          // Leave the text first, so that a habitual Escape does not throw it away.
+          {
+            key: 'Escape',
+            run: () => {
+              body.querySelector<HTMLElement>('.actions .accent')!.focus()
+              return true
+            },
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
+      ]
   const options = { collapseUnchanged: { margin: 2, minSize: 4 }, gutter: false }
   const button = (label: string) => {
     const el = document.createElement('button')
@@ -144,15 +156,17 @@ function compare(
       doc: mine,
       parent,
       extensions: [
-        editable,
+        own,
         unifiedMergeView({
           ...options,
           original: theirs,
-          mergeControls(type, act) {
-            const el = button(type === 'accept' ? 'Keep this' : 'Use other')
-            el.onclick = act
-            return el
-          },
+          mergeControls:
+            !!edited &&
+            ((type, act) => {
+              const el = button(type === 'accept' ? 'Keep this' : 'Use other')
+              el.onclick = act
+              return el
+            }),
         }),
       ],
     })
@@ -162,15 +176,10 @@ function compare(
       parent,
       a: {
         doc: theirs,
-        extensions: [
-          shared,
-          EditorState.readOnly.of(true),
-          EditorView.editable.of(false),
-          EditorView.contentAttributes.of({ 'aria-label': theirName }),
-        ],
+        extensions: fixed(theirName),
       },
-      b: { doc: mine, extensions: editable },
-      revertControls: 'a-to-b',
+      b: { doc: mine, extensions: own },
+      revertControls: edited && 'a-to-b',
       renderRevertControl() {
         const el = button('→')
         el.title = use

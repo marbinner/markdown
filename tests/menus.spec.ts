@@ -12,7 +12,7 @@ test('the bar and the sidebar name what they show', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible()
   await expect(page.locator('#status')).toHaveAttribute(
     'title',
-    'Saved in this browser. Click to back up to GitHub.',
+    'Your notes are only in this browser. Click to back them up.',
   )
   await page.keyboard.press('Control+b')
   await expect(page.locator('#files [aria-current=page]')).toHaveText(/Gaussian integral/)

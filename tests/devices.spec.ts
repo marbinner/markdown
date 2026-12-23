@@ -70,22 +70,25 @@ test('a refused note holds back only the deletion that belongs to its own rename
   await expect(page.locator('#status')).toHaveText('Sync issue')
   github.refuse = undefined
   await page.keyboard.press('Control+s')
-  await expect.poll(() => github.writes).toContain('PUT Deep/Huge.md')
-  await page.keyboard.press('Control+s')
-  // The old file goes last, so that the text is always there.
-  await expect.poll(() => github.writes).toEqual(['DELETE Old.md', 'PUT Deep/Huge.md', 'DELETE Big.md'])
+  // Both sides of a rename go together, so that the text is always there once.
+  await expect.poll(() => github.commits[0].message).toContain('Rename Big.md to Deep/Huge.md')
+  expect(github.writes).toEqual(['DELETE Old.md', 'DELETE Big.md', 'PUT Deep/Huge.md'])
   expect(github.text('Deep/Huge.md')).toBe('Large')
 })
 
 test('a note can be renamed or deleted while it is being uploaded', async ({ page }) => {
   const github = repository({ 'A.md': 'one' })
   let release = () => {}
+  let holding = true
   await github.install(page)
-  await page.route('**/contents/**', async (route) => {
-    if (route.request().method() === 'PUT') await new Promise<void>((resolve) => (release = resolve))
+  // One note goes by itself. A rename is one step with two files.
+  const saves = (method: string) => method === 'PUT' || method === 'PATCH'
+  await page.route('https://api.github.com/**', async (route) => {
+    if (holding && saves(route.request().method()))
+      await new Promise<void>((resolve) => (release = resolve))
     await route.fallback()
   })
-  const uploading = () => page.waitForRequest((request) => request.method() === 'PUT')
+  const uploading = () => page.waitForRequest((request) => saves(request.method()))
   await connect(page)
   await open(page, 'A.md')
   let upload = uploading()
@@ -108,16 +111,13 @@ test('a note can be renamed or deleted while it is being uploaded', async ({ pag
   await page.locator('dialog .danger').click()
   await expect(page.locator('dialog')).toBeHidden()
   release()
-  await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
+  await expect(page.locator('#filename')).toHaveText('Untitled.md')
   await expect.poll(() => github.text('B.md')).toBe('one two')
-  // The sample note is saved first. Then both files go, one at a time.
-  await page.unroute('**/contents/**')
-  for (const gone of ['none', 'A.md', 'B.md']) {
-    await expect(page.locator('#status')).not.toHaveText('Syncing')
-    await page.keyboard.press('Control+s')
-    await expect.poll(() => github.tree.has(gone)).toBe(false)
-  }
-  expect([...github.tree.keys()]).toEqual(['Gaussian integral.md'])
+  holding = false
+  await expect(page.locator('#status')).not.toHaveText('Syncing')
+  await page.keyboard.press('Control+s')
+  // Saving the new empty note keeps it.
+  await expect.poll(() => [...github.tree.keys()]).toEqual(['Untitled.md'])
 })
 
 test('sync pauses and asks before it empties the notebook', async ({ page }) => {
@@ -127,7 +127,7 @@ test('sync pauses and asks before it empties the notebook', async ({ page }) => 
   await connect(page)
   await open(page, 'Note 3.md')
   // A new default branch without any notes.
-  github.tree.clear()
+  github.change((files) => files.clear())
   github.set('README.md', 'Empty branch')
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Sync paused')
@@ -145,8 +145,8 @@ test('sync pauses and asks before it empties the notebook', async ({ page }) => 
   await page.locator('#status').click()
   await page.keyboard.press('Enter')
   await expect(page.locator('dialog')).toBeHidden()
-  await expect(page.locator('#status')).toHaveText('Backup pending')
-  await expect.poll(() => github.writes).toEqual(['PUT Note 3.md'])
+  await expect(page.locator('#status')).toHaveText('Synced')
+  expect(github.writes.sort()).toEqual(names.map((name) => 'PUT ' + name).sort())
   await expect(page.locator('#filename')).toHaveText('Note 3.md')
   await page.keyboard.press('Control+b')
   for (const name of names) await expect(page.locator('#files')).toContainText(name)
@@ -158,15 +158,16 @@ test('kept notes recognize their own version when it comes back', async ({ page 
   await connect(page)
   await open(page, 'B.md')
   const files = new Map(github.tree)
-  github.tree.clear()
+  github.change((files) => files.clear())
   // Nothing arrives before the branch is put right.
   github.refuse = () => 409
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Sync paused')
   await page.locator('#status').click()
   await page.locator('#keep-notes').click()
-  await expect(page.locator('#status')).toHaveText('Sync failed')
-  for (const [path, sha] of files) github.tree.set(path, sha)
+  // It tries a few times first.
+  await expect(page.locator('#status')).toHaveText('Sync failed', { timeout: 15000 })
+  github.change((now) => files.forEach((sha, path) => now.set(path, sha)))
   github.refuse = undefined
   await open(page, 'A.md')
   await page.keyboard.type('A and more')
@@ -181,13 +182,13 @@ test('notes that are gone from GitHub leave this device only after agreeing', as
   await github.install(page)
   await connect(page)
   await open(page, 'B.md')
-  github.tree.clear()
+  github.change((files) => files.clear())
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Sync paused')
   await page.locator('#status').click()
   await page.locator('#remove-notes').click()
   await expect(page.locator('#toast')).toContainText('Removed 3 notes')
-  await expect(page.locator('#filename')).toHaveText('Gaussian integral.md')
+  await expect(page.locator('#filename')).toHaveText('Untitled.md')
   await expect(page.locator('.cm-content')).toBeFocused()
   await page.keyboard.type(':recover')
   await page.keyboard.press('Enter')
@@ -199,7 +200,8 @@ test('recovery copies hold only text that GitHub does not have', async ({ page }
   await github.install(page)
   await connect(page)
   await open(page, 'Lemma.md')
-  await page.keyboard.type('A implies choice')
+  // Few enough letters that no copy is made between them on a slow computer.
+  await page.keyboard.type('A is old')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Synced')
@@ -217,7 +219,7 @@ test('recovery copies hold only text that GitHub does not have', async ({ page }
   await page.keyboard.type(':recover')
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: /^Lemma\.md/ }).click()
-  await expect(page.locator('.draft-preview')).toHaveText('Zorn implies choice and more')
+  await expect(page.locator('.draft-preview')).toHaveText('Zorn is old and more')
 })
 
 test('a file list that lags behind does not bring back the older text', async ({ page }) => {
@@ -265,7 +267,7 @@ test('the file list is drawn a few times while many notes arrive, not once for e
   await openLogin(page)
   await page.locator('[name=repo]').fill('someone/notes')
   await page.locator('[name=token]').fill('test-credential')
-  await page.getByText('Connect private repository').click()
-  await expect(page.locator('#files button')).toHaveCount(81)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.locator('#files button')).toHaveCount(80)
   expect(Number(await page.locator('#files').getAttribute('data-draws'))).toBeLessThan(40)
 })

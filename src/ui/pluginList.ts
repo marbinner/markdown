@@ -4,7 +4,7 @@ import type { Settings } from '../core/settings'
 import { body, modal } from './ui'
 
 export function showPlugins(apply: (patch: Partial<Settings>) => unknown) {
-  modal('Plugins', '<p>Changes apply right away and stay in this browser.</p>')
+  modal('Plugins', '<p>Changes apply right away.</p>')
   const list = document.createElement('div')
   list.id = 'plugins'
   for (const { id, label, description } of plugins) {

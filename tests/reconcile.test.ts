@@ -319,9 +319,29 @@ test('agreeing removes the notes, and moved notes do not count as missing', asyn
   type('Moved/Note 3.md', 'Not saved yet')
   remote.tree.clear()
   await assert.rejects(reconcile(notes, api, apply), NotesMissing)
-  await reconcile(notes, api, apply, new Set(notes.keys()))
+  await reconcile(notes, api, apply, { agreed: new Set(notes.keys()) })
   // Text that never reached GitHub stays, as with any other deletion.
   assert.deepEqual([...notes.keys()], ['Moved/Note 3 (local conflict).md'])
+})
+
+test('notes that were moved and edited do not count as missing', async () => {
+  const words = (i: number) => `# Lemma ${i}\n\nEvery vector space ${i} has a basis by Zorn.`
+  const texts = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`Note ${i}.md`, words(i)]))
+  const { notes, remote, api, apply } = await setup(texts)
+  for (let i = 0; i < 5; i++) {
+    remote.tree.delete(`Note ${i}.md`)
+    await remote.set(`Moved/Note ${i}.md`, words(i) + '\nEdited there.')
+  }
+  await reconcile(notes, api, apply)
+  assert.equal(notes.size, 8)
+  assert.match(notes.get('Moved/Note 3.md')!.text, /Edited there/)
+  // Something else in their place is no reason to let them go.
+  const other = await setup(texts)
+  for (let i = 0; i < 8; i++) {
+    other.remote.tree.delete(`Note ${i}.md`)
+    await other.remote.set(`src/file ${i}.md`, 'function unrelated() { return ' + i + ' }')
+  }
+  await assert.rejects(reconcile(other.notes, other.api, other.apply), NotesMissing)
 })
 
 test('notes download six at a time and arrive in order', async () => {

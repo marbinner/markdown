@@ -39,7 +39,7 @@ import {
 } from '../src/plugins/review/schedule.ts'
 import { comeBack, span } from '../src/plugins/review/words.ts'
 import { renderer } from '../src/render/render.ts'
-import { blobId, reconcile, type Remote } from '../src/sync/reconcile.ts'
+import { blobId, NoteError, reconcile, type Remote } from '../src/sync/reconcile.ts'
 
 const day = '2026-12-22'
 
@@ -556,7 +556,10 @@ test('sync combines the file without a copy or a message, also if both devices m
   const id = (await blobId(theirs))!
   const api: Remote = {
     tree: async () => new Map([['Review.md', id]]),
-    read: async () => theirs,
+    read: async (sha) => {
+      if (sha !== id) throw new NoteError('Not there')
+      return theirs
+    },
     write: async () => assert.fail('uploads come later'),
   }
   const notes = new Map<string, Note>([

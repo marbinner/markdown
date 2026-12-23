@@ -84,6 +84,9 @@ interface Actions {
   mode: (mode: string) => void
 }
 
+/** Where a new text comes from. Going back to a version counts like typing it. */
+type Replacement = 'agent' | 'external' | 'version'
+
 export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const vimMode = new Compartment(),
     wrapping = new Compartment(),
@@ -277,7 +280,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     buffers.set(path, { state: view.state, scroll: view.scrollSnapshot() })
     if (buffers.size > 16) buffers.delete(buffers.keys().next().value!)
   }
-  function replacing(before: string, next: string, origin: 'agent' | 'external') {
+  function replacing(before: string, next: string, origin: Replacement) {
     // Keep disjoint edits separate so untouched selections map through them.
     const changes = diff(before, next, { timeout: 25 }).map(({ fromA, toA, fromB, toB }) => ({
       from: fromA,
@@ -289,11 +292,11 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       annotations: [
         isolateHistory.of('full'),
         Transaction.userEvent.of(origin),
-        Transaction.addToHistory.of(origin === 'agent'),
+        Transaction.addToHistory.of(origin !== 'external'),
       ],
     }
   }
-  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
+  function replaceText(text: string, origin: Replacement = 'agent') {
     const before = view.state.doc.toString(),
       next = lineFeeds(text)
     if (before !== next) view.dispatch(replacing(before, next, origin))

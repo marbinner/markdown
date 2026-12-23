@@ -1,7 +1,7 @@
 import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-schema'
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
-import { isNote, lineFeeds, visible } from '../notebook/notebook.ts'
+import { isFree, isNote, lineFeeds, visible } from '../notebook/notebook.ts'
 import { checkProof } from './checkProof.ts'
 import { commentTool } from './comments.ts'
 import { formulaReport } from './formulaReport.ts'
@@ -83,7 +83,8 @@ export function notebookTools(
   }
   function file(raw: string) {
     const path = cleanPath(raw)
-    if (!isNote(path)) throw new Error('Use a relative .md path inside the notebook.')
+    if (!(notes.has(path) ? isNote : isFree)(path))
+      throw new Error('Use a relative .md path inside the notebook.')
     if (notes.get(path)?.deleted) throw new Error('Note was deleted. Choose a new path.')
     return path
   }

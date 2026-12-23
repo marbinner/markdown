@@ -185,7 +185,7 @@ test('a note comes back even if the reply about its deletion got lost', async ()
 test('a deleted note comes back without a needless upload', () => {
   const note: Note = { path: 'a.md', text: 'x', cursor: 3, base: 'v1', dirty: false }
   // GitHub has not heard of the deletion.
-  assert.deepEqual(restored(note, retired(note)), { ...note, sent: undefined })
+  assert.deepEqual(restored(note, retired(note)), { ...note, sent: undefined, since: undefined })
   // It has, so the note is new there.
   const again = restored(note)
   assert.deepEqual([again.base, again.dirty], [undefined, true])
