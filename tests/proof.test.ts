@@ -245,6 +245,17 @@ test('a check is about the selection, the proof or the section at the cursor', (
   assert.equal(passageAt(elsewhere, elsewhere.length).statement, undefined)
 })
 
+test('an example in code is neither a proof nor a statement', () => {
+  const fence = '```markdown\n> [!proof]\n> An example.\n```'
+  const text = `Intro\n\n# How to\n\n> [!lemma]\n> Real.\n\n${fence}\n\n> [!proof]\n> Also real.`
+  assert.equal(passageAt(text, text.indexOf('An example')).what, 'section')
+  const { what, from, statement } = passageAt(text, text.indexOf('Also'))
+  assert.deepEqual([what, from], ['proof', text.lastIndexOf('> [!proof]')])
+  assert.ok(text.slice(statement!.from, statement!.to).endsWith('Real.'))
+  // From the lemma, the way leads past the example to its proof.
+  assert.equal(passageAt(text, text.indexOf('Real')).from, from)
+})
+
 test('a check sends the proof with its statement, and shows only what it is about', async () => {
   const { book, call } = fixture()
   await call('comment', { path: 'A.md', quote: 'Choose', kind: 'question', text: 'Why?' })

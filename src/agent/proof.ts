@@ -1,3 +1,4 @@
+import { markdownLanguage } from '@codemirror/lang-markdown'
 import { headings, lineAt } from '../notebook/links.ts'
 
 type Range = { from: number; to: number }
@@ -8,28 +9,23 @@ export type Passage = Range & {
 }
 
 type Callout = Range & { kind: string; title: string }
-const opening = /^ {0,3}>[ \t]?\[!([^\]]+)\][-+]?(.*)$/
+const opening = /^>[ \t]?\[!([^\]]+)\][-+]?(.*)/
 /** The callouts that someone proves. */
 const statements = new Set(
   'theorem lemma proposition corollary claim fact conjecture example exercise problem'.split(' '),
 )
 
-/** Quotes that start with [!theorem], [!proof] or another word. */
+/** Quotes that start with [!theorem], [!proof] or another word. Examples in code are none. */
 function callouts(text: string) {
   const found: Callout[] = []
-  let quote: Partial<Callout> | undefined
-  let from = 0
-  for (const line of text.split('\n')) {
-    const to = from + line.length
-    if (!/^ {0,3}>/.test(line)) quote = undefined
-    else if (quote) quote.to = to
-    else {
-      const [, kind, title] = opening.exec(line) ?? []
-      quote = { from, to, kind: kind?.trim().toLowerCase(), title }
-      if (kind) found.push(quote as Callout)
-    }
-    from = to + 1
-  }
+  markdownLanguage.parser.parse(text).iterate({
+    enter({ name, from, to }) {
+      if (name === 'Document') return
+      const [, kind, title] = (name === 'Blockquote' && opening.exec(text.slice(from, to))) || []
+      if (kind) found.push({ from, to, kind: kind.trim().toLowerCase(), title })
+      return false
+    },
+  })
   return found
 }
 
