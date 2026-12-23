@@ -7,7 +7,7 @@ import { workingLinks } from '../editor/drawing'
 import { fillOutside, type Elsewhere } from '../render/equations'
 import { documentRenderer, type Block } from '../render/render'
 import { traceChannel } from '../notebook/store'
-import { plain, promptText, readEditorContext, reasoning } from './context'
+import { isGoOn, plain, promptText, readEditorContext, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
@@ -296,6 +296,7 @@ export function createTranscript(
     }
     const m = entry.message
     if (m.role === 'user') {
+      if (isGoOn(m)) return element('div', 'The agent goes on by itself.', 'chat-event')
       question = m
       const row = element('div', promptText(m), 'chat-user')
       const pictures = picturesOf(m)
@@ -332,7 +333,7 @@ export function createTranscript(
         element('div', m.stopReason === 'aborted' ? 'Stopped.' : explain(m.errorMessage!), 'error'),
       )
     else if (m.stopReason === 'length')
-      row.append(element('div', 'Response limit reached. Send a message to continue.', 'chat-event'))
+      row.append(element('div', 'This reply was too long and got cut off.', 'chat-event'))
     return row
   }
   function append(entry: ChatEntry, expanded = false) {
@@ -366,7 +367,8 @@ export function createTranscript(
     for (const entry of visible) {
       if (drawn.has(entry)) append(entry)
       // Its answer can show without it.
-      else if (entry.kind === 'message' && entry.message.role === 'user') question = entry.message
+      else if (entry.kind === 'message' && entry.message.role === 'user' && !isGoOn(entry.message))
+        question = entry.message
     }
   }
   function toggleSearch(enabled: boolean) {

@@ -13,6 +13,11 @@ export function plain(message: Message) {
   return message.content.map((b) => (b.type === 'text' ? b.text : '')).join('')
 }
 
+/** The editor says this, not the person, after a reply that was too long. */
+export const goOn =
+  '[Editor event] Your last reply reached the length limit, which includes thinking, and was cut off. Go on exactly where it stopped. Do not repeat what is there or comment on the cut. Think briefly.'
+export const isGoOn = (m: { role: string; content?: unknown }) => m.role === 'user' && m.content === goOn
+
 const editorPrefix = 'Editor context: '
 
 /**

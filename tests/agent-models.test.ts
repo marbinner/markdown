@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { describeModel, listModels, modelLimits, parseModels } from '../src/agent/models.ts'
+import { openRouter } from '../src/agent/openRouter.ts'
 import { defaults, parseSettings } from '../src/core/settings.ts'
 
 // The fields come from https://openrouter.ai/docs/guides/overview/models.
@@ -20,8 +21,10 @@ const answer = (...data: object[]) => ({ data, total_count: data.length, links: 
 const { fetch } = globalThis
 let calls = 0
 let reply: () => Response
+let providers: () => Response
 beforeEach(() => {
   calls = 0
+  providers = () => assert.fail('Asked for the providers')
   const saved = new Map<string, string>()
   Object.assign(globalThis, {
     localStorage: {
@@ -29,8 +32,9 @@ beforeEach(() => {
       setItem: (key: string, value: string) => void saved.set(key, value),
     },
     fetch: async (url: string) => {
-      assert.equal(url, 'https://openrouter.ai/api/v1/models')
       calls++
+      if (url === 'https://openrouter.ai/api/v1/models/demo/one/endpoints') return providers()
+      assert.equal(url, 'https://openrouter.ai/api/v1/models')
       return reply()
     },
   })
@@ -114,4 +118,43 @@ test('a failed lookup assumes a small model and is tried again later', async () 
   reply = () => Response.json(answer(entry('demo/one')))
   assert.equal((await modelLimits('demo/private')).context, 32768)
   assert.equal((await modelLimits('demo/one')).context, 200000)
+})
+
+test('the longest reply is that of any provider, not the one in the list', async () => {
+  const listed = entry('demo/one', {
+    top_provider: { context_length: 200000, max_completion_tokens: 4096 },
+  })
+  const offers = (...outputs: (number | null)[]) =>
+    Response.json({
+      data: { endpoints: outputs.map((max_completion_tokens) => ({ max_completion_tokens })) },
+    })
+  reply = () => Response.json(answer(listed))
+  // It is unknown for now, and asked again before the next run.
+  providers = () => new Response('', { status: 503 })
+  assert.equal((await modelLimits('demo/one')).output, 4096)
+  providers = () => offers(4096, 131072, 65536)
+  assert.equal((await modelLimits('demo/one')).output, 131072)
+  assert.equal(calls, 3)
+  assert.equal((await modelLimits('demo/one')).output, 131072)
+  assert.equal(calls, 3)
+  for (const [outputs, longest] of [
+    [[4096, 8192], 8192],
+    [[4096, null], undefined],
+    [[], undefined],
+  ] as const) {
+    localStorage.setItem('folio:undefinedmodel', '[]')
+    providers = () => offers(...outputs)
+    assert.equal((await modelLimits('demo/one')).output, longest)
+  }
+})
+
+test('a reply can take a share of the window, up to what is reasonable', () => {
+  const longest = (context: number, output?: number) =>
+    openRouter({ id: 'demo/one', context, output }, false).maxTokens
+  assert.equal(longest(1048576), 32768)
+  assert.equal(longest(1048576, 943718), 32768)
+  assert.equal(longest(200000, 4096), 4096)
+  assert.equal(longest(65536), 16384)
+  assert.equal(longest(32768), 8192)
+  assert.equal(longest(16384), 8192)
 })

@@ -1,5 +1,4 @@
 import { normalizeContext, type AssistantMessage, type Message, type Usage } from '@earendil-works/pi-ai'
-import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions'
 import { allMacros } from '../core/macros.ts'
 import { logProblem } from '../core/problems.ts'
 import { activePlugins } from '../core/syntax.ts'
@@ -9,8 +8,8 @@ import { plain, reasoning, user } from './context.ts'
 import { formulaReport } from './formulaReport.ts'
 import type { Picture } from './images.ts'
 import type { Limits } from './models.ts'
+import { openRouter, streamReply } from './openRouter.ts'
 import type { RequestEntry } from './requests.ts'
-import { openRouter } from './runtime.ts'
 
 const nothing = '[nothing to read]'
 
@@ -82,11 +81,11 @@ export async function transcribe(job: Job): Promise<Transcription> {
   const { pictures, limits, apiKey, signal, capture, spent, thinking, progress } = job
   const model = openRouter(limits, true)
   // A page has about a thousand tokens. Some models think in the same budget.
-  const maxTokens = Math.min(limits.output ?? 8192, 16384)
+  const maxTokens = Math.min(model.maxTokens, 16384)
   const systemPrompt = transcriptionPrompt()
 
   async function ask(...messages: Message[]): Promise<AssistantMessage> {
-    const stream = streamSimple(model, normalizeContext({ systemPrompt, messages }), {
+    const stream = streamReply(model, normalizeContext({ systemPrompt, messages }), {
       apiKey,
       signal,
       maxTokens,

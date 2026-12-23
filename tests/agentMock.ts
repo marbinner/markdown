@@ -10,14 +10,17 @@ export const url = 'https://openrouter.ai/api/v1/chat/completions'
 export const modelsUrl = 'https://openrouter.ai/api/v1/models'
 type Request = {
   model: string
+  max_tokens: number
   messages: { role: string; content: unknown }[]
   tools?: { function: { name: string } }[]
 }
 type Call = [string, object]
+type Answer = string | Call[]
 
 export async function router(
   page: Page,
-  responses: (string | Call[] | Promise<string>)[],
+  /** One that is `cut` ends because it is too long. */
+  responses: (Answer | Promise<string> | { cut: Answer })[],
   accounting = false,
 ) {
   const requests: Request[] = []
@@ -27,8 +30,10 @@ export async function router(
     const body = route.request().postDataJSON()
     requests.push(body)
     if (route.request().headers().authorization !== 'Bearer ' + key) errors.push('Missing key')
-    const item = await responses.shift()
-    if (item === undefined) errors.push('Unexpected API call')
+    const response = await responses.shift()
+    if (response === undefined) errors.push('Unexpected API call')
+    const cut = typeof response === 'object' && 'cut' in response
+    const item = cut ? response.cut : response
     const calls = Array.isArray(item)
     const delta = calls
       ? {
@@ -47,7 +52,7 @@ export async function router(
           ? [{ delta: { reasoning: 'Provider reasoning sample <script>' }, finish_reason: null }]
           : []),
         { delta, finish_reason: null },
-        { delta: {}, finish_reason: calls ? 'tool_calls' : 'stop' },
+        { delta: {}, finish_reason: cut ? 'length' : calls ? 'tool_calls' : 'stop' },
       ]
         .map(
           (c) =>

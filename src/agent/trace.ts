@@ -1,7 +1,7 @@
 import { openDatabase, traceChannel } from '../notebook/store'
 import { picturesOf } from './images'
 import type { Entry } from './notebook'
-import { plain, readEditorContext } from './context'
+import { isGoOn, plain, readEditorContext } from './context'
 import { drawPictures } from './pictures'
 import { requestHistory, type RequestEntry } from './requests'
 import './trace.css'
@@ -88,7 +88,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
         if (m.toolsAdded) extra('Tool definitions', m.toolsAdded)
         break
       case 'user':
-        label.textContent = 'You'
+        label.textContent = isGoOn(m) ? 'Editor' : 'You'
         if (typeof m.content === 'string') text(m.content)
         else
           for (const b of m.content)

@@ -8,7 +8,10 @@ export type Limits = {
   /** What people call it, if that is known. */
   name?: string
   context: number
+  /** The longest reply. */
   output?: number
+  /** Whether that holds for all providers of the model. The list of models names one of them. */
+  surveyed?: boolean
   /** Whether it reads images. Missing if nobody knows. */
   images?: boolean
 }
@@ -22,6 +25,9 @@ const standard: Limits = { id: 'deepseek/deepseek-v4.1-flash-1214', context: 104
 const cautious = 32768
 // The instructions and tools need most of a smaller window.
 const smallest = 16384
+
+/** Room for much thinking and a long note. Nobody has to wait for more than that, or pay for it. */
+export const longestReply = 32768
 
 const size = (value: unknown) => (typeof value === 'number' && value > 0 ? value : undefined)
 // OpenRouter sends prices per token as text, and -1 for routers without a fixed price.
@@ -81,10 +87,10 @@ function saved(): Limits[] {
   }
 }
 
-export function rememberLimits({ id, name, context, output, images }: Limits) {
+export function rememberLimits({ id, name, context, output, surveyed, images }: Limits) {
   const others = saved().filter((model) => model?.id !== id)
   try {
-    const models = [{ id, name, context, output, images }, ...others]
+    const models = [{ id, name, context, output, surveyed, images }, ...others]
     localStorage.setItem(key, JSON.stringify(models.slice(0, 4)))
   } catch {
     // It can be looked up again.
@@ -94,18 +100,18 @@ export function rememberLimits({ id, name, context, output, images }: Limits) {
 function remembered(id: string): Limits | undefined {
   const found = saved().find((model) => model?.id === id)
   if (!found || !size(found.context)) return
-  const { name, context, output, images } = found
+  const { name, context, output, surveyed, images } = found
   return {
     id,
     ...(typeof name === 'string' && { name }),
     context,
     output: size(output),
+    ...(surveyed === true && { surveyed }),
     ...(typeof images === 'boolean' && { images }),
   }
 }
 
-/** The size of any model, including one set by hand, and with `images` also whether it reads them. */
-export async function modelLimits(id: string, images = false): Promise<Limits> {
+async function lookUp(id: string, images: boolean): Promise<Limits> {
   const known = remembered(id) ?? (id === standard.id ? standard : undefined)
   if (known && (!images || known.images !== undefined)) return known
   try {
@@ -122,6 +128,30 @@ export async function modelLimits(id: string, images = false): Promise<Limits> {
   }
   return known ?? { id, context: cautious }
 }
+
+/**
+ * The list has the limit of a single provider, which can be a small part of what
+ * the others allow. Read https://openrouter.ai/docs/api/api-reference/endpoints/list-endpoints.
+ */
+async function survey(limits: Limits): Promise<Limits> {
+  const { id, output, surveyed } = limits
+  if (surveyed || !output || output >= longestReply) return limits
+  try {
+    const response = await fetch(url + '/' + id + '/endpoints', { signal: AbortSignal.timeout(5000) })
+    const providers: any[] = (await response.json()).data.endpoints
+    const outputs = providers.map((provider) => size(provider?.max_completion_tokens))
+    // One without a limit, or an alias without providers of its own, sets none.
+    const known = outputs.length && outputs.every((value) => value !== undefined)
+    const all = { ...limits, output: known ? Math.max(...outputs) : undefined, surveyed: true }
+    rememberLimits(all)
+    return all
+  } catch {
+    return limits // Try again before the next run.
+  }
+}
+
+/** The size of any model, including one set by hand, and with `images` also whether it reads them. */
+export const modelLimits = async (id: string, images = false) => survey(await lookUp(id, images))
 
 const tokens = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 })
 export function describeModel({ context, input, reply }: Model) {
