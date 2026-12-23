@@ -4,7 +4,7 @@ A keyboard-first Markdown editor for mathematical notes. It runs in the browser,
 
 **[Open the editor](https://marbinner.github.io/markdown/)**. You don’t need an account.
 
-![Editing a formula in a centered column with surrounding text and math rendered inline](docs/live.png)
+![A note with a definition, a theorem and its proof. The paragraph with the cursor shows its Markdown, with the formula drawn above it](docs/live.png)
 
 ## What it does
 
