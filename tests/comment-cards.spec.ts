@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { card, cards, commented } from './comments'
+import { card, cards, commented, opened } from './comments'
 
 const text = `# Compactness
 
@@ -83,7 +83,7 @@ test('comments grow with the text of the note', async ({ page }) => {
     {
       quote: 'it is compact',
       kind: 'question',
-      text: 'Why $x^2$ and\n\n$$' + 'a_n + '.repeat(30) + '1$$',
+      text: 'Why $x^2$ and\n\n$$' + 'a_n + '.repeat(30) + '1$$' + '\n\nAnd this?'.repeat(10),
     },
   ])
   const body = '.comment .live-block'
@@ -91,11 +91,16 @@ test('comments grow with the text of the note', async ({ page }) => {
   expect(before).toBeCloseTo(14.55, 1)
   for (let i = 0; i < 13; i++) await page.keyboard.type(' +')
   await expect.poll(() => size(page, body)).toBe(22)
+  await page.keyboard.press('Control+.')
+  await expect(opened(page)).toBeFocused()
   // The column stays as narrow as it is, so a wide formula scrolls.
-  const { width, right } = await page.locator('.comment').evaluate((el) => ({
+  const { width, height, right } = await opened(page).evaluate((el) => ({
     width: el.scrollWidth - el.clientWidth,
+    height: el.clientHeight,
     right: innerWidth - el.getBoundingClientRect().right,
   }))
   expect(width).toBeLessThanOrEqual(0)
+  // It shows more at once than a card with small text ever does.
+  expect(height).toBeGreaterThan(450)
   expect(right).toBeGreaterThanOrEqual(0)
 })
