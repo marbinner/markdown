@@ -30,7 +30,7 @@ import { completion } from './completion'
 import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
-import { enter, openLine } from './newLine'
+import { enter, newLineAction, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
@@ -239,6 +239,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     })
   }
   CodeMirror.commands.newlineAndIndentContinueComment = openLine
+  Vim.defineAction('newLineAndEnterInsertMode', newLineAction)
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
   // With a selection, Vim would take the letters after an unknown Space for its

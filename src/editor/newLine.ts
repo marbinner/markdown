@@ -1,11 +1,19 @@
 import { insertNewlineContinueMarkup } from '@codemirror/lang-markdown'
-import { ChangeSet, type EditorSelection, type StateCommand, type Text } from '@codemirror/state'
+import {
+  ChangeSet,
+  countColumn,
+  type EditorState,
+  type StateCommand,
+  type Text,
+} from '@codemirror/state'
 import { CodeMirror, Vim } from '@replit/codemirror-vim'
 import { container, formulaAt } from './math'
+import { change } from './vim'
 
 const marks = (line: string) => container.exec(line)![0]
 /** What stands in front of the other lines of an item. */
 const inside = (marks: string) => marks.replace(/[^>\s]/g, ' ')
+const blank = (line: string) => !/[^>\s]/.test(line)
 
 /**
  * Go on with an equation. Its rows can start with a minus or a greater sign,
@@ -20,7 +28,7 @@ const continueEquation: StateCommand = ({ state, dispatch }) => {
   const row = marks(text)
   // An equation in a quote or a list item has these marks before each row.
   const start = inside(marks(state.doc.lineAt(equation.from).text))
-  if (row === start || head < from + row.length) return false
+  if (!(row || start) || head < from + row.length) return false
   const indent = /^\s*/.exec(text.slice(start.length))![0]
   const line = state.replaceSelection('\n' + start + indent)
   dispatch(state.update(line, { scrollIntoView: true, userEvent: 'input' }))
@@ -34,25 +42,45 @@ const continueMarkup: StateCommand = ({ state, dispatch }) =>
     dispatch(tr) {
       const changes: { from: number; to: number; insert: Text }[] = []
       tr.changes.iterChanges((from, to, _start, _end, insert) => changes.push({ from, to, insert }))
-      const [here, ...numbers] = changes
-      const { lines } = here.insert
-      // CodeMirror also counts a line that only goes on with an item.
-      const counts = lines === 1 || /\d[.)]\s*$/.test(here.insert.line(lines).text)
+      const [{ from, to, insert }, ...numbers] = changes
+      // CodeMirror also counts a line that only goes on with an item, and one
+      // that loses its indentation.
+      const number = /\d[.)]\s*$/
+      const counts = number.test(insert.line(insert.lines).text) || number.test(state.sliceDoc(from, to))
       if (!numbers.length || counts || state.selection.ranges.length > 1) return dispatch(tr)
       const { selection, scrollIntoView } = tr
-      dispatch(state.update({ changes: here, selection, scrollIntoView, userEvent: 'input' }))
+      dispatch(
+        state.update({ changes: { from, to, insert }, selection, scrollIntoView, userEvent: 'input' }),
+      )
     },
   })
 
 export const enter: StateCommand = (target) => continueEquation(target) || continueMarkup(target)
 
-/**
- * What `o` and `O` of Vim do, and `r` with Enter for a selection. They go on
- * with a quote, a list or an equation, as Enter does.
- */
+type Action = (
+  cm: CodeMirror,
+  args: { after?: boolean; repeat?: number },
+  vim: { insertMode: boolean },
+) => void
+/** What `o` and `O` of Vim do. Vim itself does not tell `openLine` which one it is. */
+export const newLineAction: Action = function (this: { enterInsertMode: Action }, cm, args, vim) {
+  vim.insertMode = true
+  const { line } = cm.getCursor()
+  if (!args.after && line === cm.firstLine()) {
+    cm.replaceRange('\n', new CodeMirror.Pos(line, 0))
+    cm.setCursor(line, 0)
+  } else {
+    const above = args.after ? line : line - 1
+    cm.setCursor(above, cm.getLine(above).length)
+    breakLine(cm, !args.after)
+  }
+  this.enterInsertMode(cm, { repeat: args.repeat }, vim)
+}
+
+/** What `r` with Enter does. */
 export function openLine(cm: CodeMirror) {
   breakLine(cm)
-  // Vim itself forgets this after `r`.
+  // Vim itself forgets this for a selection.
   if (cm.state.vim?.visualMode) Vim.exitVisualMode(cm as Parameters<typeof Vim.exitVisualMode>[0], false)
 }
 
@@ -60,42 +88,45 @@ export function openLine(cm: CodeMirror) {
  * How a line starts that stays with the text below it. Enter makes another item
  * between an item and the rest of it, which takes over that rest.
  */
-function withBelow(cm: CodeMirror) {
-  const { doc, selection } = cm.cm6.state
+function withBelow({ doc, selection }: EditorState, forBelow: boolean) {
   const { text, number } = doc.lineAt(selection.main.head)
-  if (number === doc.lines) return
-  const above = cm.state.vim?.lastEditActionCommand?.actionArgs?.after === false
-  const below = doc.line(number + 1).text
+  let next = number + 1
+  const joins = forBelow && blank(text)
+  // The rest of an item can also follow after a blank line.
+  while (!joins && next < doc.lines && blank(doc.line(next).text)) next++
+  if (next > doc.lines) return
+  const below = doc.line(next).text
   const start = marks(below)
-  if (above && !/[^>\s]/.test(text)) return start === inside(start) ? start : undefined
-  const rest = inside(marks(text))
-  if (rest === marks(text) || !below.startsWith(rest) || !/\S/.test(below.slice(rest.length))) return
-  if (start === inside(start)) return start
+  const plain = start === inside(start)
+  if (joins) {
+    if (!plain) return
+    // The first line of a theorem has to stay the first.
+    return below.startsWith('[!', start.length) ? start.replace(/>\s*$/, '') : start
+  }
+  const item = marks(text)
+  if (item === inside(item) || blank(below)) return
+  // Stay out of a quote or a theorem that only starts in the item.
+  const quotes = item.split('>').length - 1
+  const [rest] = new RegExp(`^(?:\\s*>){${quotes}}\\s*`).exec(below) ?? []
+  if (rest === undefined || countColumn(rest, 4) < countColumn(item, 4)) return
+  if (plain) return rest
   // The first item of a list in the item. `O` adds one like it.
-  if (!above || !/[-*+]\s+$/.test(start)) return
+  if (!forBelow || !/[-*+]\s+$/.test(start)) return
   return start + (/^\[[ x]\]\s/i.test(below.slice(start.length)) ? '[ ] ' : '')
 }
 
-function breakLine(cm: CodeMirror) {
-  const { cm6: view } = cm
-  function add(changes: ChangeSet, selection: EditorSelection | undefined) {
-    // This is how Vim says that one undo takes back everything that 3o has done.
-    const first = cm.curOp && !cm.curOp.lastChange
-    const userEvent = 'input.type.compose' + (first ? '.start' : '')
-    view.dispatch({ changes, selection, scrollIntoView: true, userEvent })
-  }
-  const { state } = view
+/** Go on with a quote, a list or an equation, as Enter does. `O` does it `forBelow`. */
+function breakLine(cm: CodeMirror, forBelow = false) {
+  const { state } = cm.cm6
   if (state.readOnly) return
-  if (continueEquation({ state, dispatch: ({ changes, selection }) => add(changes, selection) })) return
+  if (state.selection.ranges.length > 1) return CodeMirror.commands.newlineAndIndent(cm)
+  if (continueEquation({ state, dispatch: (tr) => change(cm, tr) })) return
   const { from, to } = state.selection.main
   const { from: start, text } = state.doc.lineAt(from)
   // A blank line of a quote goes on with its marks, also below a list.
   const quoted = /^[\s>]*>\s*$/.test(text) ? text.trimEnd() + ' ' : undefined
-  const begin = (from === to ? withBelow(cm) : undefined) ?? quoted
-  if (begin !== undefined) {
-    const { changes, selection } = state.replaceSelection('\n' + begin)
-    return add(state.changes(changes), selection as EditorSelection)
-  }
+  const begin = (from === to ? withBelow(state, forBelow) : undefined) ?? quoted
+  if (begin !== undefined) return change(cm, state.update(state.replaceSelection('\n' + begin)))
   // Enter takes away an empty item and the spaces of a line break. Behind a
   // word it only adds, so put one there until the new line is made.
   const word = /(?:>|\S\s+)$/.test(state.sliceDoc(start, from)) ? 'word' : ''
@@ -109,7 +140,7 @@ function breakLine(cm: CodeMirror) {
     dispatch({ changes, selection }) {
       const all = written.changes.compose(changes)
       const remove = ChangeSet.of({ from, to: from + word.length }, all.newLength)
-      add(all.compose(remove), selection?.map(remove))
+      change(cm, { changes: all.compose(remove), selection: selection?.map(remove) })
     },
   })
   if (!goesOn) CodeMirror.commands.newlineAndIndent(cm)
