@@ -19,12 +19,7 @@ import {
   indentWithTab,
   redo,
 } from '@codemirror/commands'
-import {
-  deleteMarkupBackward,
-  insertNewlineContinueMarkup,
-  markdown,
-  markdownLanguage,
-} from '@codemirror/lang-markdown'
+import { deleteMarkupBackward, markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { languages } from './languages'
@@ -35,7 +30,7 @@ import { completion } from './completion'
 import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
-import { continueEquation, openLine } from './newLine'
+import { enter, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
@@ -157,10 +152,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           keymap.of([
             {
               key: 'Enter',
-              run: pressAgain(
-                'Enter',
-                (view) => continueEquation(view) || insertNewlineContinueMarkup(view),
-              ),
+              run: pressAgain('Enter', enter),
             },
             { key: 'Backspace', run: pressAgain('Backspace', deleteMarkupBackward) },
           ]),

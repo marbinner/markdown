@@ -41,6 +41,30 @@ test('o and O never take away what is there, as Enter does at an empty item', as
   await check(page, '> [!proof]\n> - a\n>\n> E‸nd', 'O', '> [!proof]\n> - a\n>\n> x‸\n> End')
 })
 
+test('a new line inside an item keeps the item whole and the numbers below', async ({ page }) => {
+  await open(page)
+  // The equation stays with its item.
+  const proof = (text: string) => text.replace('…', '\n   $$\n   y\n   $$\n2. c')
+  await check(page, proof('1. a‸…'), 'o', proof('1. a\n   x‸…'))
+  await check(page, '1. a\n   b‸\n2. c', 'o', '1. a\n   b\n   x‸\n2. c')
+  await check(page, '> 1. a\n>    b‸\n> 2. c', 'O', '> 1. a\n>    x‸\n>    b\n> 2. c')
+  await check(page, '1. a\n\n   b‸\n2. c', 'O', '1. a\n\n   x‸\n   b\n2. c')
+  await check(page, '1. a\n   - [x] b‸\n2. c', 'O', '1. a\n   - [ ] x‸\n   - [x] b\n2. c')
+  await check(page, '- a‸\n  - b\n- c', 'o', '- a\n- x‸\n  - b\n- c')
+  // Enter counts only what is a new item.
+  for (const [before, after] of [
+    ['1. a\n   $$\n   b‸\n   $$\n2. c', '1. a\n   $$\n   b\n   x‸\n   $$\n2. c'],
+    ['1. a\n   b‸\n2. c', '1. a\n   b\n   x‸\n2. c'],
+    ['1. a‸\n2. c', '1. a\n2. x‸\n3. c'],
+    ['1. a\n2. b\n3. ‸\n4. c', '1. a\n2. b\nx‸\n3. c'],
+  ]) {
+    await put(page, before)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('x')
+    expect(await written(page), JSON.stringify(before)).toBe(after)
+  }
+})
+
 test('counts, a dot and undo work with o and O in a list', async ({ page }) => {
   await open(page)
   await put(page, '- a‸b')
