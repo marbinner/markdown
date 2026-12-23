@@ -226,19 +226,22 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
-  let visualAgent = ''
-  Vim.defineAction('openAgent', () => queueMicrotask(() => actions.command('agent')))
+  // With a selection, Vim would take the letters after an unknown Space for its
+  // own, such as `p`, which replaces the text. An action also keeps the selection.
+  Vim.defineAction('runCommand', (_cm, args) => {
+    const { name } = args as unknown as { name: string }
+    queueMicrotask(() => actions.command(aliases[name] ?? name))
+  })
   let mapped: string[] = []
   function mapKeys() {
-    for (const key of mapped) Vim.unmap('<Space>' + key, 'normal')
-    if (visualAgent) Vim.unmap(visualAgent, 'visual')
-    visualAgent = settings.keys.agent && '<Space>' + settings.keys.agent
-    if (visualAgent) Vim.mapCommand(visualAgent, 'action', 'openAgent', {}, { context: 'visual' })
+    for (const keys of mapped) for (const mode of ['normal', 'visual']) Vim.unmap(keys, mode)
     mapped = []
-    for (const [cmd, key] of Object.entries(settings.keys)) {
+    for (const [name, key] of Object.entries(settings.keys)) {
       if (!key) continue
-      Vim.map('<Space>' + key, ':' + cmd + '<CR>', 'normal')
-      mapped.push(key)
+      const keys = '<Space>' + key
+      Vim.map(keys, ':' + name + '<CR>', 'normal')
+      Vim.mapCommand(keys, 'action', 'runCommand', { name }, { context: 'visual' })
+      mapped.push(keys)
     }
   }
   mapKeys()

@@ -1,5 +1,5 @@
 import { isolateHistory } from '@codemirror/commands'
-import { EditorSelection, findClusterBreak } from '@codemirror/state'
+import { EditorSelection, findClusterBreak, type SelectionRange } from '@codemirror/state'
 import type { connectAgent } from '../agent/bridge'
 import type { Suggest } from '../editor/completion'
 import type { editor } from '../editor/editor'
@@ -57,6 +57,20 @@ export function pluginEditors({
   function locked() {
     if (view.state.readOnly) notify('Go back to editing to change this note.')
     return view.state.readOnly
+  }
+  /** Vim's cursor is on a character, not between two. */
+  const onCharacter = () => cm.position().mode === 'normal'
+  /** The place after the cursor where neither a word nor a formula comes apart. */
+  function afterCursor({ to }: SelectionRange) {
+    const { state } = view
+    const { from, text } = state.doc.lineAt(to)
+    const at = onCharacter() ? from + findClusterBreak(text, to - from) : to
+    const whole = formulaAt(state, at) ?? state.wordAt(at)
+    return whole && whole.from < at ? whole.to : at
+  }
+  /** What new text replaces. */
+  function target(range: SelectionRange) {
+    return onCharacter() ? EditorSelection.cursor(afterCursor(range)) : range
   }
 
   function create(scope: Scope, refresh: () => void) {
@@ -142,14 +156,19 @@ export function pluginEditors({
        */
       defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
+      /** What text that is inserted at the cursor replaces. */
+      target: () => target(view.state.selection.main),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
       replaceSelection(text: string, cursor = text.length) {
         if (locked()) return
         view.dispatch({
-          ...view.state.changeByRange(({ from, to }) => ({
-            changes: { from, to, insert: text },
-            range: EditorSelection.cursor(from + cursor),
-          })),
+          ...view.state.changeByRange((range) => {
+            const { from, to } = target(range)
+            return {
+              changes: { from, to, insert: text },
+              range: EditorSelection.cursor(from + cursor),
+            }
+          }),
           annotations: isolateHistory.of('full'),
           userEvent: 'input.paste',
           scrollIntoView: true,
@@ -173,12 +192,21 @@ export function pluginEditors({
       insertBlock(markdown: string, cursor = markdown.length + 1) {
         if (locked()) return
         const { doc, selection } = view.state
-        const { from, to } = selection.main
+        let { from, to } = selection.main
+        const text = (line: number) => (line <= doc.lines ? doc.line(line).text.trim() : '')
+        let { number } = doc.lineAt(to)
+        if (onCharacter() && text(number)) {
+          // Go below the paragraph instead of into it.
+          while (text(number + 1)) number++
+          from = to = doc.line(number).to
+        }
         // Leave a blank line above. Quotes and lists that touch become one.
         let prefix = ''
         if (doc.lineAt(from).from < from) prefix = '\n\n'
         else if (from && doc.lineAt(from - 1).text.trim()) prefix = '\n'
-        const insert = prefix + markdown + '\n'
+        // There may be one below already.
+        const below = to === doc.line(number).to && number < doc.lines && !text(number + 1)
+        const insert = prefix + (below ? markdown.replace(/\n$/, '') : markdown + '\n')
         view.dispatch({
           changes: { from, to, insert },
           selection: { anchor: from + prefix.length + cursor },
@@ -193,18 +221,11 @@ export function pluginEditors({
        */
       place() {
         if (locked()) return
-        const { state } = view
-        const { to } = state.selection.main
-        const { from, text } = state.doc.lineAt(to)
-        // Vim's cursor is on a character, not between two.
-        const at = cm.position().mode === 'normal' ? from + findClusterBreak(text, to - from) : to
-        // Nothing should come apart, neither a formula nor a word.
-        const whole = formulaAt(state, at) ?? state.wordAt(at)
-        const inside = whole && whole.from < at
+        const { doc, selection } = view.state
         const place = session.addPlace(
           session.current().path,
-          state.doc.toString(),
-          inside ? whole.to : at,
+          doc.toString(),
+          afterCursor(selection.main),
         )
         scope(place.release)
         return place

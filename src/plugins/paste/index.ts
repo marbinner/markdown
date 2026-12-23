@@ -32,16 +32,15 @@ function handlers(view: EditorView, editor: PluginEditor) {
     })
     if (select) view.focus()
   }
-  async function embed(images: File[]) {
+  async function embed(images: File[], range: SelectionRange = editor.target()) {
     if (view.state.readOnly) return editor.notify('Go back to editing to add an image.')
-    const target = { range: view.state.selection.main }
+    const target = { range }
     targets.add(target)
     try {
       const sources = await Promise.all(images.map(async (file) => dataUrl(await compact(file))))
       if (closed) return editor.notify('Another note is open now. Add the image again.')
-      const { range } = target
       const markdown = sources.map((src) => `![Image](${src})`).join('\n\n')
-      insert(markdown, range, view.state.selection.main.eq(range))
+      insert(markdown, target.range, editor.target().eq(target.range))
     } catch {
       editor.notify('Could not read this image.')
     } finally {
@@ -87,7 +86,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
       selection: { anchor: view.posAtCoords({ x: e.clientX, y: e.clientY }, false) },
       userEvent: 'select.pointer',
     })
-    void embed(images)
+    void embed(images, view.state.selection.main)
   }
   // Without this, the browser leaves the editor and opens the file.
   function dragover(e: DragEvent) {
@@ -105,7 +104,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
   view.dom.addEventListener('drop', drop)
   return {
     drop,
-    choose: () => chooseImages(embed),
+    choose: () => chooseImages((images) => embed(images)),
     update({ changes }: ViewUpdate) {
       for (const target of targets) target.range = target.range.map(changes, -1)
     },

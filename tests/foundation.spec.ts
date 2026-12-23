@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { paste } from './clipboard'
+import { text } from './typing'
 
 async function open(page: Page, path: string) {
   await page.keyboard.press('Control+o')
@@ -113,6 +114,74 @@ test('paste a URL on a Vim selection and paste an image', async ({ page }) => {
   await page.keyboard.type('o')
   await paste(page, { name: 'example.png', type: 'image/png', text: 'image' })
   await expect(page.locator('.cm-content')).toContainText('![Image](data:image/png;base64,')
+})
+
+test('a picture or a template in normal mode leaves the word at the cursor whole', async ({ page }) => {
+  // Asking just before the key press can be too late.
+  const chosen = page.waitForEvent('filechooser')
+  await open(page, 'Templates/Mark')
+  await type(page, '(so)')
+  await open(page, 'Whole')
+  await type(page, 'It converges.')
+  await page.keyboard.type('Fv:template')
+  await page.keyboard.press('Enter')
+  await page.getByRole('combobox').fill('Mark')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => text(page)).toBe('It converges(so).')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.keyboard.type('$:image')
+  await page.keyboard.press('Enter')
+  await (await chosen).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('image') })
+  await expect
+    .poll(() => text(page))
+    .toMatch(/^It converges\(so\)\.!\[Image\]\(data:image\/png;base64,\S+\)$/)
+})
+
+test('Space keys run their commands with a selection, too, and Vim never sees the letters', async ({
+  page,
+}) => {
+  await open(page, 'Visual')
+  await type(page, 'One\nTwo\nThree')
+  await page.keyboard.type('ggyyjV')
+  for (const keys of ['vx', 'vy', 't', 't', 'vz', 'vpq']) {
+    await page.keyboard.type(' ' + keys)
+    expect(await text(page), 'Space ' + keys).toBe('One\nTwo\nThree')
+    if (keys === 'vpq') break
+    await expect(page.locator('#mode')).toHaveText(/visual/i)
+  }
+})
+
+test('two windows keep what the other one saves in the settings', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('./')
+  await expect(other.locator('.cm-content')).toBeFocused()
+  const config = (page: Page) =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('folio:/markdown/config.json')!))
+  await page.keyboard.press('Control+,')
+  const field = page.locator('#config-form textarea')
+  const value = JSON.parse(await field.inputValue())
+  value.macros.push('\\pair = \\mathbb{P}')
+  value.keys.copy = 'zc'
+  await field.fill(JSON.stringify(value))
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('dialog')).toBeHidden()
+  // The other window knows the new key and macro at once.
+  await expect.poll(() => config(other)).toEqual(value)
+  await other.keyboard.type('Go$\\pair$')
+  await expect(other.locator('.inline-math-preview .mathbb')).toHaveText('P')
+  await other.keyboard.press('Escape')
+  await other.keyboard.type(' zc')
+  await expect(other.locator('#toast')).toContainText(/copied/i)
+  await other.keyboard.press('Control+b')
+  await expect(other.locator('aside')).toBeVisible()
+  await other.keyboard.type(':theme')
+  await other.keyboard.press('Enter')
+  await expect.poll(() => config(page)).toEqual({ ...value, theme: 'dark', sidebar: true })
+  // The theme goes along, but every window has its own panels.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.locator('aside')).toBeHidden()
+  await page.keyboard.press('Control+Shift+o')
+  expect(await config(page)).toMatchObject({ theme: 'dark', sidebar: true, macros: value.macros })
 })
 
 test('browser tabs follow saved edits, keep independent navigation and never lose divergent text', async ({
