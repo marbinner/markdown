@@ -109,6 +109,10 @@ export function connectDialog(sync: Sync, store: Store, { another = false, news 
       })
     }
     $('#login').focus()
+    if (repo && sync.record.token) {
+      $('dialog details').setAttribute('open', '')
+      $('[name=token]').focus()
+    }
   }
   if (!another) $('#download').onclick = () => downloadAll(sync, store)
   if (repo) $('#disconnect').onclick = () => clearDevice(sync, store)

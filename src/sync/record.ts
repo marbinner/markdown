@@ -14,6 +14,8 @@ type Saved = {
   quiet?: boolean
   /** The sign-in ended by itself, so the user may not know. */
   expired?: boolean
+  /** The last sign-in was with an access token. */
+  token?: boolean
   /** GitHub wants no requests from this device before this time. */
   pausedUntil?: number
   /** The last commit from this device. */
@@ -75,6 +77,12 @@ export class BackupRecord {
   }
   set expired(expired) {
     if (expired !== this.expired) this.set({ expired })
+  }
+  get token() {
+    return !!this.saved.token
+  }
+  set token(token) {
+    if (token !== this.token) this.set({ token })
   }
   /** Something changed on this device. */
   edited() {

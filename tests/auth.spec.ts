@@ -337,6 +337,29 @@ test('signing in again goes straight back to the repository of the notebook', as
   await expect(page.locator('#account')).toHaveText('Account')
 })
 
+test('someone who used a token gets the field for a new one', async ({ page }) => {
+  const github = repository({ 'Lemma.md': 'Zorn' })
+  await github.install(page)
+  await page.goto(root)
+  await page.locator('.cm-content').waitFor()
+  await page.locator('#account').click()
+  // Everyone else sees the simple way first.
+  await expect(page.locator('[name=token]')).toBeHidden()
+  await page.locator('dialog summary').click()
+  await page.locator('[name=repo]').fill(github.name)
+  await page.locator('[name=token]').fill('test')
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(page.locator('#status')).toHaveText('Synced')
+  github.intercept = () => ({ status: 401, json: {} })
+  await page.keyboard.press('Control+s')
+  await expect(page.locator('#account')).toHaveText('Sign in')
+  await page.reload()
+  await page.locator('#account').click()
+  await expect(page.locator('#title')).toHaveText('Sign in to GitHub again')
+  await expect(page.locator('[name=token]')).toBeFocused()
+  await expect(page.locator('#login')).toBeVisible()
+})
+
 test('cancelling on GitHub leads back to the setup', async ({ page }) => {
   await page.goto(root + '?error=access_denied&state=whatever')
   await expect(page.locator('#title')).toHaveText('Back up your notes')

@@ -266,6 +266,7 @@ export class Sync {
       const api = new GitHub(session, this.record)
       if ('token' in record) await this.persist(session)
       this.api = api
+      this.record.token = !api.session.refresh
       this.persistence = 'saved'
       this.extrasChanged = true
     } catch (error) {
@@ -331,6 +332,7 @@ export class Sync {
         this.bound = binding(api.session)
         this.persistence = remember && stored ? 'saved' : 'temporary'
         this.api = api
+        this.record.token = !api.session.refresh
         this.channel?.postMessage('changed')
       })
       this.retry = this.record.pausedUntil = 0
