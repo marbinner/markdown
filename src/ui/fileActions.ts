@@ -95,8 +95,8 @@ export function fileActions(options: Options) {
     whenClosed = resume
     const field = $<HTMLInputElement>('[name=name]')
     field.value = shown(name)
-    if (folder) field.setSelectionRange(folderOf(name).length, field.value.length)
-    else field.setSelectionRange(0, name.length - 3)
+    // Typing replaces only the name. It stays in its folder, and a note keeps its .md.
+    field.setSelectionRange(folderOf(name).length, field.value.length - (folder ? 0 : 3))
 
     const target = (value: string) => (folder ? folderName(value) : noteName(value))
     function check() {
