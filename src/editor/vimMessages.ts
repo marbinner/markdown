@@ -3,8 +3,11 @@ import { notify } from '../ui/ui'
 
 // What Vim says, in the words of this editor.
 const words: [RegExp, string][] = [
+  [/ \(set nopcre .*\)$/, ''],
+  [/^No match(?:es)? (?:found|for)/, 'No match for'],
+  [/^Found 1 matches/, 'Found 1 match'],
   // The search is a regular expression with its flags, as in /limit/im.
-  [/^No match(?:es)? (?:found|for) \/(.*)\/[a-z]*(?: \(set .*\))?$/s, 'No match for “$1”'],
+  [/ for (?:pattern: )?\/(.*)\/[a-z]*$/s, ' for “$1”'],
   [
     /^Invalid regex: (.*)$/s,
     'Vim cannot read the pattern “$1”. To find a sign such as ( or *, put a backslash before it.',
@@ -37,11 +40,14 @@ export function plainMessages(cm: CodeMirror) {
   }
   const ask = cm.openDialog.bind(cm)
   cm.openDialog = (template, callback, options) => {
-    const [prompt, hint] = template.children
-    const mark = prompt.textContent!
-    prompt.querySelector('input')?.setAttribute('aria-label', prompts[mark] ?? mark)
-    // It says which kind of regular expressions Vim uses.
-    hint?.remove()
+    const field = template.querySelector('input')
+    // Without a field, it says that Vim records a macro.
+    if (field) {
+      const mark = field.parentElement!.textContent!
+      field.setAttribute('aria-label', prompts[mark] ?? mark)
+      // The hint says which kind of regular expressions Vim uses.
+      template.children[1]?.remove()
+    }
     return ask(template, callback, options)
   }
 }
