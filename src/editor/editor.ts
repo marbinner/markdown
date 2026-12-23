@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Transaction, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, Transaction, type Extension } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -24,15 +24,17 @@ import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror
 import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { languages } from './languages'
 import { tags } from '@lezer/highlight'
-import { vim, getCM, Vim } from '@replit/codemirror-vim'
+import { CodeMirror, vim, getCM, Vim } from '@replit/codemirror-vim'
 import { diff } from '@codemirror/merge'
 import { completion } from './completion'
 import { find } from './find'
 import { imageLabels, imagePreviews } from './images'
 import { liveBlocks, liveMode } from './live'
+import { continueEquation, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
+import { plainMessages } from './vimMessages'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
 import { editorEvents } from '../core/events'
@@ -145,6 +147,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           ...searchKeymap,
           indentWithTab,
         ]),
+        Prec.high(keymap.of([{ key: 'Enter', run: continueEquation }])),
         markdown({
           base: markdownLanguage,
           addKeymap: true,
@@ -209,7 +212,9 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   function attach(opened = true) {
     setMode(enabled ? 'normal' : 'text')
-    getCM(view)?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
+    const cm = getCM(view)
+    if (cm) plainMessages(cm)
+    cm?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
       setMode(subMode === 'blockwise' ? 'visual block' : mode),
     )
     report(view.state, opened)
@@ -224,6 +229,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
       queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim() || undefined))
     })
   }
+  CodeMirror.commands.newlineAndIndentContinueComment = openLine
   // @ts-expect-error The built-in Space motion has no context. Remove it before mapping a leader.
   Vim.unmap('<Space>')
   // With a selection, Vim would take the letters after an unknown Space for its

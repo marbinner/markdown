@@ -14,6 +14,7 @@ import {
 } from './equations.ts'
 import { addSyntax, withPlugins, type NoteEnv } from './syntax.ts'
 import { imageSize, isShown } from './images.ts'
+import { mathInTables } from './tables.ts'
 export { parseMacros } from './math.ts'
 
 export type Heading = { level: number; title: string; line: number; number?: string }
@@ -123,6 +124,7 @@ function drawing(
     delimiters: 'all',
     render: (content) => finished(formula(content, false), content),
   })
+  md.use(mathInTables)
   const { fence } = md.renderer.rules
   md.renderer.rules.math_block = (tokens, i, _options, env) =>
     equation(tokens[i], env as RenderEnvironment)

@@ -11,7 +11,7 @@ import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
 import type { Block } from '../render/render'
-import { picker } from '../search/picker'
+import { picker, type Places } from '../search/picker'
 import { $, dialog, modal, notify } from '../ui/ui'
 import { saveSettings, settings } from './config'
 import { editorEvents } from './events'
@@ -238,7 +238,13 @@ export function pluginEditors({
 
       // Show
       notify,
-      chooseNote(title: string, paths: Iterable<string>, choose: (note: NoteText) => void) {
+      /** Let people pick one of these notes. The preview shows its place, or else its start. */
+      chooseNote(
+        title: string,
+        paths: Iterable<string>,
+        choose: (note: NoteText) => void,
+        places?: Places,
+      ) {
         if (dialog.open) return
         const selected = session.current().path
         const notes = new Map<string, Note>()
@@ -252,6 +258,7 @@ export function pluginEditors({
             notes,
             selected,
             recent: store.recent,
+            places,
             run: command,
             open(path) {
               if (session.current().path !== selected)

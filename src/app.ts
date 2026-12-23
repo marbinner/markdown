@@ -317,7 +317,7 @@ export async function start() {
       }
     },
   }
-  bindKeyboard(view, command, tree, editors.escape, () => agent?.close())
+  bindKeyboard(cm, command, tree, editors.escape, () => agent?.close())
   editorEvents.on('macros.changed', () => agent?.configure())
   host.update()
   editorEvents.on('settings.changed', ({ fields }) => {

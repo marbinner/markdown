@@ -1,11 +1,11 @@
 import { currentCompletions } from '@codemirror/autocomplete'
-import type { EditorView } from '@codemirror/view'
 import { shortcutKeys } from './commands'
+import type { editor } from '../editor/editor'
 import { $, dialog } from '../ui/ui'
 import type { files } from '../ui/files'
 
 export function bindKeyboard(
-  view: EditorView,
+  { view, position }: Pick<ReturnType<typeof editor>, 'view' | 'position'>,
   command: (id: string) => void,
   tree: ReturnType<typeof files>,
   closePlugin: () => boolean,
@@ -17,14 +17,19 @@ export function bindKeyboard(
     tree.show(false, false)
     return true
   }
+  /** Tab indents while someone writes. In normal mode, it goes to the list of files. */
+  function toFiles({ shiftKey, ctrlKey, altKey, metaKey }: KeyboardEvent) {
+    if (shiftKey || ctrlKey || altKey || metaKey || view.state.readOnly) return false
+    return position().mode === 'normal' && tree.enter()
+  }
   view.dom.addEventListener(
     'keydown',
     (event) => {
-      if (event.key === 'Escape' && !event.isComposing && view.hasFocus) {
-        if (!uncover()) return // Let Vim handle its own modes, prefixes and selections.
-        event.preventDefault()
-        event.stopPropagation()
-      }
+      if (event.isComposing || !view.hasFocus) return
+      const done = event.key === 'Escape' ? uncover() : event.key === 'Tab' && toFiles(event)
+      if (!done) return // Let Vim handle its own modes, prefixes and selections.
+      event.preventDefault()
+      event.stopPropagation()
     },
     true,
   )

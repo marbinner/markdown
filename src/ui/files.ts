@@ -201,6 +201,14 @@ export function files(
     else focusEditor()
   }
 
+  /** Move the keyboard to the open note in the list, or to the closed folder it is in. */
+  function enter() {
+    if (sidebar.hidden) return false
+    const rows = visibleRows()
+    const row = rows.findLast((row) => current().startsWith(rowPath(row))) ?? rows[0]
+    row?.focus()
+    return !!row
+  }
   function navigate(key: string) {
     const rows = visibleRows()
     const at = rows.indexOf(document.activeElement as HTMLElement)
@@ -250,5 +258,5 @@ export function files(
   $('#sidebar').onclick = () => show()
   show(settings.sidebar, false)
   const overlaysEditor = () => !sidebar.hidden && getComputedStyle(sidebar).position === 'absolute'
-  return { draw, show, follow, overlaysEditor }
+  return { draw, show, enter, follow, overlaysEditor }
 }
