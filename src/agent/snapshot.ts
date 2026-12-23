@@ -1,8 +1,8 @@
-import type { EditorSnapshot } from '../core/editorContext'
 import { $, modal } from '../ui/ui'
+import type { ChatContext } from './context'
 import { countImages } from './images'
 
-export function showContext(snapshot: EditorSnapshot, images: number) {
+export function showContext(snapshot: ChatContext, images: number) {
   modal('Editor context', '<div id="agent-context"></div>')
   const panel = $('#agent-context')
   function add(tag: string, text: string, parent = panel) {
@@ -20,6 +20,10 @@ export function showContext(snapshot: EditorSnapshot, images: number) {
   if (snapshot.selection) {
     add('strong', 'Selection · ' + snapshot.lines)
     add('pre', snapshot.selection)
+  }
+  if (snapshot.comment) {
+    add('strong', 'Comment at the cursor')
+    add('pre', snapshot.comment.text)
   }
   if (snapshot.recentActions?.length) {
     add('strong', 'Recent edits · newest first')

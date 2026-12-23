@@ -287,6 +287,14 @@ export async function start() {
     else if (textCommands[id]?.run(view) === false && view.state.readOnly)
       notify('Go back to editing to change this note.')
   }
+  /** Open the note that says how the agent checks something. */
+  async function editCheck(name: 'proof' | 'feedback') {
+    const { checkNote, ...checks } = await import('./agent/checks')
+    const { path, text } = checkNote(notes, checks[name])
+    if (visible(notes.get(path))) return openNote(path)
+    add(path, text)
+    notify('The agent goes by this note from now on. Delete it to go back to the original.')
+  }
   function write() {
     warned = false
     return save()
@@ -315,14 +323,12 @@ export async function start() {
     guide: showGuide,
     usage: () => agent?.open({ panel: 'usage' }),
     model: (arg) => agent?.open({ panel: arg === 'images' ? 'image-model' : 'model' }),
-    agent: (draft) => agent?.open({ draft }),
-    checkproof: async (arg = '') => {
-      if (arg !== 'edit') return agent?.open({ command: ('/check-proof ' + arg).trim() })
-      const { proofNote } = await import('./agent/checkProof')
-      const { path, text } = proofNote(notes)
-      if (visible(notes.get(path))) return openNote(path)
-      add(path, text)
-      notify('This note now says how proofs are checked. Delete it to go back.')
+    agent: (draft) => (draft === 'undo' ? agent?.undo() : agent?.open({ draft })),
+    checkproof: (arg = '') =>
+      arg === 'edit' ? editCheck('proof') : agent?.open({ command: ('/check-proof ' + arg).trim() }),
+    feedback(arg = '') {
+      if (arg === 'edit') return editCheck('feedback')
+      return agent?.comment(('/feedback ' + arg).trim())
     },
     notes: () => tree.show(),
     rename: actions.rename,

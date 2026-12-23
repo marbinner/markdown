@@ -9,6 +9,11 @@ export const coreCommands = {
     phrases:
       'ask AI, ask a question, talk to assistant, open chat, start a chat, chat with agent, AI sidebar, close chat window, discuss or edit notes, new chat, clear chat, delete conversation, OpenRouter API key, change or remove API key',
   },
+  'agent undo': {
+    label: 'Undo what the agent did last',
+    phrases:
+      'undo agent changes, revert agent edits, undo comments, undo feedback, take back feedback, take back comments, restore comments, undo AI changes',
+  },
   open: {
     label: 'Find or create a note',
     leader: 'o',
@@ -267,6 +272,17 @@ export const coreCommands = {
   'model images': {
     label: 'Choose a model for images',
     phrases: 'vision model, image model, model that reads images, model for photos, multimodal model',
+  },
+  feedback: {
+    label: 'Get feedback on this note',
+    leader: 'vf',
+    shortcut: 'Ctrl Shift M',
+    phrases:
+      'review my note, review this note, AI review, ask agent for comments, comment on my note, comment on my text, get comments, what do you think, critique, proofread, improve my writing, suggest improvements, feedback on selection, ask for new comments, review again',
+  },
+  'feedback edit': {
+    label: 'Change what feedback looks for',
+    phrases: 'edit feedback prompt, customize review, change review prompt, feedback instructions',
   },
   checkproof: {
     label: 'Check this proof',

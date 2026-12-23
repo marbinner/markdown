@@ -69,6 +69,8 @@ export class Extras {
   private held = new Map<string, number>()
   /** What this device had when the version on its way was made. */
   private sending = new Map<string, Values>()
+  /** Files that this visit has read. */
+  private read = new Set<string>()
   private list: Extra[]
   private memory: Memory
   constructor(list: Extra[], memory: Memory) {
@@ -105,8 +107,11 @@ export class Extras {
       const { path, initial } = extra
       const sha = api.own.get(path)
       const known = this.known.get(path)
-      // After an update, the file can have settings that the last version did not know.
-      const complete = !!known && Object.keys(initial).every((name) => name in known.here)
+      // After an update, the file can have something that the last version did not know.
+      const complete =
+        !!known &&
+        Object.keys(initial).every((name) => name in known.here) &&
+        (this.read.has(path) || Object.keys(known.file).every((name) => name in known.here))
       if (known && known.sha === sha && (complete || !sha)) continue
       if (!sha) {
         // Someone deleted the file. This device saves it again.
@@ -116,10 +121,16 @@ export class Extras {
       if (this.waits(extra)) continue
       try {
         const file = parse(await api.read(sha))
+        this.read.add(path)
         const before = { ...initial, ...known?.here }
         const mine = { ...extra.read() }
         // What another device has removed is gone here, too.
         for (const name of Object.keys(known?.file ?? {})) if (!(name in file)) delete mine[name]
+        // What has changed there counts more than a small change here.
+        for (const [name, value] of Object.entries(file)) {
+          if (!(name in mine) || !(name in before) || same(value, known?.file[name])) continue
+          if (extra.minor?.(before[name], mine[name])) mine[name] = before[name]
+        }
         await extra.use(combine(file, before, mine), !!known?.fresh)
         const here = { ...extra.read() }
         // What changed on this device is not on GitHub yet, so it still counts as a change.

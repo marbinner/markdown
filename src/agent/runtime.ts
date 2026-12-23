@@ -44,6 +44,8 @@ const toolActivity = new Map([
   ['edit', 'Editing note'],
   ['write', 'Writing note'],
   ['comment', 'Commenting'],
+  ['revise_comment', 'Revising comments'],
+  ['remove_comment', 'Revising comments'],
   ['read_guide', 'Reading editor guide'],
   ['read_settings', 'Reading settings'],
   ['update_settings', 'Updating settings'],
@@ -222,6 +224,7 @@ export function createRun({
     }
   })
   return {
+    id: run,
     /** Whether that model is at work and gets images. */
     reads: (id: string) => images && id === model.id,
     send: (message: UserMessage) => agent.prompt(message),

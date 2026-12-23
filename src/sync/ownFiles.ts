@@ -9,7 +9,7 @@ const personal = new Set(
   `vim wrap lineNumbers fontSize editorWidth alignment plugins.touch-keys plugins.spellcheck`.split(' '),
 )
 // Which panels show changes all the time and is not worth keeping.
-const passing = new Set(['layout', 'sidebar', 'outline'])
+const passing = new Set(['layout', 'sidebar', 'outline', 'comments'])
 const nested = ['agent', 'plugins', 'keys'] as const
 const isNested = (name: string): name is (typeof nested)[number] => nested.includes(name as never)
 
@@ -74,8 +74,8 @@ export function settingsFile(
 }
 
 function lasting(comment: unknown) {
-  const { path, kind, text, replacement, quote } = (comment ?? {}) as Values
-  return { path, kind, text, replacement, quote }
+  const { path, kind, text, replacement, quote, dismissed } = (comment ?? {}) as Values
+  return { path, kind, text, replacement, quote, dismissed }
 }
 type Comments = { everything(): Values; take(values: Values): Promise<unknown> }
 /** What the agent has to say about passages. */

@@ -21,12 +21,14 @@ function expire() {
   if (toast.contains(document.activeElement)) toastTimer = window.setTimeout(expire, 1000)
   else hideToast()
 }
-/** An action such as Undo gets a button, and more time to press it. */
-export function notify(message: string, action?: { label: string; hint?: string; run: () => unknown }) {
+type Action = { label: string; hint?: string; run: () => unknown }
+/** Show a message. An action such as Undo gets a button, and more time to press it. */
+export function notify(message: string, ...actions: (Action | undefined)[]) {
   clearTimeout(toastTimer)
   hideToast()
   toast.append(message)
-  if (action) {
+  for (const action of actions) {
+    if (!action) continue
     const button = document.createElement('button')
     button.textContent = action.label
     if (action.hint) button.append(small(action.hint))
@@ -39,7 +41,12 @@ export function notify(message: string, action?: { label: string; hint?: string;
     toast.append(button)
   }
   // Leave enough time to read a long message.
-  toastTimer = window.setTimeout(expire, Math.max(action ? 12000 : 4300, message.length * 70))
+  const time = toast.querySelector('button') ? 12000 : 4300
+  toastTimer = window.setTimeout(expire, Math.max(time, message.length * 70))
+}
+/** Take a message away that is no longer true, unless another one has come since. */
+export function withdraw(message: string) {
+  if (toast.firstChild?.textContent === message) hideToast()
 }
 /** A message with a button is still of use, so this one goes below it. */
 export function alsoNotify(message: string) {

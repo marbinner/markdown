@@ -12,6 +12,8 @@ type Payload =
   | { type: 'note.persisted'; path: string; deleted: boolean; dirty: boolean }
   | { type: 'notes.moved'; moves: readonly (readonly [from: string, to: string])[] }
   | { type: 'macros.changed' }
+  /** Without an id, the card of the last one has closed. */
+  | { type: 'comment.opened'; id?: string }
   | {
       type: 'settings.changed'
       fields: readonly (keyof Settings)[]

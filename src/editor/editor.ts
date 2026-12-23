@@ -236,7 +236,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     Vim.defineEx(name, exPrefixes[name] ?? name, (cm, params) => {
       // The agent reads the selection, which Vim gives up for every command.
       const selected = /^\s*'<,'>/.test(params.input ?? '')
-      if (selected && /^(agent|checkproof)$/.test(name))
+      if (selected && /^(agent|checkproof|feedback)$/.test(name))
         for (const key of 'gv') Vim.handleKey(cm, key, 'mapping')
       queueMicrotask(() => actions.command(aliases[name] ?? name, params.argString?.trim() || undefined))
     })

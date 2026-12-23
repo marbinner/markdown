@@ -1,4 +1,4 @@
-import { checkProof } from './checkProof'
+import { feedback, isCheckNote, proof } from './checks'
 import type { Prompt } from './prompts'
 
 type Row = { command: string; label: string; shortcut?: string; prompt?: Prompt }
@@ -7,7 +7,8 @@ type Row = { command: string; label: string; shortcut?: string; prompt?: Prompt 
 const commands = [
   ['/model', 'Choose a model'],
   ['/instructions', 'Agent instructions'],
-  [checkProof, 'Check this proof'],
+  [feedback.command, 'Feedback on this note'],
+  [proof.command, 'Check this proof'],
   ['/undo', 'Undo edits and comments'],
   ['/undo-settings', 'Undo settings'],
   ['/context', 'See what is shared'],
@@ -66,9 +67,9 @@ export function slashMenu(
     const prefix = field.value.toLowerCase().replace(/\s+/g, '-')
     if (!prefix.startsWith('/') || document.activeElement !== field) return hide()
     // People name their prompts themselves, so any part of the name will do.
-    // The one for checking proofs only changes what that command says.
+    // Some of them only change what one of the commands below says.
     const saved = prompts().filter(
-      ({ command }) => command.includes(prefix.slice(1)) && command !== checkProof,
+      ({ command, path }) => command.includes(prefix.slice(1)) && !isCheckNote(path),
     )
     const known = commands.filter(({ command }) => command.startsWith(prefix))
     matches = [

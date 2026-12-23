@@ -23,6 +23,8 @@ export type Settings = {
   layout: 'live' | 'editor'
   sidebar: boolean
   outline: boolean
+  /** Whether comments show. The plugin with that name keeps them either way. */
+  comments: boolean
   numbered: boolean
   macros: string[]
   /** Which plugins are on, by id. */
@@ -48,6 +50,7 @@ export function defaults(touch: boolean): Settings {
     layout: 'live',
     sidebar: false,
     outline: true,
+    comments: true,
     numbered: true,
     macros: [String.raw`\R = \mathbb{R}`, String.raw`\E = \mathbb{E}`, String.raw`\P = \mathbb{P}`],
     plugins: Object.fromEntries(

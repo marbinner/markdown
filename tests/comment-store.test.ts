@@ -52,8 +52,8 @@ function browser() {
       })
     },
   }
-  async function open(text: string) {
-    const notes = new Map<string, Note>([[path, { path, text, cursor: 0 }]])
+  async function open(text: string, deleted = false) {
+    const notes = new Map<string, Note>([[path, { path, text, cursor: 0, deleted }]])
     return { notes, comments: await commentStore(db as never, notes) }
   }
   return { saved, open, cutOff: () => void (cut = true) }
@@ -112,6 +112,126 @@ test('windows agree where a passage is, even if only one has the note open', asy
   assert.deepEqual(there.comments.everything(), here.comments.everything())
   const [comment] = there.comments.of(path)
   assert.equal(comment.from, line.length + text.indexOf(quote))
+})
+
+test('what the agent has changed stays, also while someone writes in another window', async () => {
+  const { open, saved } = browser()
+  const [here, there] = [await open(text), await open(text)]
+  const [first, second] = [remark(text), remark(text)]
+  await here.comments.add(path, first, second)
+  await settled()
+  const changes = ChangeSet.of({ from: 0, insert: line }, text.length)
+  there.notes.set(path, { path, text: line + text, cursor: 0 })
+  there.comments.follow(path, changes, changes.apply(Text.of(text.split('\n'))))
+  await here.comments.add(path, { ...first, text: 'Name the theorem.' })
+  await here.comments.dismiss(second.id)
+  await settled()
+  editorEvents.publish({ type: 'note.persisted', path, deleted: false, dirty: true })
+  await settled()
+  for (const { comments } of [there, await open(line + text)]) {
+    const [comment, ...more] = comments.of(path)
+    assert.deepEqual([comment.text, more.length], ['Name the theorem.', 0])
+    assert.equal(comment.from, line.length + text.indexOf(quote))
+    assert.equal(comments.dismissed(path)[0].id, second.id)
+  }
+  assert.equal(saved.size, 1)
+})
+
+test('an earlier version of a comment comes back where its passage is now', async () => {
+  const { comments, notes } = await browser().open(text)
+  const at = text.indexOf('bounded')
+  const range = { from: at, to: at + 7 }
+  const old = newComment(text, range, { kind: 'question', text: 'Why?' })
+  await comments.add(path, { ...old, text: 'By which theorem?' })
+  // Nothing around this short passage is the same any more.
+  const next = 'Hence the function must be bounded by Weierstrass.\n'
+  const edit = ChangeSet.of(
+    [
+      { from: 0, to: at, insert: next.slice(0, next.indexOf('bounded')) },
+      { from: at + 7, to: text.length, insert: next.slice(next.indexOf('bounded') + 7) },
+    ],
+    text.length,
+  )
+  notes.set(path, { path, text: next, cursor: 0 })
+  comments.follow(path, edit, edit.apply(Text.of(text.split('\n'))))
+  await comments.add(path, old)
+  const [comment] = comments.of(path)
+  assert.deepEqual([comment.text, comment.from], ['Why?', next.indexOf('bounded')])
+})
+
+test('dismissed comments stay known, also without their passage, up to the latest 40', async () => {
+  const { open } = browser()
+  const { comments } = await open(text)
+  const first = remark(text)
+  await comments.add(path, first)
+  for (let i = 0; i < 41; i++) {
+    const comment = remark(text)
+    await comments.add(path, comment)
+    await comments.dismiss(comment.id)
+    // Each one gets a time of its own.
+    if (i % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+  assert.equal(comments.dismissed(path).length, 40)
+  await new Promise((resolve) => setTimeout(resolve, 2))
+  await comments.dismiss(first.id)
+  assert.equal(comments.dismissed(path)[0].id, first.id)
+  assert.equal(comments.dismissed(path).length, 40)
+  assert.deepEqual(comments.of(path), [])
+
+  // Someone has rewritten the sentence and comes back another day.
+  const later = await open('Something else entirely.\n')
+  assert.equal(later.comments.dismissed(path)[0].id, first.id)
+  assert.equal(later.comments.dismissed(path)[0].lost, true)
+  // Older versions of the app show every kind of comment that they know.
+  const everything = later.comments.everything() as Record<string, { kind: string }>
+  assert.equal(everything[first.id].kind, 'dismissed ' + first.kind)
+  const other = await browser().open(text)
+  await other.comments.take(everything)
+  assert.equal(other.comments.dismissed(path).length, 40)
+  assert.equal(other.comments.dismissed(path)[0].kind, first.kind)
+  assert.deepEqual(other.comments.everything(), await open(text).then((o) => o.comments.everything()))
+})
+
+test('a comment goes where someone puts it, also to the same words elsewhere', async () => {
+  const twice = 'The sequence is bounded.\n\nThe function is bounded.\n'
+  const { comments } = await browser().open(twice)
+  const on = (from: number) => ({ from, to: from + 'bounded'.length })
+  const about = { kind: 'question', text: 'Why?' } as const
+  const old = newComment(twice, on(twice.indexOf('bounded')), about)
+  await comments.add(path, old)
+  await comments.add(path, newComment(twice, on(twice.lastIndexOf('bounded')), about, old.id))
+  assert.equal(comments.of(path)[0].from, twice.lastIndexOf('bounded'))
+  await comments.add(path, old)
+  assert.equal(comments.of(path)[0].from, twice.indexOf('bounded'))
+})
+
+test('comments end with their note, also those that someone dismissed', async () => {
+  const { open, saved } = browser()
+  const { comments } = await open(text)
+  const [one, other] = [remark(text), remark(text)]
+  await comments.add(path, one, other)
+  await comments.dismiss(one.id)
+  const later = await open(text, true)
+  assert.equal(later.comments.dismissed(path).length, 0)
+  await settled()
+  assert.equal(saved.size, 0)
+})
+
+test('the open one of several comments at a place is the one that counts', async () => {
+  const { comments } = await browser().open(text)
+  const from = text.indexOf(quote)
+  const about = (words: string) =>
+    newComment(text, { from, to: from + words.length }, { kind: 'question', text: words })
+  const [long, short] = [about(quote), about('since every')]
+  await comments.add(path, long, short)
+  assert.equal(comments.at(path, from)?.id, short.id)
+  comments.face(long.id)
+  assert.equal(comments.at(path, from)?.id, long.id)
+  // The cursor can be somewhere else after a click on a card.
+  assert.equal(comments.at(path, 0)?.id, long.id)
+  assert.equal(comments.at('Other.md', 0), undefined)
+  comments.face()
+  assert.equal(comments.at(path, 0), undefined)
 })
 
 test('comments follow a new name after the page was cut off from its storage', async () => {

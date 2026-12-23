@@ -169,7 +169,7 @@ test('a check waits for a key and takes a selection and a remark', async ({ page
   await composer(page).fill('/check')
   await expect(page.locator('#chat-commands').getByRole('option')).toHaveCount(1)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.chat-user').last()).toHaveText('Check this note · Fatou.md, lines 1–10')
+  await expect(page.locator('.chat-user').last()).toHaveText('Check this note · Fatou.md')
   await expect(log(page)).toContainText('Yes.')
 })
 

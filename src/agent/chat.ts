@@ -1,19 +1,20 @@
-import type { Message } from '@earendil-works/pi-ai'
+import type { Message, UserMessage } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
-import { $, notify, message } from '../ui/ui'
+import { $, notify, message, withdraw } from '../ui/ui'
 import { settings, touch } from '../core/config'
 import { logProblem } from '../core/problems'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'
 import { showContext } from './snapshot'
-import { editorPrompt, imagesWait, promptText } from './context'
+import { editorPrompt, imagesWait, promptText, type ChatContext } from './context'
 import type { EditorPosition, EditorSnapshot } from '../core/editorContext'
 import { editorEvents } from '../core/events'
 import type { preview } from '../editor/preview'
 import { attachments } from './attachments'
 import { createTranscript } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
-import { undoRun, type Entry, type Notebook } from './notebook'
+import { visible } from '../notebook/notebook'
+import { undoRun, undoTitle, type Entry, type Notebook, type Remark } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
 import { picturesOf, withoutImages, type Picture } from './images'
@@ -29,8 +30,8 @@ import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
 import { chatPanels, panelNames, type Panel } from './panels'
-import { checkRemark, proofPrompt } from './checkProof'
-import { agentComments, openRemark } from './comments'
+import { askedCheck, checkPrompt, type Check } from './checks'
+import { agentComments, commentHere, firstSaid, openRemark, tally } from './comments'
 import { requestHistory, type RequestEntry } from './requests'
 import './chat.css'
 
@@ -115,7 +116,7 @@ export async function createChat(host: Host) {
         <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
         <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it. Images that you add are shared, too, without their location data.</small>
+      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it. Feedback shares the whole note and its comments. Images that you add are shared, too, without their location data.</small>
     </form>
     <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
@@ -145,7 +146,7 @@ export async function createChat(host: Host) {
   const question = questionBox(root)
   const transcript = createTranscript(root, log, {
     openChange(change) {
-      if (change.kind === 'comment') return openRemark(host, change)
+      if (change.kind === 'comment') return openRemark(host, change, nameOf)
       const text = host.notes.get(change.path)?.text ?? ''
       host.openNote(change.path, changedLine(changedLines(change), change.after, text))
     },
@@ -160,11 +161,45 @@ export async function createChat(host: Host) {
   editorEvents.subscribe((event) => {
     if (event.type === 'selection.changed' || event.type === 'note.opened') note(event)
   })
-  function note({ lines }: EditorPosition) {
+  /** Show what goes along with the next message. */
+  function note({ lines, path, offset }: EditorPosition) {
     if (!root.isConnected) return
-    const label = lines ? 'selection · ' + lines : ''
+    const comment = commentAt({ path, offset })
+    const label = lines
+      ? 'selection · ' + lines
+      : comment
+        ? 'comment · ' + comment.text.replace(/\s+/g, ' ')
+        : ''
     const el = get('#chat-note')
     if (el.textContent !== label) el.textContent = label
+  }
+  store.comments.onChange(() => note(host.position()))
+  editorEvents.on('comment.opened', () => note(host.position()))
+  editorEvents.on('settings.changed', ({ fields }) => {
+    if (fields.includes('comments')) note(host.position())
+  })
+  /** The comment that people see at a place. */
+  const commentAt = (place: { path: string; offset: number }) =>
+    settings.comments && book.comments ? commentHere(book.comments, place) : undefined
+  /** The place in the note, and the comment that is there. */
+  function context(): ChatContext {
+    const place = host.context()
+    // With a selection, the message is about that.
+    const comment = place.ranges ? undefined : commentAt(place)
+    return comment ? { ...place, comment } : place
+  }
+  // Someone can rename a note while the agent still knows it by its old name.
+  const renamed = new Map<string, string>()
+  editorEvents.on('notes.moved', ({ moves }) => {
+    for (const [from, to] of moves) {
+      renamed.set(from, to)
+      renamed.delete(to)
+    }
+  })
+  /** What a note is called now. */
+  function nameOf(path: string): string {
+    const next = renamed.get(path)
+    return next === undefined || visible(host.notes.get(path)) ? path : nameOf(next)
   }
   function status(state: string) {
     if (state && activity === 'Stopping') state = 'Stopping'
@@ -252,10 +287,22 @@ export async function createChat(host: Host) {
     if (callsOf(e).length) panels.refresh()
   }
   let checking = false
+  /** The run whose comments show, also after someone has hidden earlier ones. */
+  let shown: string | undefined
+  function showComments(run: string) {
+    if (run === shown) return
+    shown = run
+    if (!settings.comments) host.applySettings({ comments: true })
+  }
+  async function remark(entry: Remark) {
+    if (!entry.before && !entry.gone) showComments(entry.run)
+    await record(entry)
+  }
   const book: Notebook = {
     notes: host.notes,
+    nameOf,
     get comments() {
-      return agentComments(store.comments, record)
+      return agentComments(store.comments, remark, () => checking)
     },
     get checking() {
       return checking
@@ -273,7 +320,10 @@ export async function createChat(host: Host) {
       recorded(entry)
     },
   }
+  /** What someone asked for before there was a key. */
+  let wanted: (() => unknown) | undefined
   function access(show: boolean) {
+    if (!show) wanted = undefined
     keyForm.hidden = !show
     password.value = ''
     if (show) password.focus()
@@ -281,13 +331,21 @@ export async function createChat(host: Host) {
   }
   function refreshAccess() {
     if (!root.isConnected && host.repositoryKey()) return
-    void keys.refresh(() => {
-      if (!root.isConnected || password.value) return
+    void keys.refresh().then((fresh) => {
+      if (!fresh || !root.isConnected || password.value) return
+      if (keys.current() && wanted) return goOn()
       const focused = root.contains(document.activeElement)
       keyForm.hidden = !!keys.current()
       if (focused && document.activeElement === password && keyForm.hidden) field.focus()
       if (keys.error) info(keys.error)
     })
+  }
+  /** There is a key now, so do what someone asked for before. */
+  function goOn() {
+    info()
+    const next = wanted
+    access(false)
+    next?.()
   }
   function key() {
     if (store.agentBusy) return info('Stop the agent before changing keys.')
@@ -304,13 +362,12 @@ export async function createChat(host: Host) {
     store.agentBusy = true
     try {
       await keys.set(value, !!crypto.subtle && e.submitter?.id !== 'chat-once')
-      info()
-      access(false)
     } catch {
-      info('Could not save the key. Try Use once.')
+      return info('Could not save the key. Try Use once.')
     } finally {
       store.agentBusy = false
     }
+    goOn()
   }
   function showHelp() {
     const list = document.createElement('dl')
@@ -362,7 +419,7 @@ export async function createChat(host: Host) {
   function runCommand(command: string) {
     if (store.agentBusy) return info('Wait until the agent is done, or stop it first.')
     // A command that still waits for the key gives way to this one.
-    if (checkRemark(field.value) === undefined) draft = field.value
+    if (!askedCheck(field.value)) draft = field.value
     field.value = command
     void submit()
   }
@@ -402,7 +459,7 @@ export async function createChat(host: Host) {
     info()
     if (text === '/context') {
       reset()
-      showContext(host.context(), images.count)
+      showContext(context(), images.count)
       return
     }
     if (text === '/guide') {
@@ -470,12 +527,8 @@ export async function createChat(host: Host) {
       get('#cancel-clear').focus()
       return
     }
-    const check = checkRemark(text)
-    if (
-      text.startsWith('/') &&
-      check === undefined &&
-      !['/undo', '/clear yes', '/compact'].includes(text)
-    )
+    const check = askedCheck(text)
+    if (text.startsWith('/') && !check && !['/undo', '/clear yes', '/compact'].includes(text))
       return info('There is no command ' + text.split(/\s/)[0] + '. Type / to see them all.')
     const local = text === '/undo' || text === '/clear yes'
     const apiKey = keys.current()
@@ -484,7 +537,7 @@ export async function createChat(host: Host) {
       return access(true)
     }
     // Images wait for the next message.
-    const command = local || text === '/compact' || check !== undefined
+    const command = local || text === '/compact' || !!check
     if (!command && images.count) {
       if (!images.ready) return sendImages()
       if (images.blocked) return images.refuse()
@@ -500,13 +553,10 @@ export async function createChat(host: Host) {
     }
     if (store.agentBusy && !run) return info('Wait until this is done, then send it again.')
     const pictures = command ? [] : images.take()
-    const input =
-      check !== undefined
-        ? proofPrompt(book, host.context(), check)
-        : command
-          ? undefined
-          : editorPrompt(text, host.context(), { pictures })
-    if (check !== undefined && !input) {
+    const place = context()
+    const asked = check && checkPrompt(book, place, check.check, check.remark)
+    const input = asked ? asked.input : command ? undefined : editorPrompt(text, place, { pictures })
+    if (check && !asked) {
       reset()
       return info('This note is still empty.')
     }
@@ -519,73 +569,203 @@ export async function createChat(host: Host) {
       return
     }
     reset()
+    await alone(
+      apiKey,
+      async () => {
+        if (text === '/clear yes') {
+          await store.clearChat()
+          clearConversation()
+          traceChannel?.postMessage('clear')
+          return
+        }
+        await refreshLog()
+        if (text === '/undo') return void (await undoLast())
+        const forImages = pictures.length > 0 || (!command && imagesWait(log))
+        const { id } = await answer(input, { apiKey, forImages, check: check?.check })
+        if (root.isConnected) return
+        if (asked && book.comments) report(id, place.path, asked.what)
+        else notify('Agent · ' + (activity === 'Stopping' ? 'Stopped' : 'Open chat to see the result'))
+      },
+      (reason) => {
+        // Anything below the command would count as a remark for it.
+        const sent = check && field.value ? [] : [text]
+        if (!run && input) restore(sent, pictures)
+        info(reason)
+        if (!root.isConnected) notify('Agent stopped. Open chat for details.')
+      },
+    )
+  }
+  /** Keep every other use of the agent in this window away until some work is done. */
+  async function alone(apiKey: string, work: () => Promise<void>, failed: (reason: string) => void) {
     store.agentBusy = true
     try {
-      if (text === '/clear yes') {
-        await store.clearChat()
-        clearConversation()
-        traceChannel?.postMessage('clear')
-        return
-      }
-      await refreshLog()
-      if (text === '/undo') {
-        const { entry, changes, comments } = undoRun(log, host.notes, store.comments.has)
-        await book.commit(entry, ...changes)
-        await store.comments.remove(...comments)
-        transcript.bottom()
-        return
-      }
-      // The conversation, guide and context preview work without loading
-      // the model client or search engine. Stop can cancel a cold start.
-      status('Loading')
-      const forImages = pictures.length > 0 || (!command && imagesWait(log))
-      const [{ createRun }, limits] = await Promise.all([
-        import('./runtime'),
-        forImages ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
-      ])
-      if (activity === 'Stopping') throw new Error('Stopped.')
-      status('Thinking')
-      checking = check !== undefined
-      run = createRun({
-        book,
-        editorTools: editor.tools,
-        log,
-        apiKey,
-        limits,
-        // If nobody knows, the person has decided by sending images to this model.
-        images: limits.images ?? limits.id === imageModel(),
-        instructions: settings.agent.instructions,
-        ask,
-        capture,
-        record,
-        status,
-        thinking: progress.thinking,
-        update,
-      })
-      if (input) await run.send(input)
-      else await run.compact()
-      const pending = run.pending()
-      restore(pending.map(promptText), pending.flatMap(picturesOf))
-      if (!root.isConnected)
-        notify('Agent · ' + (activity === 'Stopping' ? 'Stopped' : 'Open chat to see the result'))
+      await work()
     } catch (e) {
-      // Anything below the command would count as a remark for it.
-      const sent = check !== undefined && field.value ? [] : [text]
-      if (!run && input) restore(sent, pictures)
       const reason = message(e).replaceAll(apiKey || '\0', '[redacted]')
-      info(activity === 'Stopping' ? 'Stopped.' : explain(reason))
-      if (!root.isConnected) notify('Agent stopped. Open chat for details.')
+      failed(activity === 'Stopping' ? 'Stopped.' : explain(reason))
     } finally {
+      withdraw(atWork)
       store.agentBusy = false
       run = undefined
       status('')
       update()
     }
   }
+  /** Let the agent answer, or summarize the conversation if there is nothing to answer. */
+  async function answer(
+    input: UserMessage | undefined,
+    { apiKey, forImages = false, check }: { apiKey: string; forImages?: boolean; check?: Check },
+  ) {
+    // The conversation, guide and context preview work without loading
+    // the model client or search engine. Stop can cancel a cold start.
+    status('Loading')
+    const [{ createRun }, limits] = await Promise.all([
+      import('./runtime'),
+      forImages ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
+    ])
+    if (activity === 'Stopping') throw new Error('Stopped.')
+    status('Thinking')
+    checking = !!check
+    const current = (run = createRun({
+      book,
+      editorTools: editor.tools,
+      log,
+      apiKey,
+      limits,
+      // If nobody knows, the person has decided by sending images to this model.
+      images: limits.images ?? limits.id === imageModel(),
+      instructions: settings.agent.instructions,
+      ask,
+      capture,
+      record,
+      status,
+      thinking: progress.thinking,
+      update,
+    }))
+    // Whoever asks for comments wants to see them.
+    if (check && book.comments) showComments(current.id)
+    if (input) await current.send(input)
+    else await current.compact()
+    const pending = current.pending()
+    restore(pending.map(promptText), pending.flatMap(picturesOf))
+    return current
+  }
+
+  const openChat = { label: 'Open chat', run: () => open() }
+  const stopRun = { label: 'Stop', run: () => stop.click() }
+  const atWork = 'The agent is still at work'
+  /** Tell someone without the chat what has come of a check. */
+  function report(run: string, asked: string, what: string) {
+    const last = log.findLast((e) => e.kind === 'message' && e.message.role === 'assistant')
+    const reply =
+      last?.kind === 'message' && last.message.role === 'assistant' ? last.message : undefined
+    if (activity === 'Stopping' || reply?.stopReason === 'aborted')
+      return notify('The agent stopped. ' + tally(log, run))
+    if (reply?.errorMessage) return notify('The agent stopped. ' + explain(reply.errorMessage), openChat)
+    const path = nameOf(asked)
+    const text = tally(log, run) + (what === 'note' ? '' : ' on the ' + what)
+    if (path !== host.position().path)
+      return notify(`${text}${what === 'note' ? ' on ' : ' in '}${path}`, {
+        label: 'Open note',
+        run: () => host.openNote(path),
+      })
+    const first = store.comments.of(path).find(({ id }) => firstSaid(log, run, id))
+    notify(text, first && { label: 'Show', run: () => show(path, first.id) }, {
+      label: 'Summary',
+      run: () => open(),
+    })
+  }
+  /** Open a comment, also if someone has gone to another note since. */
+  function show(asked: string, id: string) {
+    const path = store.comments.noteOf(id) ?? nameOf(asked)
+    if (path !== host.position().path) host.openNote(path)
+    store.comments.open(path, id)
+  }
+  /** Use the conversation without opening chat, unless something else does already. */
+  async function quietly(apiKey: string, work: () => Promise<void>) {
+    const busy = () => notify(atWork, stopRun)
+    if (store.agentBusy) return busy()
+    const start = () => {
+      info()
+      return alone(
+        apiKey,
+        async () => {
+          await refreshLog()
+          await work()
+        },
+        (reason) => {
+          info(reason)
+          if (root.isConnected) return
+          if (activity === 'Stopping') notify('The agent stopped')
+          else notify(reason, openChat)
+        },
+      )
+    }
+    if (!navigator.locks) return start()
+    await navigator.locks.request(store.db.name + ':agent', { ifAvailable: true }, (lock) =>
+      lock ? start() : store.agentBusy ? busy() : notify('The agent is at work in another window'),
+    )
+  }
+  let waitsForKey = false
+  /**
+   * Let the agent comment on a note while someone goes on with it. Chat only
+   * opens if it has to ask for something. `place` is where they asked for it.
+   */
+  async function comment(command: string, place = host.context()) {
+    const asked = askedCheck(command)
+    // Without the comments, the answer in chat says it all.
+    if (!asked || !book.comments) return open({ command })
+    if (!keys.current()) {
+      if (waitsForKey) return
+      waitsForKey = true
+      const text = 'Getting your key from GitHub…'
+      if (host.repositoryKey()) notify(text)
+      await keys.refresh()
+      withdraw(text)
+      waitsForKey = false
+    }
+    const apiKey = keys.current()
+    if (!apiKey) {
+      open()
+      info('The agent reads the note as soon as it has a key.')
+      wanted = () => {
+        close()
+        void comment(command, place)
+      }
+      return
+    }
+    const ready = checkPrompt(book, place, asked.check, asked.remark)
+    if (!ready) return notify('This note is still empty')
+    await quietly(apiKey, async () => {
+      const { input, what } = ready
+      const told = `The agent is reading the ${what}. You can go on writing.`
+      if (!root.isConnected) notify(told, stopRun)
+      transcript.bottom()
+      const { id } = await answer(input, { apiKey, check: asked.check })
+      if (!root.isConnected) report(id, place.path, what)
+      else withdraw(told)
+    })
+  }
+  /** Take back the last run that edited or commented on notes. */
+  async function undoLast() {
+    const { entry, changes, remove, restore } = undoRun(log, host.notes, {
+      find: store.comments.find,
+      nameOf,
+    })
+    await book.commit(entry, ...changes)
+    await store.comments.remove(...remove)
+    for (const { path, comment } of restore) await store.comments.add(path, comment)
+    transcript.bottom()
+    return entry
+  }
+  const undo = () =>
+    quietly('', async () => {
+      notify(undoTitle(await undoLast()))
+    })
 
   /** Write down in a note what photos say. This is no part of the conversation. */
   async function transcribe(job: PhotoJob) {
-    await keys.refresh(() => {})
+    await keys.refresh()
     const apiKey = keys.current()
     if (!apiKey) {
       open()
@@ -624,6 +804,8 @@ export async function createChat(host: Host) {
 
   stop.append(icon('Square'))
   stop.onclick = () => {
+    // The button in a message can stay for longer than the run.
+    if (!activity && !store.agentBusy) return
     status('Stopping')
     run?.stop()
     reading?.abort()
@@ -674,6 +856,7 @@ export async function createChat(host: Host) {
 
   function close() {
     password.value = ''
+    wanted = undefined
     clearPrompt.hidden = true
     hideCommands()
     transcript.close()
@@ -718,5 +901,5 @@ export async function createChat(host: Host) {
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, refreshAccess, configure, transcribe }
+  return { open, close, refreshAccess, configure, transcribe, comment, undo }
 }

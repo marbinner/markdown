@@ -37,7 +37,10 @@ test('the palette ranks natural descriptions, reordered terms and partial words'
     ['keybord shortcuts', 'commands'],
     ['preferenses', 'config'],
     ['tglwrp', 'togglewrap'],
-    ['comments', 'comment'],
+    ['view comments', 'comment'],
+    ['comments', 'comment hide'],
+    ['review my note', 'feedback'],
+    ['comment on my note', 'feedback'],
   ]
   for (const [query, id] of examples) assert.equal(search(query)[0]?.action.execute, id, query)
 })

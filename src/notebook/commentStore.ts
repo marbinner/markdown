@@ -1,7 +1,7 @@
 import type { ChangeDesc, Text } from '@codemirror/state'
 import { editorEvents } from '../core/events'
 import { logProblem } from '../core/problems'
-import { follow, isComment, place, type Comment } from './comments'
+import { commentAt, commentKinds, follow, isComment, place, type Comment } from './comments'
 import type { Moves } from './moves'
 import { lineFeeds, visible, type Note } from './notebook'
 import type { openDatabase } from './store'
@@ -18,6 +18,26 @@ const parse = (saved: unknown) => (Array.isArray(saved) ? saved.filter(isComment
 const failed = (error: unknown) => logProblem('Comments could not be saved', error)
 const without = (list: Comment[], ids: readonly string[]) => list.filter(({ id }) => !ids.includes(id))
 
+// Versions of the app that would still show a dismissed comment do not know these kinds.
+const outdated = 'dismissed '
+const kindOf = (kind: unknown) =>
+  commentKinds.find((name) => kind === outdated + name) ?? (kind as Comment['kind'])
+
+/** How many dismissed comments a note remembers. */
+const remembered = 40
+const latest = (list: Comment[]) =>
+  list
+    .filter(({ dismissed }) => dismissed)
+    .sort((a, b) => b.dismissed! - a.dismissed!)
+    .slice(0, remembered)
+function dismiss(list: Comment[], ids: readonly string[], now: number) {
+  const all = list.map((comment) =>
+    ids.includes(comment.id) ? { ...comment, dismissed: now } : comment,
+  )
+  const kept = latest(all)
+  return all.filter((comment) => !comment.dismissed || kept.includes(comment))
+}
+
 /** The comments on every note. They end with their note. */
 export async function commentStore(db: Database, notes: ReadonlyMap<string, Note>) {
   const lists = new Map<string, Comment[]>()
@@ -27,6 +47,9 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
   const channel =
     typeof BroadcastChannel === 'function' ? new BroadcastChannel(db.name + ':comments') : undefined
 
+  /** The comment whose card is open. */
+  let front: string | undefined
+
   const all = (path: string) => lists.get(path) ?? []
   const same = (path: string, { id }: Comment) => all(path).find((comment) => comment.id === id)
   function set(path: string, list: Comment[]) {
@@ -35,6 +58,24 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
   }
   function tell(path: string, open?: string) {
     for (const listener of [...listeners]) listener(path, open)
+  }
+  /** Whether a comment is exactly where it says. */
+  function exact(path: string, comment: Comment) {
+    const [{ from, passage, before, after, lost }] = placed(path, [comment])
+    return (
+      !lost &&
+      from === comment.from &&
+      passage === comment.passage &&
+      before === comment.before &&
+      after === comment.after
+    )
+  }
+  /** Another version of a comment, with the place that it has in this window. */
+  function here(path: string, comment: Comment): Comment {
+    const mine = same(path, comment)
+    if (mine?.quote !== comment.quote) return comment
+    const { from, passage, before, after, lost } = mine
+    return { ...comment, from, passage, before, after, lost }
   }
   const placed = (path: string, list: Comment[]) => {
     const text = lineFeeds(visible(notes.get(path))?.text ?? '')
@@ -53,11 +94,12 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     }
     await db.sure(write).catch(failed)
   }
-  let changed = () => {}
+  /** Those who only need to know that something has changed in this window. */
+  const observers = new Set<() => void>()
   async function change(path: string, edit: Edit) {
     set(path, edit(all(path)))
     tell(path)
-    changed()
+    for (const observer of observers) observer()
     await save(path, edit)
     channel?.postMessage(path)
   }
@@ -67,54 +109,76 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     set(
       path,
       // This window may just have moved some of them.
-      saved.map((comment) => (shifted.has(path) && same(path, comment)) || comment),
+      shifted.has(path) ? saved.map((comment) => here(path, comment)) : saved,
     )
     settle(path)
     tell(path)
   }
+  /** The agent may still say the same about other words, so it has to know what was dismissed. */
+  const gone = ({ lost, dismissed }: Comment) => lost && !dismissed
   async function load() {
     const keys = await db.getAllKeys('meta', IDBKeyRange.bound(prefix, prefix + '\uffff'))
     for (const key of keys) {
       const path = key.slice(prefix.length)
       const saved = parse(await db.get('meta', key))
+      const known = !!visible(notes.get(path))
       const list = placed(path, saved)
+      // Those that someone dismissed end with their note, too.
+      const over = (comment: Comment) => gone(comment) || !known
       set(
         path,
-        list.filter(({ lost }) => !lost),
+        list.filter((comment) => !over(comment)),
       )
       // Nobody can take back the edits of an earlier visit, so what is lost stays lost.
-      const lost = list.flatMap(({ id, lost }) => (lost ? id : []))
+      const lost = list.filter(over).map(({ id }) => id)
       if (lost.length || !list.length) void save(path, (list) => without(list, lost))
     }
   }
 
   function add(path: string, ...comments: Comment[]) {
     const ids = comments.map(({ id }) => id)
-    const added = placed(path, comments)
+    // A version from before may have another place.
+    const added = placed(
+      path,
+      comments.map((comment) => (exact(path, comment) ? comment : here(path, comment))),
+    )
     return change(path, (list) => [...without(list, ids), ...added])
   }
-  function remove(...ids: string[]) {
+  /** Change every note that has one of these comments. */
+  function changeAll(ids: string[], edit: Edit) {
     const paths = [...lists.keys()].filter((path) => all(path).some(({ id }) => ids.includes(id)))
-    return Promise.all(paths.map((path) => change(path, (list) => without(list, ids))))
+    return Promise.all(paths.map((path) => change(path, edit)))
   }
+  /** Those that people see, in the order of the text. */
+  const of = (path: string) =>
+    all(path)
+      .filter(({ lost, dismissed }) => !lost && !dismissed)
+      .sort((a, b) => a.from - b.from)
 
   channel?.addEventListener('message', ({ data }) => {
     void refresh(data).catch((error) => logProblem('Comments could not be read', error))
   })
   editorEvents.on('note.persisted', ({ path }) => {
     if (!shifted.delete(path)) return
-    void save(path, (list) => list.map((comment) => same(path, comment) ?? comment)).then(() =>
+    void save(path, (list) => list.map((comment) => here(path, comment))).then(() =>
       channel?.postMessage(path),
     )
   })
   await load().catch((error) => logProblem('Comments could not be read', error))
 
   return {
-    /** Those whose passage is there, in the order of the text. */
-    of: (path: string) =>
-      all(path)
-        .filter(({ lost }) => !lost)
-        .sort((a, b) => a.from - b.from),
+    of,
+    /** The one that someone has in front of them: on the open card, or else at the cursor. */
+    at: (path: string, offset: number) =>
+      of(path).find(({ id }) => id === front) ?? commentAt(of(path), offset),
+    /** Tell which card is open. */
+    face(id?: string) {
+      if (id === front) return
+      front = id
+      editorEvents.publish({ type: 'comment.opened', id })
+    },
+    /** Those that someone dismissed, the latest first. Their passage may be gone. */
+    dismissed: (path: string) => latest(all(path)),
     /** Look for the passages again, after the note has changed without `follow`. */
     settle,
     /** Move the comments along with an edit of the text. Tells whether there are any. */
@@ -127,8 +191,14 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
       shifted.add(path)
       return true
     },
+    /** New comments, or other versions of those with the same id. */
     add,
-    remove,
+    remove: (...ids: string[]) => changeAll(ids, (list) => without(list, ids)),
+    /** Take comments away because someone does not want them. `add` brings them back. */
+    dismiss(...ids: string[]) {
+      const now = Date.now()
+      return changeAll(ids, (list) => dismiss(list, ids, now))
+    },
     /** The notes got other names. */
     async move(moves: Moves) {
       const moved = [...moves].filter(([from]) => lists.has(from))
@@ -157,11 +227,14 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     everything(): Record<string, unknown> {
       const entries = [...lists].flatMap(([path, list]) =>
         list
-          .filter(({ lost }) => !lost || !visible(notes.get(path)))
-          .map(({ id, kind, text, replacement, quote, passage, from, before, after }) => [
-            id,
-            { path, kind, text, replacement, quote, passage, from, before, after },
-          ]),
+          .filter((comment) => !gone(comment) || !visible(notes.get(path)))
+          .map(({ id, text, replacement, quote, passage, from, before, after, dismissed, ...rest }) => {
+            const kind = (dismissed ? outdated : '') + rest.kind
+            return [
+              id,
+              { path, kind, text, replacement, quote, passage, from, before, after, dismissed },
+            ]
+          }),
       )
       return Object.fromEntries(entries)
     },
@@ -169,8 +242,8 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     async take(values: Record<string, unknown>) {
       const found = new Map<string, Comment[]>()
       for (const [id, value] of Object.entries(values)) {
-        const { path, ...rest } = (value ?? {}) as { path?: unknown }
-        const comment = { ...rest, id, lost: false }
+        const { path, kind, ...rest } = (value ?? {}) as { path?: unknown; kind?: unknown }
+        const comment = { ...rest, kind: kindOf(kind), id, lost: false }
         if (typeof path === 'string' && isComment(comment))
           found.set(path, [...(found.get(path) ?? []), comment])
       }
@@ -188,11 +261,19 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
     },
     /** Hear when someone adds or removes a comment. */
     onChange(listener: () => void) {
-      changed = listener
+      observers.add(listener)
     },
-    /** Whether a comment is there and has its passage. */
-    has: (id: string) =>
-      [...lists.values()].flat().some((comment) => comment.id === id && !comment.lost),
+    /** The note with a comment, as long as people see it there. */
+    noteOf: (id: string) =>
+      [...lists.keys()].find((path) => of(path).some((comment) => comment.id === id)),
+    /** A comment and its note, also if people do not see it any more. */
+    find(id: string) {
+      for (const [path, list] of lists) {
+        const comment = list.find((comment) => comment.id === id)
+        if (comment) return { path, comment }
+      }
+      return undefined
+    },
     /** Open a comment on the note that is open. */
     open: tell,
     /** Hear of comments that are new or gone, also from other windows. */

@@ -78,7 +78,7 @@ export function saveSettings(patch: Partial<Settings>, origin: 'user' | 'agent' 
 export function followSettings(apply: () => void) {
   window.addEventListener('storage', (e) => {
     if (e.key !== key) return
-    const { sidebar, outline, layout, ...shared } = stored() ?? settings
+    const { sidebar, outline, comments, layout, ...shared } = stored() ?? settings
     if (change(changed({ ...shared, ...unsaved }), 'user', true)) apply()
   })
 }

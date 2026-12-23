@@ -221,6 +221,7 @@ export function fileActions(options: Options) {
       imports.folders && ['FolderUp', 'Import a folder', () => command('import folder')],
       ['Download', 'Export', exportsMenu, hint('export')],
       null,
+      ['MessageSquareText', 'Get feedback', () => command('feedback'), hint('feedback')],
       ['FilePenLine', 'Rename or move', () => command('rename'), hint('rename')],
       ['History', 'Version history', () => command('versions'), hint('versions')],
       ['ArchiveRestore', 'Recover notes and drafts', () => command('recover')],

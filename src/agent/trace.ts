@@ -1,6 +1,6 @@
 import { openDatabase, traceChannel } from '../notebook/store'
 import { picturesOf } from './images'
-import type { Entry } from './notebook'
+import { remarkTitle, type Entry } from './notebook'
 import { isGoOn, plain, readEditorContext } from './context'
 import { drawPictures } from './pictures'
 import { requestHistory, type RequestEntry } from './requests'
@@ -58,7 +58,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     extra('After', event.after)
   } else if (event.kind === 'comment') {
     const { kind, quote, text: remark, replacement } = event.comment
-    label.textContent = 'Commented on ' + event.path + ' · ' + kind
+    label.textContent = remarkTitle(event) + ' ' + event.path + ' · ' + kind
     text(remark)
     extra('Passage', quote)
     if (replacement !== undefined) extra('Suggested instead', replacement)
@@ -66,6 +66,7 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     label.textContent = 'Undo'
     text(event.paths.join('\n'))
     if (event.comments) text('Removed comments: ' + event.comments)
+    if (event.restored) text('Restored comments: ' + event.restored)
     if (event.kept) extra('Left as is because of later changes', event.kept.join('\n'))
   } else if (event.kind === 'summary') {
     label.textContent = 'Context summary · ' + event.count + ' messages'

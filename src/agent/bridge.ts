@@ -41,10 +41,31 @@ export function connectAgent(host: EditorHost) {
       notify(message(e))
     }
   }
+  /** Let the agent comment on the open note, without the chat. */
+  async function comment(command: string) {
+    // Someone may go to another note before the agent is ready.
+    const place = host.context()
+    try {
+      const chat = await load()
+      if (!dialog.open) await chat.comment(command, place)
+    } catch (e) {
+      notify(message(e))
+    }
+  }
+  /** Take back what the agent did last, without the chat. */
+  async function undo() {
+    try {
+      await (await load()).undo()
+    } catch (e) {
+      notify(message(e))
+    }
+  }
   $('#agent-status').onclick = () => void open()
 
   return {
     open,
+    comment,
+    undo,
     close: () => panel?.close(),
     trace: openTrace,
     transcribe: async (job: PhotoJob) => (await load()).transcribe(job),

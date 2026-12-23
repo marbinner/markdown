@@ -1,11 +1,8 @@
 import type { ChangeDesc, Text } from '@codemirror/state'
 
-export const commentKinds = ['problem', 'question', 'suggestion'] as const
+export const commentKinds = ['problem', 'question', 'suggestion', 'remark'] as const
 
-/**
- * A remark about a passage of a note. It is kept next to the note, in this
- * browser only, and never in its text.
- */
+/** A remark about a passage of a note. It is kept next to the note and never in its text. */
 export type Comment = {
   id: string
   kind: (typeof commentKinds)[number]
@@ -23,6 +20,8 @@ export type Comment = {
   after: string
   /** The passage is gone. It can still come back, for example with an undo. */
   lost: boolean
+  /** When someone dismissed it. It only stays to tell the agent, which could say the same again. */
+  dismissed?: number
 }
 type Slice = (from: number, to: number) => string
 
@@ -32,6 +31,13 @@ const around = 40
 const telling = 20
 
 export const endOf = ({ from, passage }: Comment) => from + passage.length
+
+/** The comment at a place in the text. Of several, the one on the shortest passage. */
+export function commentAt(list: readonly Comment[], offset: number) {
+  return list
+    .filter((comment) => comment.from <= offset && offset <= endOf(comment))
+    .sort((a, b) => a.passage.length - b.passage.length)[0]
+}
 
 const word = /\\?\p{L}+|\p{N}+|[^\s\p{L}\p{N}]/gu
 
@@ -153,10 +159,11 @@ export function newComment(
   text: string,
   { from, to }: { from: number; to: number },
   remark: Pick<Comment, 'kind' | 'text' | 'replacement'>,
+  id: string = crypto.randomUUID(),
 ): Comment {
   const quote = text.slice(from, to)
   const blank = {
-    id: crypto.randomUUID(),
+    id,
     quote,
     passage: quote,
     from,

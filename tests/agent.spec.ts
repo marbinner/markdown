@@ -101,6 +101,8 @@ test('a direct multi-file edit, cross-note context, restart and undo', async ({ 
     'edit',
     'write',
     'comment',
+    'revise_comment',
+    'remove_comment',
     'read_guide',
     'read_settings',
     'update_settings',

@@ -15,7 +15,8 @@
   }
 }
 @media (max-width: 880px) {
-  .plugin-status {
+  .plugin-status,
+  footer:has(#agent-status:not([hidden])) #position {
     display: none;
   }
 }

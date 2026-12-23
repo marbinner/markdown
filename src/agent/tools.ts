@@ -2,13 +2,12 @@ import { arr, bool, int, obj, opt, str, type Static } from '@earendil-works/pi-s
 import { tool } from './tool.ts'
 import { RE2JS } from 're2js'
 import { isFree, isNote, lineFeeds, visible } from '../notebook/notebook.ts'
-import { checkProof } from './checkProof.ts'
-import { commentTool } from './comments.ts'
+import { isCheckNote } from './checks.ts'
+import { commentTools, listComments } from './comments.ts'
 import { formulaReport } from './formulaReport.ts'
 import { keepImages, withoutImages } from './images.ts'
 import { guidancePath } from './instructions.ts'
 import { cleanPath, type Change, type Notebook } from './notebook.ts'
-import { commandOf } from './prompts.ts'
 import type { Question } from './question.ts'
 
 const path = str({ description: 'Markdown path relative to the notebook root, including .md' })
@@ -89,7 +88,8 @@ export function notebookTools(
     return path
   }
   function open(raw: string) {
-    const path = file(raw)
+    // Someone may rename a note while the agent works on it.
+    const path = file(book.nameOf?.(cleanPath(raw)) ?? raw)
     const note = notes.get(path)
     if (!note) throw new Error('Note not found: ' + path)
     return note
@@ -102,10 +102,10 @@ export function notebookTools(
         title: 'Let the agent change ' + path + '?',
         detail: 'Its text becomes part of the agent’s instructions in every later chat.',
       }
-    if (commandOf(path) === checkProof)
+    if (isCheckNote(path))
       return {
         title: 'Let the agent change ' + path + '?',
-        detail: 'Its text tells the agent how to check proofs from now on.',
+        detail: 'Its text tells the agent how to do this from now on.',
       }
     const original = withoutImages(originals.get(path) ?? '').trim()
     const left = withoutImages(after).trim()
@@ -163,6 +163,17 @@ export function notebookTools(
       ' characters).' +
       formulaReport(entry.before?.text ?? '', after)
     )
+  }
+  /** What stands next to some lines of a note. */
+  function commentsOn(path: string, first: number, end: number) {
+    if (!book.comments) return ''
+    const lines = lineFeeds(visible(notes.get(path))!.text).split('\n')
+    const start = (line: number) => lines.slice(0, line).join('\n').length + (line ? 1 : 0)
+    const list = listComments(book.comments, path, lines.join('\n'), {
+      from: start(first),
+      to: start(end),
+    })
+    return list && '\n\n[Comments next to these lines. They are not part of the note.]\n' + list
   }
   const edit = obj({ oldText: str({ minLength: 1 }), newText: str() })
   const replace = tool(
@@ -239,7 +250,7 @@ export function notebookTools(
     ),
     tool(
       'read',
-      'Read a Markdown note. offset is the first line (1-based), limit is a line count. The data of embedded images is left out.',
+      'Read a Markdown note. offset is the first line (1-based), limit is a line count. The data of embedded images is left out. The comments on these lines come after the text.',
       obj({
         path,
         offset: opt(int({ minimum: 1 })),
@@ -265,7 +276,8 @@ export function notebookTools(
         if (start === 0 && i === lines.length && out.length <= maxRead) read.add(path)
         versions.set(path, text)
         if (out.length > maxRead) return out.slice(0, maxRead) + '\n[Long line truncated]'
-        return out + (i < lines.length ? '\n[Use offset=' + (i + 1) + ' to continue]' : '')
+        if (i < lines.length) out += '\n[Use offset=' + (i + 1) + ' to continue]'
+        return out + commentsOn(path, start, i)
       },
     ),
     replace,
@@ -278,6 +290,6 @@ export function notebookTools(
         return save(file(args.path), lineFeeds(args.content), true)
       },
     ),
-    ...(book.comments ? [commentTool(book.comments, run, open)] : []),
+    ...(book.comments ? commentTools(book.comments, run, open, path, () => !!book.checking) : []),
   ]
 }

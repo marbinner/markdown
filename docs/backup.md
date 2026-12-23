@@ -48,7 +48,7 @@ Without a backup, the editor reminds you once a week. **Don’t remind me** in t
 
 - Your notes as ordinary Markdown files in their folders. Files that are not Markdown stay as they are, and hidden folders are left out.
 - `.markdown/settings.json` has your settings. Text size, Vim keys and other things that depend on the screen or the keyboard are kept separately for phones and for computers. A new device starts with them.
-- `.markdown/comments.json` has the comments on your notes.
+- `.markdown/comments.json` has the comments on your notes, also those that you dismissed.
 
 Keys for the agent, sign-ins and chats never go there. The one exception is a key that you put into a `.env` file there yourself, which the editor only reads.
 

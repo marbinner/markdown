@@ -4,21 +4,22 @@
 
 Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word, formula or image in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
 
-| To do this                       | In the bottom bar                         | Press      |
-| -------------------------------- | ----------------------------------------- | ---------- |
-| Find any command                 | Keyboard icon                             | **Ctrl P** |
-| Open or create a note            | Magnifying glass, or the name of the note | **Ctrl O** |
-| See all your notes               | Panel icon on the left                    | **Ctrl B** |
-| Change the text size or the view | Notebook icon                             |            |
-| Ask the notebook agent           | Keyboard icon, then **Agent chat**        | **Ctrl K** |
-| Edit settings                    | Gear                                      | **Ctrl ,** |
-| Back up to GitHub                | Person icon                               |            |
+| To do this                       | In the bottom bar                           | Press            |
+| -------------------------------- | ------------------------------------------- | ---------------- |
+| Find any command                 | Keyboard icon                               | **Ctrl P**       |
+| Open or create a note            | Magnifying glass, or the name of the note   | **Ctrl O**       |
+| See all your notes               | Panel icon on the left                      | **Ctrl B**       |
+| Change the text size or the view | Notebook icon                               |                  |
+| Ask the notebook agent           | Keyboard icon, then **Agent chat**          | **Ctrl K**       |
+| Get feedback on a note           | The name of the note, then **Get feedback** | **Ctrl Shift M** |
+| Edit settings                    | Gear                                        | **Ctrl ,**       |
+| Back up to GitHub                | Person icon                                 |                  |
 
 Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to back them up to a private repository on GitHub, which is free, or to download all of them as a ZIP. **Synced** means that GitHub has them, too.
 
 To have the editor in a window without tabs and an address bar, click the notebook icon and choose **Open in its own window**, or type `:window`. Chrome and Edge ask whether to install it. From then on it opens like any other app, also offline, with the same notes and settings. In Safari it is **File**, then **Add to Dock**. That window has its own storage, so connect GitHub first to have your notes there. Firefox opens a plain window that still shows the address.
 
-Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the same words there.
+Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the name of the command there.
 
 New to Markdown? The chapter **Writing** starts with the basics.
 
@@ -50,6 +51,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `wrap`               | Wrap long source lines                                                                                                                                                                                                                                 |
 | `sidebar`            | Show the file browser                                                                                                                                                                                                                                  |
 | `outline`            | Show the heading outline on desktop                                                                                                                                                                                                                    |
+| `comments`           | Show comments next to the text                                                                                                                                                                                                                         |
 | `keys`               | Vim shortcuts after Space. See Shortcuts.                                                                                                                                                                                                              |
 | `macros`             | One TeX definition per string. See Writing.                                                                                                                                                                                                            |
 | `agent.model`        | OpenRouter model ID with tool support. Use `/model` in chat to pick one from a list.                                                                                                                                                                   |
@@ -116,10 +118,14 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Leave the text, for example for the button in a message  | Esc, then Tab            | Esc, then Shift Tab if the file browser is open      |
 | Previous or next heading, with the outline open          | Alt ↑ or Alt ↓           |                                                      |
 | Agent, agent trace                                       | Ctrl K, Ctrl Shift Enter | Space a, `:trace`                                    |
+| Undo what the agent did last                             |                          | `:agent undo`                                        |
+| Get feedback on this note or the selection               | Ctrl Shift M             | Space vf or `:feedback`                              |
 | Check this proof                                         |                          | Space vp or `:checkproof`                            |
 | Next or previous comment                                 |                          | `]c` or `[c`                                         |
 | Open the comment at the cursor, or the nearest one       | Ctrl .                   | Space vc or `:comment`                               |
 | Accept or dismiss a comment                              | `a` or `d` on its card   | Space vy, Space vx                                   |
+| Reply to a comment in chat                               | `r` on its card          | `:comment reply`                                     |
+| Hide or show all comments                                |                          | Space vh or `:comment hide`                          |
 | Dismiss all comments in this note                        |                          | `:comment clear`                                     |
 | Save and sync                                            | Ctrl S                   | Space w or `:w`                                      |
 | Import, export, copy Markdown                            |                          | Space i, Space x, Space y                            |
@@ -365,6 +371,14 @@ While the agent works, the bar above the message box shows the current action an
 
 Each note the agent changes appears in chat as a short diff. Click the note name to open it at the change. If a formula the agent wrote does not render, the diff says why and the agent is told too.
 
+**Get feedback on a note**
+
+Press **Ctrl Shift M**, or **Space vf** with Vim. With the mouse or on a phone, click the name of the note in the bottom bar and choose **Get feedback**. The agent reads the note and puts short comments next to the text, each pointing at a highlighted passage. Chat stays closed, and you can go on writing. When it is done, a message says how many comments there are. **Show** opens the first new one, and **Summary** opens the answer in chat. Select text first to hear only about that.
+
+Press the key again after you have worked on the note. The agent sees its earlier comments and what you dismissed. It removes what is settled, changes what no longer fits, adds what is new and does not repeat what you dismissed. To take back the last round, choose **Undo what the agent did last** with **Ctrl P**, or type `/undo` in chat.
+
+To ask for something in particular, type `/feedback Is it convincing?` in chat, or `:feedback Is it convincing?` with Vim. To change what the agent looks for in general, choose **Change what feedback looks for** with **Ctrl P**. This opens the note `Prompts/Feedback.md`. Delete it to go back to the original. The agent cannot change your notes while it gives feedback.
+
 **Check a proof**
 
 Place the cursor in a proof and choose **Check this proof** with **Ctrl P**, press **Space vp** or type `/check-proof` in chat. The agent goes through the proof step by step, looks up definitions and earlier results in your notes, and leaves a comment next to each passage where it found something. The answer in chat is a short verdict.
@@ -375,9 +389,11 @@ To change what the agent looks for, choose **Change how proofs are checked** wit
 
 **Comments**
 
-A comment is a problem, a question or a suggestion about an underlined passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it. On a phone, tap beside the card to close it, then tap the passage again to write there. **Accept** puts the suggested text in the note, and one undo takes that back. On an open card, press `a` to accept, `d` to dismiss, `n` or `p` for the next or previous comment and **Esc** to return to the text.
+The agent also comments when you talk to it in chat about parts of a note. A comment is a problem, a question, a suggestion or a remark about a highlighted passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it, and the cross to close it again. On a phone, tap the passage once more to write there. **Accept** puts the suggested text in the note, and one undo takes that back. **Reply** opens chat, where the agent knows which comment you mean and can change it or take it back. Press **Ctrl .** or click a card to use the keys on it: `a` to accept, `d` to dismiss, `r` to reply, `n` or `p` for the next or previous comment and **Esc** to return to the text.
 
-Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. Comments are never part of the note or its exports, and they go away with a deleted note. If you have a backup, they come to your other devices, too. In the reading view you can read and dismiss them.
+To hide all comments, click the button with their number in the bottom bar or press **Space vh**. Do the same to show them again. They stay hidden in every note until then, or until you ask for feedback or go to a comment, or the agent has a new one for you. Hidden comments do not go along when you write in chat.
+
+Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. The agent still knows which ones you dismissed. Comments are never part of the note or its exports, and they go away with a deleted note. If you have a backup, they come to your other devices, too. In the reading view you can read and dismiss them.
 
 **Links in answers**
 
@@ -385,9 +401,9 @@ References in an answer show the number and the note, as in your notes. Click on
 
 **What the agent sees**
 
-Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain.
+Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain. If a comment is open or the cursor is on one, and no text is selected, that goes along as well, and the line above the message box shows it.
 
-The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Changes to the model or personal instructions take effect on the next run.
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md`, `Prompts/Feedback.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Changes to the model or personal instructions take effect on the next run.
 
 **Saved prompts**
 
@@ -397,6 +413,7 @@ With Vim on, you can also start a message from the editor. Type `:agent` followe
 
 | Chat command        | What it does                                                                                                                                                   |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/feedback`         | Comment on this note or the selected text                                                                                                                      |
 | `/check-proof`      | Check the selected text, or the proof or section at the cursor, and comment on it                                                                              |
 | `/guide`            | Open this guide locally                                                                                                                                        |
 | `/context`          | Preview nearby text and recent edits locally                                                                                                                   |

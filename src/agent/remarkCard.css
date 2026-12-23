@@ -10,6 +10,12 @@
 #chat .chat-remark[data-kind='suggestion'] header small {
   color: var(--accent);
 }
+#chat .chat-remark[data-kind='remark'] header small {
+  color: var(--muted);
+}
+#chat .chat-remark.gone :is(article, .chat-diff) {
+  opacity: 0.6;
+}
 #chat .chat-remark article {
   margin: 0;
   padding: 6px 9px;

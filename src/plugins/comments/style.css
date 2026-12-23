@@ -1,9 +1,20 @@
-/* The text keeps its place. The cards get what is free to the right of it, or
-   nothing if they would not fit. The large factor makes that a yes or a no. */
+/* The cards get what is free to the right of the text. The text only moves if
+   that is too narrow, and then only if they fit beside it at all. The large
+   factors make a yes or a no of that. */
 @media (min-width: 721px) {
   #source.commented {
     --free: calc(100% - var(--measure) - var(--panel-width) - var(--chat-width));
-    --aside-width: clamp(0px, (var(--free) - 219px) * 999, min(300px, var(--free)));
+    --right: var(--free);
+    --move: clamp(0px, (219px - var(--right)) * 999, 300px);
+    --aside-width: clamp(
+      0px,
+      (var(--free) - 219px) * 999,
+      min(300px, var(--free), var(--right) + var(--move))
+    );
+  }
+  [data-align='center'] #source.commented {
+    --left: calc((100% - var(--measure)) / 2 - var(--panel-width));
+    --right: calc(var(--free) - clamp(0px, var(--left), var(--free)));
   }
 }
 /* It would cover the end of a card that is open over the text. */
@@ -31,15 +42,25 @@
 .comments [data-kind='suggestion'] {
   --kind: var(--accent);
 }
+.comments [data-kind='remark'] {
+  --kind: var(--muted);
+}
 
 .comment-marks i {
   position: absolute;
   box-sizing: content-box;
-  border-bottom: 2px solid color-mix(in srgb, var(--kind) 55%, transparent);
+  background: color-mix(in srgb, var(--kind) 9%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--kind) 65%, transparent);
+  /* The letters keep their color. */
+  mix-blend-mode: multiply;
+  transition: background-color 0.15s;
+}
+[data-theme='dark'] .comment-marks i {
+  mix-blend-mode: screen;
 }
 .comment-marks :is(.open, .near) {
   border-color: var(--kind);
-  background: color-mix(in srgb, var(--kind) 10%, transparent);
+  background: color-mix(in srgb, var(--kind) 16%, transparent);
 }
 
 .comment {
@@ -101,7 +122,10 @@
   width: 15px;
   height: 15px;
 }
-.comment.single .comment-bar > button:not(:last-child) {
+.comment.single .comment-bar > button:is(:nth-child(3), :nth-child(4)),
+/* “Dismiss” is a button of its own there. */
+.comments:not(.beside) .comment-bar > button:nth-child(5),
+.beside .comment-dismiss {
   display: none;
 }
 #editor .comment .live-block {
@@ -152,15 +176,30 @@
 .cm-content[contenteditable='false'] ~ .comments .comment-accept {
   display: none;
 }
-.comment-accept {
-  height: 30px;
+.comment-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   margin-top: 9px;
+}
+.comment-answers button {
+  height: 30px;
   padding: 0 11px;
   font-size: 12px;
 }
-.comment-accept svg {
+.comment-answers svg {
   width: 14px;
   height: 14px;
+}
+#comment-count {
+  margin-right: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#comment-count svg {
+  color: var(--accent);
+}
+#comment-count.off svg {
+  color: inherit;
 }
 
 /* One card at a time, below its passage. */
@@ -181,6 +220,10 @@
   width: calc(min(var(--room), 300px) - 24px);
   transition: top 0.15s;
 }
+/* The page scrolls to where it is now. */
+.beside .comment.open {
+  transition: none;
+}
 .beside .comment:not(.open) {
   max-height: none;
   border-color: transparent;
@@ -195,16 +238,41 @@
   overflow: hidden;
   mask-image: linear-gradient(#000 6em, transparent 7.5em);
 }
-.beside .comment-bar > :is(button:not(:last-child), small),
-.beside .comment:not(.open) > .comment-accept {
+.beside .comment-bar > :is(button:not(:nth-child(5)), small),
+.beside .comment:not(.open) > .comment-answers {
   display: none;
 }
 .beside .comment-bar > button {
   margin-left: auto;
 }
+/* The agent has just written it. */
+.beside .comment.arriving.drawn {
+  animation: comment-arrives 0.3s ease-out;
+}
+@keyframes comment-arrives {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .beside .comment {
+  .beside .comment,
+  .comment-marks i {
     transition: none;
+  }
+  .beside .comment.arriving.drawn {
+    animation: none;
+  }
+}
+@media (max-width: 740px) {
+  #comment-count {
+    margin-right: 0;
+  }
+}
+/* The name of the note needs this room while the agent works. */
+@media (max-width: 560px) {
+  footer:has(#agent-status:not([hidden])) #comment-count {
+    display: none;
   }
 }
 @media (prefers-contrast: more) {
@@ -217,7 +285,7 @@
     width: 44px;
     height: 44px;
   }
-  .comment-accept {
+  .comment-answers button {
     height: 44px;
     padding: 0 16px;
     font-size: 14px;

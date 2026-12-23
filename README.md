@@ -14,19 +14,19 @@ A keyboard-first Markdown editor for mathematical notes. It runs in the browser,
 - **Connected notes.** One search box for names and text, links and equation references across notes with a preview on hover, backlinks, folders and a heading outline.
 - **Reading view.** The finished text of a note, safe from accidental edits. On a phone or tablet, writing gets a row of keys for math.
 - **Sync** through a private GitHub repository. Edits from two devices are combined, and you decide where they clash.
-- **An agent** that answers questions about your notes, edits them on request and checks your proofs with comments next to the text, with your own OpenRouter key. It can also turn a photo of handwriting into text and LaTeX.
+- **An agent** that answers questions about your notes, edits them on request and, at the press of a key, reviews a note or a proof with comments in the margin, with your own OpenRouter key. It can also turn a photo of handwriting into text and LaTeX.
 - **Review cards** made from the definitions and theorems you already have, to repeat just before you forget them.
 - **Plugins.** Most features are small plugins that you can turn off.
 
 ## Learn more
 
-| Page | What it covers |
-| --- | --- |
-| [Editor guide](docs/guide.md) | Writing, shortcuts, settings, notes and chat. Also in the app under the book icon |
-| [Back up notes to GitHub](docs/backup.md) | Connecting a repository, credentials, and how saving and sync work |
-| [Notebook agent](docs/agent.md) | Keys, what is sent, tools, limits and costs |
-| [Host your own copy](docs/hosting.md) | GitHub Pages and GitHub sign-in |
-| [Working on the editor](docs/development.md) | How the code is organized, writing a plugin, checks |
+| Page                                         | What it covers                                                                    |
+| -------------------------------------------- | --------------------------------------------------------------------------------- |
+| [Editor guide](docs/guide.md)                | Writing, shortcuts, settings, notes and chat. Also in the app under the book icon |
+| [Back up notes to GitHub](docs/backup.md)    | Connecting a repository, credentials, and how saving and sync work                |
+| [Notebook agent](docs/agent.md)              | Keys, what is sent, tools, limits and costs                                       |
+| [Host your own copy](docs/hosting.md)        | GitHub Pages and GitHub sign-in                                                   |
+| [Working on the editor](docs/development.md) | How the code is organized, writing a plugin, checks                               |
 
 ## Run locally
 

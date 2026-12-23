@@ -6,11 +6,16 @@ const kinds: Record<Comment['kind'], [name: string, icon: Icon]> = {
   problem: ['Problem', 'TriangleAlert'],
   question: ['Question', 'CircleQuestionMark'],
   suggestion: ['Suggestion', 'Lightbulb'],
+  remark: ['Remark', 'MessageSquareText'],
 }
 
 export type CardActions = {
-  accept: () => void
-  dismiss: () => void
+  /** `mouse` tells that a click asked for it and not a key. */
+  accept: (mouse?: boolean) => void
+  dismiss: (mouse?: boolean) => void
+  reply: () => void
+  close: () => void
+  undo: () => void
   step: (direction: 1 | -1) => void
   leave: () => void
 }
@@ -19,6 +24,7 @@ export type CardActions = {
 const keys: Record<string, (actions: CardActions) => void> = {
   a: ({ accept }) => accept(),
   d: ({ dismiss }) => dismiss(),
+  r: ({ reply }) => reply(),
   n: ({ step }) => step(1),
   j: ({ step }) => step(1),
   ArrowDown: ({ step }) => step(1),
@@ -28,13 +34,16 @@ const keys: Record<string, (actions: CardActions) => void> = {
   Escape: ({ leave }) => leave(),
 }
 
-function button(symbol: Icon, label: string, run: () => void) {
+/** A key on a button also makes a click, but one without a count. */
+const byMouse = (run: (mouse: boolean) => void) => (event: MouseEvent) => run(event.detail > 0)
+
+function button(symbol: Icon, label: string, run: (mouse: boolean) => void) {
   const el = document.createElement('button')
   el.type = 'button'
   el.title = label
   el.setAttribute('aria-label', label)
   el.append(icon(symbol))
-  el.onclick = run
+  el.onclick = byMouse(run)
   return el
 }
 
@@ -85,7 +94,9 @@ export function commentCard(
     place,
     button('ChevronUp', 'Previous comment', () => actions.step(-1)),
     button('ChevronDown', 'Next comment', () => actions.step(1)),
+    // Over the text, people expect it to close the card.
     button('X', 'Dismiss', actions.dismiss),
+    button('X', 'Close', actions.close),
   )
   const body = document.createElement('div')
   body.className = 'comment-body'
@@ -96,20 +107,32 @@ export function commentCard(
   changed.className = 'comment-changed'
   changed.textContent = 'This passage has changed since.'
   el.append(bar, body, changed)
-  if (comment.replacement !== undefined) {
-    const accept = document.createElement('button')
-    accept.type = 'button'
-    accept.className = 'outline comment-accept'
-    accept.append(icon('Check'), 'Accept')
-    accept.onclick = actions.accept
-    el.append(accept)
+  const answers = document.createElement('div')
+  answers.className = 'comment-answers'
+  function answer(symbol: Icon | undefined, label: string, run: (mouse: boolean) => void) {
+    const el = document.createElement('button')
+    el.type = 'button'
+    el.className = 'outline comment-' + label.toLowerCase()
+    if (symbol) el.append(icon(symbol))
+    el.append(label)
+    el.onclick = byMouse(run)
+    answers.append(el)
+    return el
   }
+  if (comment.replacement !== undefined) answer('Check', 'Accept', actions.accept)
+  answer('Reply', 'Reply', actions.reply).title = 'Talk to the agent about this'
+  answer(undefined, 'Dismiss', actions.dismiss)
+  el.append(answers)
 
   // The buttons leave the cursor in the note.
   el.onmousedown = (event) => {
     if ((event.target as Element).closest('button')) event.preventDefault()
   }
   el.onkeydown = (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key === 'z') {
+      event.preventDefault()
+      return actions.undo()
+    }
     if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
     const run = keys[event.key]
     if (!run) return
@@ -128,6 +151,9 @@ export function commentCard(
   return {
     el,
     drawn,
+    /** Whether the card still says what the comment does. The agent can change that. */
+    shows: ({ kind, text, replacement }: Comment) =>
+      kind === comment.kind && text === comment.text && replacement === comment.replacement,
     update(comment: Comment, at: number, count: number) {
       const label = count > 1 ? `${at + 1} of ${count}` : ''
       // This runs for every key that someone types.

@@ -638,6 +638,44 @@ test('a comment stays away even if its passage moved on this device', async () =
   assert.equal(repo.text('.markdown/settings.json'), '{}\n')
 })
 
+test('a comment that has changed there counts more than one that only moved here', async () => {
+  const repo = fakeGitHub()
+  const [laptop, phone] = [holder({}), holder({})]
+  for (const { extra } of [laptop, phone])
+    extra.minor = (before, now) => (before as Values).text === (now as Values).text
+  laptop.change({ a: { text: 'one', from: 1 }, b: { text: 'two', from: 5 } })
+  await laptop.sync(repo)
+  await phone.sync(repo)
+  laptop.change({ a: { text: 'better', from: 1 } })
+  await laptop.sync(repo)
+  phone.change({ a: { text: 'one', from: 9 }, b: { text: 'two', from: 14 } })
+  await phone.sync(repo)
+  assert.deepEqual(phone.now, { a: { text: 'better', from: 1 }, b: { text: 'two', from: 14 } })
+  // What someone has really changed on both still ends as the latest choice.
+  laptop.change({ a: { text: 'laptop', from: 1 } })
+  await laptop.sync(repo)
+  phone.change({ a: { text: 'phone', from: 9 } })
+  await phone.sync(repo)
+  assert.deepEqual(phone.now.a, { text: 'phone', from: 9 })
+})
+
+test('an update shows what the version before did not know', async () => {
+  const repo = fakeGitHub()
+  const [laptop, phone] = [holder({}), holder({})]
+  const { use } = phone.extra
+  phone.extra.use = ({ a: _, ...values }) => use(values, false)
+  laptop.change({ a: { kind: 'new' }, b: { kind: 'old' } })
+  await laptop.sync(repo)
+  await phone.sync(repo)
+  assert.deepEqual(Object.keys(phone.now), ['b'])
+  phone.extra.use = use
+  await phone.sync(repo)
+  assert.deepEqual(Object.keys(phone.now), ['b'], 'the file is the same')
+  await phone.update({})
+  await phone.sync(repo)
+  assert.deepEqual(Object.keys(phone.now), ['a', 'b'])
+})
+
 test('a comment that only moved along waits for the next note', async () => {
   const repo = fakeGitHub()
   const laptop = holder({})

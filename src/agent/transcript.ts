@@ -7,15 +7,14 @@ import { workingLinks } from '../editor/drawing'
 import { fillOutside, type Elsewhere } from '../render/equations'
 import { documentRenderer, type Block } from '../render/render'
 import { traceChannel } from '../notebook/store'
-import { isGoOn, plain, promptText, readEditorContext, reasoning } from './context'
+import { isGoOn, noteAsked, plain, promptText, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
 import { countImages, picturesOf } from './images'
-import { cleanPath, type Change, type Entry, type Remark } from './notebook'
+import { cleanPath, undoTitle, type Change, type Entry, type Remark } from './notebook'
 import { drawPictures } from './pictures'
 import { remarkCard } from './remarkCard'
-import { count } from '../ui/importNotes'
 
 function element(tag: string, text = '', cls = '') {
   const el = document.createElement(tag)
@@ -198,14 +197,7 @@ export function createTranscript(
   /** Done when the references of the last text show what they mean. */
   let asking = Promise.resolve()
   let question: UserMessage | undefined
-  /** The note that was open when someone asked. The answer is about that one. */
-  function asked() {
-    const [first] = question?.content ?? []
-    return typeof first === 'object' && first.type === 'text'
-      ? readEditorContext(first.text)?.path
-      : undefined
-  }
-  function drawText(text: string, about = asked()) {
+  function drawText(text: string, about = question && noteAsked(question)) {
     const article = document.createElement('article')
     article.dataset.about = about ?? ''
     let blocks: Block[]
@@ -278,9 +270,7 @@ export function createTranscript(
       return row
     }
     if (entry.kind === 'undo') {
-      const removed = entry.comments && 'Removed ' + count(entry.comments, 'comment')
-      const undid = entry.paths.length && 'Undid changes to ' + entry.paths.join(', ')
-      const row = element('div', [undid, removed].filter(Boolean).join(' · '), 'chat-event')
+      const row = element('div', undoTitle(entry), 'chat-event')
       if (entry.kept)
         row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
       return row

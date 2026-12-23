@@ -396,15 +396,14 @@ test('turning the plugin off hides comments and keeps them', async ({ page }) =>
   await page.getByRole('checkbox', { name: 'Comments', exact: true }).uncheck()
   await page.keyboard.press('Escape')
   await expect(page.locator('.comments')).toHaveCount(0)
-  const width = () => page.locator('#editor').evaluate((el) => el.getBoundingClientRect().width)
-  const narrow = await width()
+  await expect(page.locator('#source')).not.toHaveClass(/commented/)
   await page.keyboard.type(':comment\n')
   await expect(toast(page)).toContainText('Turn on “Comments”')
   await page.keyboard.type(':plugins\n')
   await page.getByRole('checkbox', { name: 'Comments', exact: true }).check()
   await page.keyboard.press('Escape')
   await expect(cards(page)).toHaveCount(3)
-  expect(await width()).toBeGreaterThan(narrow)
+  await expect(page.locator('#source')).toHaveClass(/commented/)
 })
 
 const { defaultBrowserType: _, ...phone } = devices['iPhone 13']
@@ -431,6 +430,23 @@ test.describe('on a phone', () => {
     await opened(page).getByRole('button', { name: 'Accept' }).tap()
     await expect.poll(() => written(page)).toContain('each bounded sequence')
     await expect(cards(page)).toHaveCount(2)
+  })
+
+  test('the keyboard stays away after a tap on the card', async ({ page }) => {
+    await commented(page, 'Series.md', text, remarks)
+    const passage = page.locator('.live-block p', { hasText: 'This holds for' })
+    for (const name of ['Close', 'Dismiss']) {
+      await passage.tap({ position: { x: 150, y: 12 } })
+      await opened(page).locator('.comment-body').tap()
+      await opened(page).getByRole('button', { name }).tap()
+      await expect(opened(page)).toHaveCount(0)
+      await expect(content(page)).not.toBeFocused()
+      // The next tap opens it again.
+      await page.locator('.live-block .katex-display').tap()
+      await expect(opened(page)).toContainText('Where does')
+      await opened(page).getByRole('button', { name: 'Close' }).tap()
+    }
+    await expect(page.locator('#comment-count')).toHaveText('2')
   })
 
   test('the keyboard stays away from a comment until the next tap', async ({ page }) => {

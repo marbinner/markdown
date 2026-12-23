@@ -232,6 +232,10 @@
   padding: 6px 11px 12px;
 }
 #chat-note:not(:empty) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-family: var(--mono);
   margin: 0 3px 4px;
 }

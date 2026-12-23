@@ -92,6 +92,9 @@ export function pluginEditors({
         follow: store.comments.follow,
         add: store.comments.add,
         remove: store.comments.remove,
+        dismiss: store.comments.dismiss,
+        /** Tell which one is open, so that the agent knows what someone means. */
+        face: store.comments.face,
         watch: (listener: Parameters<Store['comments']['watch']>[0]) =>
           scope(store.comments.watch(listener)),
       },
@@ -295,6 +298,19 @@ export function pluginEditors({
         item.id = id
         item.className = 'plugin-status'
         $('#position').before(item)
+        scope(() => item.remove())
+        return item
+      },
+      /** Add a button to the bar at the bottom. It is hidden until the plugin shows it. */
+      button(id: string, run: () => void) {
+        const item = document.createElement('button')
+        item.id = id
+        item.type = 'button'
+        item.hidden = true
+        // The keyboard stays in the note.
+        item.onmousedown = (event) => event.preventDefault()
+        item.onclick = run
+        $('#status').before(item)
         scope(() => item.remove())
         return item
       },

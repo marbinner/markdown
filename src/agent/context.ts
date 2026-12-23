@@ -33,6 +33,11 @@ export function dropOldGoOn(messages: Message[]) {
 }
 
 const editorPrefix = 'Editor context: '
+const oldBrief =
+  '[The instructions and the text for this are left out here. Read the note for what it says now.]'
+
+/** The place in the note, with the comment that is there. */
+export type ChatContext = EditorSnapshot & { comment?: { id: string; passage: string; text: string } }
 
 /**
  * What someone asks, with the place in the note. The text comes last, and the
@@ -40,7 +45,7 @@ const editorPrefix = 'Editor context: '
  */
 export function editorPrompt(
   text: string,
-  context: EditorSnapshot,
+  context: ChatContext,
   { brief = '', pictures = [] }: { brief?: string; pictures?: Picture[] } = {},
 ): UserMessage {
   return {
@@ -68,17 +73,26 @@ export function readEditorContext(text: string) {
   try {
     const value = JSON.parse(text.slice(editorPrefix.length))
     if (typeof value?.path === 'string' && Number.isInteger(value.line))
-      return value as Pick<EditorSnapshot, 'path' | 'line'> & Partial<EditorSnapshot>
+      return value as Pick<ChatContext, 'path' | 'line'> & Partial<ChatContext>
   } catch {
     // Leave malformed messages untouched in the trace and replay.
   }
   return undefined
 }
 
+/** The note that was open when someone asked. The answer is about that one. */
+export function noteAsked({ content }: UserMessage) {
+  const [first] = content
+  return typeof first === 'object' && first.type === 'text'
+    ? readEditorContext(first.text)?.path
+    : undefined
+}
+
 // Keep only the newest automatic excerpts. Preserve the original local trace
 // and the user's explicit selections in earlier requests.
 export function latestEditorContext(messages: Message[]) {
   let latest = true
+  let briefed = false
   const result = messages.slice()
   for (let i = result.length - 1; i >= 0; i--) {
     const m = result[i]
@@ -87,12 +101,18 @@ export function latestEditorContext(messages: Message[]) {
     if (first.type !== 'text') continue
     const context = readEditorContext(first.text)
     if (!context) continue
+    // A brief can hold a whole note. Only the last one is still about what is there.
+    const [brief] = rest.length > 1 ? rest : []
+    if (brief?.type === 'text') {
+      if (briefed) rest[0] = { type: 'text', text: oldBrief }
+      briefed = true
+    }
     if (latest) {
       latest = false
       continue
     }
-    const { version, path, line, lines, selection } = context
-    const text = editorPrefix + JSON.stringify({ version, path, line, lines, selection })
+    const { version, path, line, lines, selection, comment } = context
+    const text = editorPrefix + JSON.stringify({ version, path, line, lines, selection, comment })
     result[i] = { ...m, content: [{ type: 'text', text }, ...rest] }
   }
   return result
@@ -114,11 +134,10 @@ export function history(log: Entry[]) {
     if (e.kind === 'undo') {
       const undid = 'User undid agent changes to ' + JSON.stringify(e.paths) + '. Read before editing.'
       const removed = `User removed comments that you left: ${e.comments}.`
-      messages.push(
-        user(
-          ['[Editor event]', e.paths.length && undid, e.comments && removed].filter(Boolean).join(' '),
-        ),
-      )
+      const restored = `User brought back comments that you changed or removed: ${e.restored}.`
+      const events = [e.paths.length && undid, e.comments && removed, e.restored && restored]
+      if (events.some(Boolean))
+        messages.push(user(['[Editor event]', ...events].filter(Boolean).join(' ')))
     }
     if (e.kind !== 'message') continue
     const m = e.message
