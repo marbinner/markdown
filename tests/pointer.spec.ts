@@ -314,7 +314,9 @@ test('a click low in a long paragraph keeps the word under the pointer', async (
     await expect(async () => {
       await page.keyboard.press('Escape')
       await page.keyboard.type('79Gzt')
-      expect((await block.boundingBox({ timeout: 500 }))!.y).toBeLessThan(120)
+      const { y } = (await block.boundingBox({ timeout: 500 }))!
+      expect(y).toBeLessThan(120)
+      expect(y).toBeGreaterThan(-60)
     }).toPass()
     const { x, y } = await place(block, 'word210')
     await page.mouse.click(x, y, { clickCount: clicks })
