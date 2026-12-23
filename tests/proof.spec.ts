@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, close, enterKey, open, router, writeNote } from './agentMock'
 import { card, cards, opened } from './comments'
+import { give, listModels, photo, seeing } from './photos'
 import { text } from './typing'
 
 const note = String.raw`# Fatou
@@ -222,6 +223,45 @@ test('a check that does not run gives back what was in the message box', async (
   await composer(page).press('Control+a')
   await composer(page).press('Backspace')
   await expect(composer(page)).toHaveValue('My draft')
+})
+
+test('a message with images waits while a proof is checked', async ({ page }) => {
+  const { requests, errors } = await router(page, ['It holds.', 'A maximum.'])
+  await listModels(page, seeing)
+  await writeNote(page, 'Fatou', note)
+  await page.keyboard.type(':agent What does this say?\n')
+  await enterKey(page)
+  await give(composer(page), 'paste', await photo(page))
+  const images = page.locator('#chat-images img[src]')
+  await expect(images).toHaveCount(1)
+  await close(page)
+  await page.keyboard.type('/Put\n')
+  await page.keyboard.type(' vp')
+  await expect(log(page)).toContainText('It holds.')
+  await expect(composer(page)).toHaveValue('What does this say?')
+  await expect(images).toHaveCount(1)
+  expect(JSON.stringify(requests[0])).not.toContain('image_url')
+
+  await composer(page).press('Enter')
+  await expect(log(page)).toContainText('A maximum.')
+  await expect(images).toHaveCount(0)
+  expect(JSON.stringify(requests[1].messages.at(-1))).toContain('image_url')
+  expect(errors).toEqual([])
+})
+
+test.describe('without the copy for offline use', () => {
+  test.use({ serviceWorkers: 'block' })
+  test('a draft is no remark for a check that could not start', async ({ page }) => {
+    await router(page, [])
+    await page.route(/assets\/runtime-[\w-]+\.js/, (route) => route.abort())
+    await writeNote(page, 'Fatou', note)
+    await page.keyboard.type(':agent My draft\n')
+    await enterKey(page)
+    await close(page)
+    await page.keyboard.type(' vp')
+    await expect(page.locator('#chat-alert')).toContainText('Part of the editor could not be loaded.')
+    await expect(composer(page)).toHaveValue('My draft')
+  })
 })
 
 test('without the plugin, the agent cannot comment', async ({ page }) => {

@@ -60,5 +60,5 @@ export function proofPrompt({ notes, comments }: Notebook, context: EditorSnapsh
     note: 'this note',
   }
   const title = `Check ${shown[what]} · ${path}, line${where.includes('–') ? 's' : ''} ${where}`
-  return editorPrompt([title, remark.trim()].filter(Boolean).join('\n'), context, filled)
+  return editorPrompt([title, remark.trim()].filter(Boolean).join('\n'), context, { brief: filled })
 }

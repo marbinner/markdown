@@ -258,30 +258,40 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     buffers.set(path, { state: view.state, scroll: view.scrollSnapshot() })
     if (buffers.size > 16) buffers.delete(buffers.keys().next().value!)
   }
-  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
-    const before = view.state.doc.toString(),
-      next = lineFeeds(text)
-    if (before === next) return
+  function replacing(before: string, next: string, origin: 'agent' | 'external') {
     // Keep disjoint edits separate so untouched selections map through them.
     const changes = diff(before, next, { timeout: 25 }).map(({ fromA, toA, fromB, toB }) => ({
       from: fromA,
       to: toA,
       insert: next.slice(fromB, toB),
     }))
-    view.dispatch({
+    return {
       changes,
       annotations: [
         isolateHistory.of('full'),
         Transaction.userEvent.of(origin),
         Transaction.addToHistory.of(origin === 'agent'),
       ],
-    })
+    }
+  }
+  function replaceText(text: string, origin: 'agent' | 'external' = 'agent') {
+    const before = view.state.doc.toString(),
+      next = lineFeeds(text)
+    if (before !== next) view.dispatch(replacing(before, next, origin))
+  }
+  /** Change a note that is not open, so that undo works once it is open again. */
+  function replaceKept(path: string, before: string | undefined, text: string) {
+    const buffer = buffers.get(path)
+    if (!buffer || buffer.state.doc.toString() !== before) return
+    const { state, changes } = buffer.state.update(replacing(before, lineFeeds(text), 'agent'))
+    buffers.set(path, { state, scroll: buffer.scroll.map(changes) ?? buffer.scroll })
   }
   return {
     view,
     position,
     remember,
     replaceText,
+    replaceKept,
     complete: suggestions.add,
     findText() {
       const cm = getCM(view)

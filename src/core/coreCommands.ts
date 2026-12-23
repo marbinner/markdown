@@ -236,6 +236,10 @@ export const coreCommands = {
     phrases:
       'change agent model, switch AI model, pick a model, list models, model prices, use a different model, stronger model, cheaper model',
   },
+  'model images': {
+    label: 'Choose a model for images',
+    phrases: 'vision model, image model, model that reads images, model for photos, multimodal model',
+  },
   checkproof: {
     label: 'Check this proof',
     leader: 'vp',

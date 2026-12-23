@@ -2,26 +2,31 @@ import type { Message } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { $, notify, message } from '../ui/ui'
 import { settings, touch } from '../core/config'
+import { logProblem } from '../core/problems'
 import { showGuide } from '../ui/guide'
 import { editorTools } from './editorTools'
 import { showContext } from './snapshot'
-import { editorPrompt } from './context'
+import { editorPrompt, imagesWait, promptText } from './context'
 import type { EditorPosition, EditorSnapshot } from '../core/editorContext'
 import { editorEvents } from '../core/events'
-import { createTranscript, promptText } from './transcript'
+import { attachments } from './attachments'
+import { createTranscript } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
 import { undoRun, type Entry, type Notebook } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
-import { withoutImages } from './images'
-import { modelLimits } from './models'
+import { picturesOf, withoutImages, type Picture } from './images'
+import { imageModel, modelLimits } from './models'
+import { readPhotos, writeText, type PhotoJob } from './photoText'
+import { shrinkPictures } from './pictures'
+import { callsOf } from './usage'
 import { fillPrompt, savedPrompts } from './prompts'
 import { explain } from './errors'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
-import { chatPanels, type Panel } from './panels'
+import { chatPanels, panelNames, type Panel } from './panels'
 import { checkRemark, proofPrompt } from './checkProof'
 import { agentComments, openRemark } from './comments'
 import { requestHistory, type RequestEntry } from './requests'
@@ -70,6 +75,8 @@ export async function createChat(host: Host) {
   const keys = await credentials(store, host.repositoryKey)
   let activity = ''
   let run: ReturnType<typeof createRun> | undefined
+  /** What stops the photos that are being read. */
+  let reading: AbortController | undefined
   const root = document.createElement('section')
   root.id = 'chat'
   root.setAttribute('role', 'complementary')
@@ -104,7 +111,7 @@ export async function createChat(host: Host) {
         <button id="chat-save-key" type="submit" title="Remember on this browser">Save key</button>
         <button type="submit" id="chat-once" title="Forget on reload">Use once</button>
       </div>
-      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it.</small>
+      <small>Save it only on a device you trust. A message shares the text near your cursor, your selection and recent changes, including deleted text. Type /context to see it. Images that you add are shared, too, without their location data.</small>
     </form>
     <div id="chat-progress-body" role="region" aria-label="Agent activity" tabindex="0" hidden></div>
     <button id="chat-progress" hidden aria-expanded="false" aria-controls="chat-progress-body">
@@ -113,7 +120,9 @@ export async function createChat(host: Host) {
     </button>
     <div id="chat-compose">
       <div id="chat-note"></div>
+      <div id="chat-images" hidden></div>
       <div class="chat-entry">
+        <button id="chat-attach" title="Add images" aria-label="Add images"></button>
         <textarea rows="1" aria-label="Message agent" placeholder="Ask or edit…" spellcheck="true"></textarea>
         <button id="chat-stop" hidden title="Stop · Ctrl C" aria-label="Stop agent"></button>
         <button id="chat-send" title="Send · Enter" aria-label="Send message"></button>
@@ -158,7 +167,7 @@ export async function createChat(host: Host) {
     statusButton.hidden = !state || root.isConnected
     progress.status(state)
     stop.hidden = !state
-    field.placeholder = state ? 'Add an instruction…' : 'Ask or edit…'
+    field.placeholder = state && !reading ? 'Add an instruction…' : 'Ask or edit…'
   }
 
   // Hold the run until the person has seen a change that deserves a second look.
@@ -175,9 +184,16 @@ export async function createChat(host: Host) {
     return allowed
   }
 
-  const panels = chatPanels(root, host, log, ({ name }) => {
+  const panels = chatPanels(root, host, log, ({ name }, forImages) => {
     configure()
-    info('Now using ' + name + '. It answers your next message.')
+    info(
+      forImages ? 'Images now go to ' + name + '.' : `Now using ${name}. It answers your next message.`,
+    )
+  })
+  const images = attachments(root, {
+    changed: resize,
+    chooseModel: () => panels.show('image-model'),
+    info,
   })
   let requests = requestHistory()
   for (const entry of log) if (entry.kind === 'request') requests.append(entry)
@@ -222,12 +238,9 @@ export async function createChat(host: Host) {
   async function record(e: Entry) {
     await store.db.add('chat', e)
     recorded(e)
-    if (
-      e.kind === 'summary' ||
-      e.kind === 'failedSummary' ||
-      (e.kind === 'message' && e.message.role === 'assistant')
-    )
-      panels.refresh()
+    if (e.kind === 'message' && picturesOf(e.message).length)
+      void shrinkPictures(store).catch((error) => logProblem('Shrinking old images failed', error))
+    if (callsOf(e).length) panels.refresh()
   }
   let checking = false
   const book: Notebook = {
@@ -308,7 +321,7 @@ export async function createChat(host: Host) {
   function resize() {
     field.style.height = 'auto'
     field.style.height = field.scrollHeight + 'px'
-    send.disabled = !field.value.trim()
+    send.disabled = !field.value.trim() && !images.count
   }
   field.oninput = () => {
     clearPrompt.hidden = true
@@ -351,16 +364,36 @@ export async function createChat(host: Host) {
     resize()
     field.focus()
   }
+  /** Put back what was not sent, above anything that was typed since. */
+  function restore(texts: string[], pictures: Picture[]) {
+    field.value = [...texts, field.value].filter(Boolean).join('\n')
+    images.put(pictures)
+  }
+  let waiting = false
+  /** Send as soon as the images are small enough and someone can read them. */
+  async function sendImages() {
+    if (waiting) return
+    waiting = true
+    const preparing = 'Preparing…'
+    info(preparing)
+    const { value } = field
+    const { count } = images
+    await images.settled()
+    waiting = false
+    if (field.value === value && images.count === count) return submit()
+    // If an image could not be read, it says so.
+    if (alert.textContent === preparing) info('The message changed, so it is not sent yet.')
+  }
   async function submit(locked = false): Promise<void> {
     const text = field.value.trim()
-    if (!text) return
+    if (!text && !images.count) return
     if (!searchBox.hidden) toggleSearch(false)
     if (/sk-or-v1-[a-z0-9]{10,}/i.test(text))
       return info('Remove the API key from your message. Use /key to enter it privately.')
     info()
     if (text === '/context') {
       reset()
-      showContext(host.context())
+      showContext(host.context(), images.count)
       return
     }
     if (text === '/guide') {
@@ -368,7 +401,7 @@ export async function createChat(host: Host) {
       await showGuide()
       return
     }
-    const panel = (['instructions', 'usage', 'model'] as const).find((name) => text === '/' + name)
+    const panel = panelNames.find((name) => text === '/' + name)
     if (panel) {
       reset()
       panels.show(panel)
@@ -441,6 +474,14 @@ export async function createChat(host: Host) {
       refreshAccess()
       return access(true)
     }
+    // Images wait for the next message.
+    const command = local || text === '/compact' || check !== undefined
+    if (!command && images.count) {
+      if (!images.ready) return sendImages()
+      if (images.blocked) return images.refuse()
+      if (run && !run.reads(imageModel()))
+        return info('This answer cannot use images. Send them when it is done.')
+    }
     if (!store.agentBusy && !locked && navigator.locks) {
       // One conversation and one undo log are shared by all editor windows.
       return navigator.locks.request(store.db.name + ':agent', { ifAvailable: true }, async (lock) => {
@@ -448,12 +489,14 @@ export async function createChat(host: Host) {
         if (field.value.trim() === text) await submit(true)
       })
     }
+    if (store.agentBusy && !run) return info('Wait until this is done, then send it again.')
+    const pictures = command ? [] : images.take()
     const input =
-      local || text === '/compact'
-        ? undefined
-        : check === undefined
-          ? editorPrompt(text, host.context())
-          : proofPrompt(book, host.context(), check)
+      check !== undefined
+        ? proofPrompt(book, host.context(), check)
+        : command
+          ? undefined
+          : editorPrompt(text, host.context(), { pictures })
     if (check !== undefined && !input) {
       reset()
       return info('This note is still empty.')
@@ -486,9 +529,10 @@ export async function createChat(host: Host) {
       // The conversation, guide and context preview work without loading
       // the model client or search engine. Stop can cancel a cold start.
       status('Loading')
+      const forImages = pictures.length > 0 || (!command && imagesWait(log))
       const [{ createRun }, limits] = await Promise.all([
         import('./runtime'),
-        modelLimits(settings.agent.model),
+        forImages ? modelLimits(imageModel(), true) : modelLimits(settings.agent.model),
       ])
       if (activity === 'Stopping') throw new Error('Stopped.')
       status('Thinking')
@@ -499,6 +543,8 @@ export async function createChat(host: Host) {
         log,
         apiKey,
         limits,
+        // If nobody knows, the person has decided by sending images to this model.
+        images: limits.images ?? limits.id === imageModel(),
         instructions: settings.agent.instructions,
         ask,
         capture,
@@ -510,17 +556,13 @@ export async function createChat(host: Host) {
       if (input) await run.send(input)
       else await run.compact()
       const pending = run.pending()
-      if (pending.length) {
-        field.value = [...pending.map(promptText), field.value].filter(Boolean).join('\n')
-        resize()
-      }
+      restore(pending.map(promptText), pending.flatMap(picturesOf))
       if (!root.isConnected)
         notify('Agent · ' + (activity === 'Stopping' ? 'Stopped' : 'Open chat to see the result'))
     } catch (e) {
-      if (!run && input) {
-        field.value = [text, field.value].filter(Boolean).join('\n')
-        resize()
-      }
+      // Anything below the command would count as a remark for it.
+      const sent = check !== undefined && field.value ? [] : [text]
+      if (!run && input) restore(sent, pictures)
       const reason = message(e).replaceAll(apiKey || '\0', '[redacted]')
       info(activity === 'Stopping' ? 'Stopped.' : explain(reason))
       if (!root.isConnected) notify('Agent stopped. Open chat for details.')
@@ -531,12 +573,54 @@ export async function createChat(host: Host) {
       update()
     }
   }
+
+  /** Write down in a note what photos say. This is no part of the conversation. */
+  async function transcribe(job: PhotoJob) {
+    await keys.refresh(() => {})
+    const apiKey = keys.current()
+    if (!apiKey) {
+      open()
+      throw new Error('Enter your OpenRouter key in chat, then try again.')
+    }
+    const limits = await modelLimits(imageModel(), true)
+    if (limits.images === false) {
+      open({ panel: 'image-model' })
+      throw new Error(limits.id + ' cannot read images. Choose a model that can, then try again.')
+    }
+    const { signal } = job.stop
+    const read = async () => {
+      if (store.agentBusy) throw new Error('The agent is busy. Try again when it is done.')
+      store.agentBusy = true
+      reading = job.stop
+      try {
+        job.progress('')
+        await refreshLog()
+        const { thinking } = progress
+        status('Reading photo')
+        job.result ??= await readPhotos(job, limits, apiKey, { capture, record, thinking, update })
+        return await writeText(job.result, job, book, store)
+      } finally {
+        store.agentBusy = false
+        reading = undefined
+        status('')
+        update()
+      }
+    }
+    if (!navigator.locks) return read()
+    // It may be at work, also in another window.
+    job.progress('Waiting for the agent…')
+    return navigator.locks.request(store.db.name + ':agent', { signal }, read)
+  }
+
   stop.append(icon('Square'))
   stop.onclick = () => {
     status('Stopping')
     run?.stop()
+    reading?.abort()
     question.cancel()
   }
+  get('#chat-attach').append(icon('ImagePlus'))
+  get('#chat-attach').onclick = images.choose
   send.append(icon('ArrowUp'))
   send.onclick = () => void submit()
   field.onkeydown = (e) => {
@@ -620,8 +704,9 @@ export async function createChat(host: Host) {
     if (command) runCommand(command)
   }
   function configure() {
+    images.refresh()
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, refreshAccess, configure }
+  return { open, close, refreshAccess, configure, transcribe }
 }

@@ -246,6 +246,91 @@
 #chat-send:disabled {
   display: none;
 }
+#chat #chat-attach {
+  color: var(--muted);
+}
+.chat-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chat-pictures img {
+  display: block;
+  max-width: 100%;
+  height: 72px;
+  object-fit: cover;
+  /* Its description would show until it is there. */
+  color: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-small);
+  background: var(--soft);
+}
+.chat-user .chat-pictures {
+  margin: 2px 0 5px;
+}
+#chat-images p {
+  margin: 0 3px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+#chat .image-reader button {
+  padding: 0;
+}
+#chat-images .chat-pictures {
+  margin: 0 3px 6px;
+}
+#chat-images .chat-pictures div {
+  position: relative;
+}
+#chat-images img {
+  width: 56px;
+  height: 56px;
+}
+#chat-images .chat-pictures button {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  padding: 2px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+#chat-images .chat-pictures button svg {
+  width: 11px;
+  height: 11px;
+}
+@media (pointer: coarse) {
+  #chat #chat-attach {
+    position: relative;
+  }
+  #chat-attach::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+  #chat-images p {
+    margin-bottom: 6px;
+  }
+  /* One row to swipe, since the keyboard leaves little room. */
+  #chat-images .chat-pictures {
+    flex-wrap: nowrap;
+    gap: 14px;
+    margin: 0;
+    padding: 8px 10px 6px 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #chat-images .chat-pictures div {
+    flex: none;
+  }
+  /* Over its own image, not over the line above or the next image. */
+  #chat-images .chat-pictures button::after {
+    content: '';
+    position: absolute;
+    inset: -3px -5px -24px -22px;
+  }
+}
 #chat-stop svg {
   width: 13px;
   height: 13px;

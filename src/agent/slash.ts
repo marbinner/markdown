@@ -13,6 +13,7 @@ const commands = [
   ['/context', 'See what is shared'],
   ['/search', 'Search chat', 'Ctrl F'],
   ['/usage', 'Tokens and cost'],
+  ['/image-model', 'Model for images'],
   ['/compact', 'Summarize history'],
   ['/clear', 'Clear chat'],
   ['/key', 'Change API key'],

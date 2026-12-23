@@ -4,7 +4,7 @@ import { getCM, Vim } from '@replit/codemirror-vim'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { dataUrl } from '../../render/export'
-import { compact } from './compact'
+import { chooseImages, compact, imagesIn } from '../../ui/photos'
 
 function destination(text: string) {
   if (!/^https?:\/\/[^\s<>]+$/i.test(text)) return
@@ -15,8 +15,6 @@ function destination(text: string) {
     return
   }
 }
-
-const isImage = ({ type }: File) => type.startsWith('image/')
 
 function handlers(view: EditorView, editor: PluginEditor) {
   // Where images go once they are ready. People can keep typing until then.
@@ -50,19 +48,6 @@ function handlers(view: EditorView, editor: PluginEditor) {
       targets.delete(target)
     }
   }
-  /** On a phone this also offers the camera. */
-  function choose() {
-    const input = document.createElement('input')
-    Object.assign(input, { type: 'file', accept: 'image/*', multiple: true, hidden: true })
-    input.onchange = () => {
-      input.remove()
-      void embed([...input.files!])
-    }
-    input.oncancel = () => input.remove()
-    // Safari forgets a field that is not on the page.
-    document.body.append(input)
-    input.click()
-  }
   // Normal-mode Ctrl V starts a Vim block. With text already selected,
   // leave the native paste shortcut to the browser so it sends a paste event.
   function keydown(e: KeyboardEvent) {
@@ -79,7 +64,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
     const data = e.clipboardData
     if (!data || view.state.readOnly) return
     if (!(e.target instanceof Node && view.contentDOM.contains(e.target))) return
-    const images = [...data.files].filter(isImage)
+    const images = imagesIn(data)
     if (images.length) {
       take(e)
       return void embed(images)
@@ -95,7 +80,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
   }
   function drop(e: DragEvent) {
     // Everything else is an import.
-    const images = [...(e.dataTransfer?.files ?? [])].filter(isImage)
+    const images = imagesIn(e.dataTransfer)
     if (!images.length) return
     take(e)
     view.dispatch({
@@ -120,7 +105,7 @@ function handlers(view: EditorView, editor: PluginEditor) {
   view.dom.addEventListener('drop', drop)
   return {
     drop,
-    choose,
+    choose: () => chooseImages(embed),
     update({ changes }: ViewUpdate) {
       for (const target of targets) target.range = target.range.map(changes, -1)
     },

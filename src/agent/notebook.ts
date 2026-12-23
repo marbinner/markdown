@@ -19,12 +19,23 @@ export type Remark = { kind: 'comment'; run: string; path: string; comment: Comm
  */
 export type Undo = { kind: 'undo'; run: string; paths: string[]; kept?: string[]; comments?: number }
 export type Summary = { kind: 'summary'; count: number; text: string; usage?: Usage; thinking?: string }
+/** Photos that became the text of a note. This is no part of the conversation. */
+export type PhotoText = {
+  kind: 'photo'
+  path: string
+  /** Small copies of the photos. */
+  images: string[]
+  text: string
+  error?: string
+  usage: Usage[]
+}
 export type Entry =
   | { kind: 'message'; message: Message }
   | Change
   | Remark
   | Undo
   | Summary
+  | PhotoText
   | RequestEntry
   | { kind: 'failedSummary'; usage: Usage }
 

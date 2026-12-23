@@ -102,6 +102,7 @@ export async function start() {
     addNote: (...args) => add(...args),
     putNote: (...args) => book.put(...args),
     command,
+    transcribe: (job) => agent!.transcribe(job),
   })
   const host = pluginHost({
     plugins,
@@ -259,7 +260,7 @@ export async function start() {
     instructions: () => agent?.open({ panel: 'instructions' }),
     guide: showGuide,
     usage: () => agent?.open({ panel: 'usage' }),
-    model: () => agent?.open({ panel: 'model' }),
+    model: (arg) => agent?.open({ panel: arg === 'images' ? 'image-model' : 'model' }),
     agent: (draft) => agent?.open({ draft }),
     checkproof: async (arg = '') => {
       if (arg !== 'edit') return agent?.open({ command: ('/check-proof ' + arg).trim() })

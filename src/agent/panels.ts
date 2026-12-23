@@ -8,8 +8,14 @@ import { rememberLimits, type Model } from './models'
 import type { Entry, Notebook } from './notebook'
 import { amount, usageLabel, usageParts, usageStats } from './usage'
 
-export type Panel = 'usage' | 'instructions' | 'model'
-const titles = { usage: 'Chat usage', instructions: 'Agent instructions', model: 'Choose a model' }
+const titles = {
+  usage: 'Chat usage',
+  instructions: 'Agent instructions',
+  model: 'Choose a model',
+  'image-model': 'Choose a model for images',
+}
+export type Panel = keyof typeof titles
+export const panelNames = Object.keys(titles) as Panel[]
 
 // Keep the conversation mounted underneath so opening a panel never loses
 // a draft, expanded tool result or scroll position.
@@ -17,7 +23,7 @@ export function chatPanels(
   root: HTMLElement,
   book: Notebook,
   log: Entry[],
-  modelChosen: (model: Model) => void,
+  modelChosen: (model: Model, forImages: boolean) => void,
 ) {
   const main = root.querySelector<HTMLElement>('#chat-main')!
   const usage = root.querySelector<HTMLButtonElement>('#chat-usage')!
@@ -84,12 +90,15 @@ export function chatPanels(
       'This chat in this browser, including tool rounds and compaction. Clearing chat resets these totals.'
   }
 
-  function choose(model: Model) {
+  function choose(model: Model, forImages: boolean) {
     // The size comes first. A run that starts now would otherwise look it up again.
     rememberLimits(model)
-    saveSettings({ agent: { ...settings.agent, model: model.id } })
+    const { agent } = settings
+    // The model of the chat needs no setting of its own.
+    const imageModel = model.id === agent.model ? '' : model.id
+    saveSettings({ agent: { ...agent, ...(forImages ? { imageModel } : { model: model.id }) } })
     close()
-    modelChosen(model)
+    modelChosen(model, forImages)
   }
 
   function show(which: Panel) {
@@ -106,7 +115,8 @@ export function chatPanels(
     back.append(icon('X'))
     back.onclick = close
     panel.querySelector('strong')!.textContent = titles[which]
-    if (which === 'model') return modelPanel(panel, choose)
+    if (which === 'model' || which === 'image-model')
+      return modelPanel(panel, which === 'image-model', choose)
     if (which === 'usage') {
       panel.insertAdjacentHTML('beforeend', '<dl></dl><p></p>')
       refresh()
