@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ask, enterKey, open, router } from './agentMock'
+import { text } from './typing'
 
 const convergence = `# Convergence
 
@@ -24,7 +25,8 @@ const said = (page: Page) => page.locator('#chat-said')
 /** Open chat beside a note, with these notes next to it. */
 async function start(page: Page, answers: Parameters<typeof router>[1], notes = {}) {
   const mock = await router(page, answers)
-  const all = { 'Analysis/Convergence': convergence, ...notes, Here: '# Here\n\n## My plan\n\nText' }
+  const here = '# Here\n\n## My plan\n\nText'
+  const all = { 'Analysis/Convergence': convergence, Here: here, ...notes }
   // Imports only keep folders that come with a folder or an archive.
   await page.evaluate(async (all) => {
     const request = indexedDB.open('folio:' + location.pathname)
@@ -80,6 +82,8 @@ test('an answer shows the numbers of the notes, and its links open them here', a
   await link(page, '1 in Convergence').focus()
   await page.keyboard.press('Enter')
   await expect(active(page)).toContainText('\\label{thm:fatou}')
+  // The key only opens the note.
+  expect(await text(page)).toBe(convergence)
   await back()
   await link(page, 'the example').click({ modifiers: ['ControlOrMeta'] })
   await expect(active(page)).toHaveText('## An example')
@@ -127,6 +131,8 @@ test('an answer leads to its own footnotes and labels, and lets people choose be
 
   await link(page, 'in several notes').click()
   await expect(page.locator('dialog')).toContainText('Notes with the label “main”')
+  // The list shows the place, as it does for a reference in a note.
+  await expect(page.locator('dialog .match')).toContainText('\\label{main}')
   await page.getByRole('option', { name: 'Two.md' }).click()
   await expect(filename(page)).toHaveText('Two.md')
   await expect(active(page)).toHaveText('$$b \\label{main}$$')
@@ -143,6 +149,48 @@ test('an answer can repeat a link of the open note', async ({ page }) => {
   await link(page, 'its neighbour').click()
   await expect(filename(page)).toHaveText('Analysis/Neighbour.md')
   await expect(active(page)).toHaveText('## An end')
+})
+
+test('links in an answer stay with the note of the question', async ({ page }) => {
+  const lemma = '# Lemma\n\n## Proof\n\n$$b \\label{main}$$'
+  const here = '# Here\n\n## My plan\n\n$$x$$\n\n$$a \\label{main}$$\n\n## Proof\n\nMine'
+  const answer =
+    'Read [its proof](Lemma.md#proof), [your proof](#proof), [your plan](#my-plan) and \\eqref{main}.'
+  const comment = {
+    path: 'Lemma.md',
+    quote: 'Lemma',
+    kind: 'question',
+    text: 'By \\eqref{main} and [this](#proof)?',
+  }
+  await start(page, [[['comment', comment]], answer], { Lemma: lemma, Here: here })
+  await ask(page, 'What next?')
+  const remark = log(page).locator('.chat-remark article')
+  // Each is about its own note.
+  await expect(reply(page)).toContainText('your plan and (2).')
+  await expect(remark).toHaveText('By (1) and this?')
+  const steps = async () => {
+    await link(page, 'its proof').click()
+    await expect(filename(page)).toHaveText('Lemma.md')
+    for (const [name, line] of [
+      ['your proof', '## Proof'],
+      ['your plan', '## My plan'],
+      ['(2)', '$$a \\label{main}$$'],
+    ]) {
+      await link(page, name).click()
+      await expect(filename(page)).toHaveText('Here.md')
+      await expect(active(page)).toHaveText(line)
+      await remark.getByRole('link', { name: 'this' }).click()
+      await expect(filename(page)).toHaveText('Lemma.md')
+    }
+  }
+  await steps()
+  // A search can show the answer without its question.
+  await page.locator('#chat textarea').press('ControlOrMeta+f')
+  await page.locator('#chat-search input').fill('your plan')
+  await expect(log(page).locator('.chat-user')).toHaveCount(0)
+  await expect(reply(page)).toContainText('your plan and (2).')
+  await link(page, 'your plan').click()
+  await expect(active(page)).toHaveText('## My plan')
 })
 
 test('a comment in chat shows references as the card beside the text does', async ({ page }) => {

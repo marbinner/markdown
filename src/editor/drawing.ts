@@ -33,8 +33,11 @@ export function workingLinks(el: Element) {
     holdAddress(link)
     link.role = 'link'
     link.tabIndex = 0
-    link.onkeydown = ({ key, isComposing }) => {
-      if (key === 'Enter' && !isComposing) link.click()
+    link.onkeydown = (event) => {
+      if (event.key !== 'Enter' || event.isComposing) return
+      // The click can move the focus to a note, which must not get this key.
+      event.preventDefault()
+      link.click()
     }
   }
 }

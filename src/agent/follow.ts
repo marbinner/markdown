@@ -8,20 +8,22 @@ import type { Host } from './chat'
 
 type Notes = Pick<Host, 'store' | 'position' | 'openNote'>
 
-/** Open the note that a link in chat leads to. */
-export function follow(host: Notes, href: string) {
+/** Open the note that a link in chat leads to. The text with the link is `about` a note. */
+export function follow(host: Notes, href: string, about = host.position().path) {
   const { store, position, openNote } = host
   const target = resolveLink('', href)
   if (!target || 'url' in target) return
   const { path, heading } = target
   const label = labelOf(heading)
-  if (label && !path) return followLabel(host, label)
+  if (label && !path) return followLabel(host, label, about)
   // The agent knows notes by their whole path, but also repeats links of the
-  // open note. A link without a path is about that note, like most questions.
-  const nearby = resolveLink(position().path, href)
-  const note =
-    visible(store.notes.get(path)) ??
-    (nearby && 'path' in nearby ? visible(store.notes.get(nearby.path)) : undefined)
+  // note that it was asked about, and of the open one. A link without a path is
+  // about the first of them.
+  const beside = (from: string) => {
+    const nearby = resolveLink(from, href)
+    return nearby && 'path' in nearby ? visible(store.notes.get(nearby.path)) : undefined
+  }
+  const note = visible(store.notes.get(path)) ?? beside(about) ?? beside(position().path)
   if (!note) return notify('There is no note called ' + path)
   const line = heading ? targetLine(note.text, heading) : undefined
   openNote(note.path, line)
@@ -29,13 +31,14 @@ export function follow(host: Notes, href: string) {
 }
 
 /** A reference only names a label, which can be in any note. */
-function followLabel({ store, position, openNote }: Notes, label: string) {
+function followLabel({ store, position, openNote }: Notes, label: string, about: string) {
   const found = notesWithLabels([label], '', visibleNotes(store.notes)).get(label) ?? []
-  const open = (path: string) => {
-    const note = visible(store.notes.get(path))
-    if (note) openNote(path, labelLine(note.text, label))
-  }
+  const places = new Map(
+    found.map(({ path, text }) => [path, { line: labelLine(text, label) ?? 1, column: 0 }]),
+  )
+  const open = (path: string) => openNote(path, places.get(path)!.line)
   if (!found.length) notify(`No note has the label “${label}”`)
+  else if (places.has(about)) open(about)
   else if (found.length === 1) open(found[0].path)
   else
     picker(
@@ -46,6 +49,7 @@ function followLabel({ store, position, openNote }: Notes, label: string) {
         recent: store.recent,
         run() {},
         open,
+        places,
       },
     )
 }
