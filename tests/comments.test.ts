@@ -189,6 +189,6 @@ test('cards make room for each other and for the one that is open', () => {
   assert.deepEqual(stack(rows, -1, 10), [10, 70, 130, 400])
   const low = rows.map((row) => ({ ...row, top: row.top + 200 }))
   assert.deepEqual(stack(low, 2, 10), [94, 154, 214, 600], 'the open one is where it belongs')
-  assert.deepEqual(stack(rows, 2, 10), [0, 60, 120, 400], 'as far as there is room above it')
+  assert.deepEqual(stack(rows, 2, 10), [-106, -46, 14, 400], 'also without room above it')
   assert.deepEqual(stack([], -1), [])
 })
