@@ -4,6 +4,7 @@ import { shortcutOf } from '../core/commands'
 import { saveSettings, settings, touch } from '../core/config'
 import { defaultSize, fontRange, fonts, widthRange, type Font, type Settings } from '../core/settings'
 import { setIcon } from './icons'
+import { hasOwnWindow, openOwnWindow, ownWindowLabel } from './ownWindow'
 import { $, dropdown, notify, type Item } from './ui'
 import { focusNote } from './viewport'
 
@@ -15,6 +16,9 @@ export function appearance() {
   root.dataset.font = settings.font
   root.style.setProperty('--size', settings.fontSize + 'px')
   root.style.setProperty('--measure', settings.editorWidth + 'px')
+  // The bar at the top of a window of its own has the color of the page.
+  const color = getComputedStyle(root).getPropertyValue('--editor').trim()
+  if (color) $<HTMLMetaElement>('meta[name=theme-color]').content = color
 }
 system.onchange = appearance
 
@@ -100,6 +104,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     notify('Font · ' + fonts[chosen])
   }
   const actions = {
+    window: openOwnWindow,
     font,
     live: () => change({ layout: settings.layout === 'live' ? 'editor' : 'live' }),
     source: () => change({ layout: 'editor' }),
@@ -187,6 +192,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
           actions.resetsize,
           hint('resetsize'),
         ],
+        !hasOwnWindow() && ['AppWindow', ownWindowLabel(), openOwnWindow, hint('window')],
         null,
       ],
       sizeControls(narrow),

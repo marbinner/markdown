@@ -22,13 +22,6 @@ import {
 } from './ui'
 import { hint } from './workspace'
 
-let install: (Event & { prompt: () => Promise<void> }) | undefined
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault()
-  install = e as typeof install
-})
-window.addEventListener('appinstalled', () => (install = undefined))
-
 type Options = {
   current: () => Note
   list: () => Note[]
@@ -234,7 +227,6 @@ export function fileActions(options: Options) {
       null,
       ['Trash2', 'Delete note', () => command('remove'), hint('remove')],
     ]
-    if (install) menu.push(null, ['ArrowDownToLine', 'Install editor', () => install?.prompt()])
     dropdown($('#file'), menu)
   }
   return {

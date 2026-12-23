@@ -189,6 +189,11 @@ export const coreCommands = {
     leader: 'va',
     phrases: 'move editor, change alignment, column position, align text',
   },
+  window: {
+    label: 'Open the editor in its own window',
+    phrases:
+      'install app, install editor, desktop app, standalone window, separate window, no tabs, hide tabs, hide address bar, hide url bar, without browser, add to dock, add to home screen, only the editor, pwa, full screen',
+  },
   font: {
     label: 'Change the font of notes',
     phrases:

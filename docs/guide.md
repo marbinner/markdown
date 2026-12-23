@@ -16,6 +16,8 @@ Write Markdown in the center of the window. In **live view**, the paragraph unde
 
 Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to download all of them as a ZIP or to connect GitHub. **Synced** means that GitHub has them, too.
 
+To have the editor in a window without tabs and an address bar, click the notebook icon and choose **Open in its own window**, or type `:window`. Chrome and Edge ask whether to install it. From then on it opens like any other app, also offline, with the same notes and settings. In Safari it is **File**, then **Add to Dock**. Firefox opens a plain window that still shows the address.
+
 Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the same words there.
 
 New to Markdown? The chapter **Writing** starts with the basics.
@@ -126,6 +128,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Reading view                                             | Ctrl Shift E             | Space vr or `:reading`                               |
 | Live view, numbered mode                                 |                          | Space vl, Space vn                                   |
 | Move the writing column                                  |                          | Space va, `:left`, `:center` or `:right`             |
+| A window without tabs and an address bar                 |                          | `:window`                                            |
 | Font                                                     |                          | `:font`, or `:font serif` for one of them            |
 | Line numbers                                             |                          | `:numbers`                                           |
 | Tick or clear a task                                     |                          | Space k or `:check`                                  |
