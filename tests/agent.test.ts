@@ -5,7 +5,17 @@ import { usageStats, usageLabel } from '../src/agent/usage.ts'
 import { requestHistory } from '../src/agent/requests.ts'
 import { notebookTools, replaceExact } from '../src/agent/tools.ts'
 import { undoRun, type Entry } from '../src/agent/notebook.ts'
-import { compactionCut, history, plain, reasoning, user } from '../src/agent/context.ts'
+import {
+  compactionCut,
+  dropOldGoOn,
+  goOn,
+  history,
+  plain,
+  questionToGoOn,
+  reasoning,
+  user,
+  withoutLostThinking,
+} from '../src/agent/context.ts'
 import { openRouterKey } from '../src/sync/github.ts'
 import { parseSettings } from '../src/core/settings.ts'
 import type { Question } from '../src/agent/question.ts'
@@ -312,6 +322,41 @@ test('compaction retains tool pairs and replay handles interrupted calls', () =>
   assert.deepEqual(complete.active, [assistant, result])
   assert.equal(complete.summary?.text, 'past summary')
 })
+test('a request to go on counts only for the reply before it', () => {
+  const reply = (type: 'text' | 'thinking', value: string) =>
+    ({
+      role: 'assistant',
+      content: [type === 'text' ? { type, text: value } : { type, thinking: value }],
+      stopReason: 'length',
+      usage: { input: 100, output: 32768, cacheRead: 0, cacheWrite: 0, totalTokens: 32868 },
+    }) as unknown as AssistantMessage
+  const [question, next, more] = [user('Prove it.'), user('What is 2+2?'), user(goOn)]
+  const [half, thought] = [reply('text', 'First half'), reply('thinking', 'x'.repeat(100000))]
+  // It is there while the agent goes on, and stays if that led to something.
+  assert.deepEqual(dropOldGoOn([question, half, more]), [question, half, more])
+  assert.deepEqual(dropOldGoOn([question, half, more, half]), [question, half, more, half])
+  // Someone stopped it, or all of that was thinking.
+  assert.deepEqual(dropOldGoOn([question, half, more, next]), [question, half, next])
+  assert.deepEqual(dropOldGoOn([question, thought, more, thought, more, next]), [
+    question,
+    thought,
+    thought,
+    next,
+  ])
+  assert.deepEqual(dropOldGoOn([question, thought, more, thought, more]), [
+    question,
+    thought,
+    thought,
+    more,
+  ])
+  // Thinking that got lost takes no room, so the question stays.
+  assert.equal(compactionCut([question, thought, more], 1000), 1)
+  assert.equal(compactionCut(withoutLostThinking([question, thought, more]), 1000), 0)
+  assert.equal(questionToGoOn([next, half, question, half, more]), 2)
+  assert.equal(questionToGoOn([question, half]), undefined)
+  assert.equal(questionToGoOn([half, more]), undefined)
+})
+
 test('settings migrate Space a conflicts without clobbering shortcuts or accepting secrets', () => {
   const config = parseSettings('{"keys":{"copy":"a"}}', false)
   assert.equal(config.keys.copy, 'a')

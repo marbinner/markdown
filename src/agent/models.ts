@@ -137,14 +137,17 @@ async function survey(limits: Limits): Promise<Limits> {
   const { id, output, surveyed } = limits
   if (surveyed || !output || output >= longestReply) return limits
   try {
-    const response = await fetch(url + '/' + id + '/endpoints', { signal: AbortSignal.timeout(5000) })
-    const providers: any[] = (await response.json()).data.endpoints
+    const response = await fetch(url + '/' + id + '/endpoints', { signal: AbortSignal.timeout(2000) })
+    const all: any[] = (await response.json()).data.endpoints
+    // The agent cannot use the others, however long their replies are.
+    const able = all.filter((provider) => provider?.supported_parameters?.includes('tools'))
+    const providers = able.length ? able : all
     const outputs = providers.map((provider) => size(provider?.max_completion_tokens))
     // One without a limit, or an alias without providers of its own, sets none.
     const known = outputs.length && outputs.every((value) => value !== undefined)
-    const all = { ...limits, output: known ? Math.max(...outputs) : undefined, surveyed: true }
-    rememberLimits(all)
-    return all
+    const found = { ...limits, output: known ? Math.max(...outputs) : undefined, surveyed: true }
+    rememberLimits(found)
+    return found
   } catch {
     return limits // Try again before the next run.
   }

@@ -296,7 +296,7 @@ export function createTranscript(
     }
     const m = entry.message
     if (m.role === 'user') {
-      if (isGoOn(m)) return element('div', 'The agent goes on by itself.', 'chat-event')
+      if (isGoOn(m)) return element('div', 'The agent was asked to go on.', 'chat-event')
       question = m
       const row = element('div', promptText(m), 'chat-user')
       const pictures = picturesOf(m)

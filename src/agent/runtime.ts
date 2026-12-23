@@ -8,15 +8,18 @@ import {
 import { estimateContextTokens } from '@earendil-works/pi-ai/utils/estimate'
 import {
   compactionCut,
+  dropOldGoOn,
   goOn,
   history,
   isGoOn,
   latestEditorContext,
   plain,
+  questionToGoOn,
   reasoning,
   serializeForSummary,
   summaryMessage,
   user,
+  withoutLostThinking,
 } from './context.ts'
 import { latestPictures } from './images.ts'
 import { systemPrompt } from './instructions.ts'
@@ -95,9 +98,15 @@ export function createRun({
     const prefix = current ? [summaryMessage(current.text)] : []
     const input = [...prefix, ...tail]
     // Keep long notebook discussions affordable even on million-token models.
-    const budget = Math.min(model.contextWindow - model.maxTokens - 4096, 65536)
-    if (!force && estimateContextTokens(input).tokens < budget) return input
-    const cut = force ? tail.length : compactionCut(tail, Math.floor(budget / 4))
+    const room = model.contextWindow - model.maxTokens - 4096
+    const budget = Math.min(room, 65536)
+    const sent = withoutLostThinking(tail)
+    if (!force && estimateContextTokens([...prefix, ...sent]).tokens < budget) return input
+    let cut = force ? tail.length : compactionCut(sent, Math.floor(budget / 4))
+    // Nobody can go on with an answer without its question.
+    const asked = force ? undefined : questionToGoOn(tail)
+    if (asked !== undefined && asked < cut && estimateContextTokens(sent.slice(asked)).tokens < room)
+      cut = asked
     if (!cut) {
       if (force) throw new Error('No new conversation to compact.')
       return input
@@ -162,7 +171,7 @@ export function createRun({
           `Stopped after ${tooLong} replies in a row that were too long. Ask for less at once, or choose another model with /model.`,
         )
       const [system, ...rest] = messages
-      return [system, ...(await compact(rest, false, signal))]
+      return [system, ...dropOldGoOn(await compact(rest, false, signal))]
     },
   })
   agent.subscribe(async (event: AgentEvent) => {
@@ -198,6 +207,8 @@ export function createRun({
           delete m.diagnostics
         }
         if (m.role === 'assistant') tooLong = m.stopReason === 'length' ? tooLong + 1 : 0
+        // The person said something in between, which deserves an answer.
+        if (m.role === 'user' && !isGoOn(m)) tooLong = 0
         // Pi did not run these calls and asks for the same ones again.
         if (m.role === 'toolResult' && tooLong)
           m.content.push({ type: 'text', text: ' ' + smallerSteps })

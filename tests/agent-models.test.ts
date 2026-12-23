@@ -148,6 +148,22 @@ test('the longest reply is that of any provider, not the one in the list', async
   }
 })
 
+test('providers without tools do not count, unless there are no others', async () => {
+  reply = () =>
+    Response.json(
+      answer(
+        entry('demo/one', { top_provider: { context_length: 200000, max_completion_tokens: 16384 } }),
+      ),
+    )
+  const long = { max_completion_tokens: 117964, supported_parameters: ['max_tokens'] }
+  const able = { max_completion_tokens: 16384, supported_parameters: ['max_tokens', 'tools'] }
+  providers = () => Response.json({ data: { endpoints: [long, able, long] } })
+  assert.equal((await modelLimits('demo/one')).output, 16384)
+  localStorage.setItem('folio:undefinedmodel', '[]')
+  providers = () => Response.json({ data: { endpoints: [long] } })
+  assert.equal((await modelLimits('demo/one')).output, 117964)
+})
+
 test('a reply can take a share of the window, up to what is reasonable', () => {
   const longest = (context: number, output?: number) =>
     openRouter({ id: 'demo/one', context, output }, false).maxTokens

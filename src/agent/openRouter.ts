@@ -34,19 +34,23 @@ export function openRouter({ id, context, output = Infinity }: Limits, images: b
   }
 }
 
-/** OpenRouter turns down a reply that could cost more than the credit left, and tells what it allows. */
-function affordable(error = '') {
+/**
+ * How long a reply may be after OpenRouter turned down the usual one. That could
+ * cost more than the credit left, or be more than any provider allows by now.
+ */
+function shorter(error = '') {
   const [, tokens] = /^402\b.*can only afford (\d+)/s.exec(error) ?? []
-  return Number(tokens ?? 0)
+  if (tokens) return Number(tokens)
+  return /^404\b.*No endpoints found/s.test(error) && !/image/i.test(error) ? 8192 : 0
 }
 
-/** Ask the model. With little credit left, ask again for a reply as long as that allows. */
+/** Ask the model, and once more for a shorter reply if the usual one is not possible. */
 export function streamReply(model: ChatModel, context: TranscriptContext, options: SimpleStreamOptions) {
   const reply = createAssistantMessageEventStream()
   async function run(maxTokens: number, again: boolean) {
     for await (const event of streamSimple(model, context, { ...options, maxTokens })) {
-      const enough = event.type === 'error' && again ? affordable(event.error.errorMessage) : 0
-      if (enough >= 1024 && enough < maxTokens) return run(enough, false)
+      const possible = event.type === 'error' && again ? shorter(event.error.errorMessage) : 0
+      if (possible >= 1024 && possible < maxTokens) return run(possible, false)
       reply.push(event)
     }
   }

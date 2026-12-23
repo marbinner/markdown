@@ -20,7 +20,7 @@ type Answer = string | Call[]
 export async function router(
   page: Page,
   /** One that is `cut` ends because it is too long. */
-  responses: (Answer | Promise<string> | { cut: Answer })[],
+  responses: (Answer | Promise<string | { cut: string }> | { cut: Answer })[],
   accounting = false,
 ) {
   const requests: Request[] = []

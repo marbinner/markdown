@@ -18,6 +18,20 @@ export const goOn =
   '[Editor event] Your last reply reached the length limit, which includes thinking, and was cut off. Go on exactly where it stopped. Do not repeat what is there or comment on the cut. Think briefly.'
 export const isGoOn = (m: { role: string; content?: unknown }) => m.role === 'user' && m.content === goOn
 
+/** All there was room for in this reply was thinking. The model never sees it again. */
+const onlyThinking = (m: Message): m is AssistantMessage =>
+  m.role === 'assistant' &&
+  m.content.every((b) => b.type === 'thinking' || (b.type === 'text' && !b.text.trim()))
+
+/** Leave out requests to go on that nothing came of. The next message is about something else. */
+export function dropOldGoOn(messages: Message[]) {
+  return messages.filter((m, i) => {
+    if (!isGoOn(m)) return true
+    const next = messages.slice(i + 1).find((later) => !onlyThinking(later))
+    return next?.role !== 'user'
+  })
+}
+
 const editorPrefix = 'Editor context: '
 
 /**
@@ -154,6 +168,23 @@ export function summaryMessage(text: string) {
   return user('Summary of earlier conversation (historical context):\n' + text)
 }
 
+/** What goes out again, to estimate its size. Every message keeps its place. */
+export function withoutLostThinking(messages: Message[]) {
+  const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }
+  return messages.map((m) =>
+    onlyThinking(m) ? { ...m, content: [], usage: { ...m.usage, ...none } } : m,
+  )
+}
+
+/** Where the question starts whose answer has to go on, if that is what comes next. */
+export function questionToGoOn(messages: Message[]) {
+  const last = messages.at(-1)
+  const asked = messages.findLastIndex((m) => m.role === 'user' && !isGoOn(m))
+  if (!last || !isGoOn(last) || asked < 0) return undefined
+  // It has used tools since. Then the usual cut leaves enough of its work.
+  return messages.slice(asked).some(({ role }) => role === 'toolResult') ? undefined : asked
+}
+
 // A cut is legal only between complete tool rounds. Keep the newest exchanges
 // verbatim, even when a single request spans many rounds of tool use.
 export function compactionCut(messages: Message[], keepTokens: number) {
@@ -170,6 +201,7 @@ export function compactionCut(messages: Message[], keepTokens: number) {
 
 export function serializeForSummary(messages: Message[]) {
   return messages
+    .filter((m) => !isGoOn(m))
     .map((m) => {
       if (m.role === 'assistant')
         return (
