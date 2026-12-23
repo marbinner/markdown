@@ -61,6 +61,16 @@ test('a new line inside an item keeps the item whole and the numbers below', asy
   await check(page, '1. a‸\n\t$$\n\ty\n\t$$\n2. c', 'o', '1. a\n\tx‸\n\t$$\n\ty\n\t$$\n2. c')
   await check(page, '-\ta‸\n\tb\n- c', 'o', '-\ta\n\tx‸\n\tb\n- c')
   await check(page, '- a‸\n\nb', 'o', '- a\n- x‸\n\nb')
+  // Below its other lines, and above a list with numbers in it.
+  await check(page, '- [ ] a\n\n  b‸\n\n- [ ] c', 'o', '- [ ] a\n\n  b\n  x‸\n\n- [ ] c')
+  await check(page, '- a\n\t$$\n\ty\n\t$$‸\n- c', 'o', '- a\n\t$$\n\ty\n\t$$\n\tx‸\n- c')
+  await check(page, '1. a\n   1. b‸\n   2. c\n2. d', 'O', '1. a\n   x‸\n   1. b\n   2. c\n2. d')
+  // A number alone is no empty item to take away.
+  await check(page, '1.‸\n2.\n3.', 'o', '1.\nx‸\n2.\n3.')
+  await check(page, '1. a\n   1.‸', 'o', '1. a\n   1.\n   x‸')
+  // The last row of an equation can look like a quote.
+  await check(page, '$$\ny\n> z\n$$‸\nb', 'o', '$$\ny\n> z\n$$\nx‸\nb')
+  await check(page, '> $$\n> y\n> - z\n> $$‸\n> b', 'o', '> $$\n> y\n> - z\n> $$\n> x‸\n> b')
   // Enter counts only what is a new item.
   for (const [before, after] of [
     ['1. a\n   $$\n   b‸\n   $$\n2. c', '1. a\n   $$\n   b\n   x‸\n   $$\n2. c'],

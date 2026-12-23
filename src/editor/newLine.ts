@@ -7,7 +7,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { CodeMirror, Vim } from '@replit/codemirror-vim'
-import { container, formulaAt } from './math'
+import { container, formulaAt, inCode } from './math'
 import { change } from './vim'
 
 const marks = (line: string) => container.exec(line)![0]
@@ -110,8 +110,10 @@ function withBelow({ doc, selection }: EditorState, forBelow: boolean) {
   const [rest] = new RegExp(`^(?:\\s*>){${quotes}}\\s*`).exec(below) ?? []
   if (rest === undefined || countColumn(rest, 4) < countColumn(item, 4)) return
   if (plain) return rest
-  // The first item of a list in the item. `O` adds one like it.
-  if (!forBelow || !/[-*+]\s+$/.test(start)) return
+  if (!forBelow) return
+  // The first item of a list in the item. `O` adds one like it, but a list with
+  // numbers has only one first item.
+  if (!/[-*+]\s+$/.test(start)) return rest
   return start + (/^\[[ x]\]\s/i.test(below.slice(start.length)) ? '[ ] ' : '')
 }
 
@@ -125,11 +127,14 @@ function breakLine(cm: CodeMirror, forBelow = false) {
   const { from: start, text } = state.doc.lineAt(from)
   // A blank line of a quote goes on with its marks, also below a list.
   const quoted = /^[\s>]*>\s*$/.test(text) ? text.trimEnd() + ' ' : undefined
-  const begin = (from === to ? withBelow(state, forBelow) : undefined) ?? quoted
+  // So does a line that only goes on with an item or a quote.
+  const own = marks(text)
+  const goes = own === inside(own) && (own.includes('>') || !inCode(state, from)) ? own : undefined
+  const begin = (from === to ? withBelow(state, forBelow) : undefined) ?? quoted ?? goes
   if (begin !== undefined) return change(cm, state.update(state.replaceSelection('\n' + begin)))
   // Enter takes away an empty item and the spaces of a line break. Behind a
   // word it only adds, so put one there until the new line is made.
-  const word = /(?:>|\S\s+)$/.test(state.sliceDoc(start, from)) ? 'word' : ''
+  const word = /(?:>|\S\s+|\d[.)])$/.test(state.sliceDoc(start, from)) ? 'word' : ''
   const written = state.update({
     changes: { from, to, insert: word },
     selection: { anchor: from + word.length },
