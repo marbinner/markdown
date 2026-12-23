@@ -132,6 +132,19 @@ test('an answer leads to its own footnotes and labels, and lets people choose be
   await expect(active(page)).toHaveText('$$b \\label{main}$$')
 })
 
+test('an answer can repeat a link of the open note', async ({ page }) => {
+  const answer = '[Convergence](Analysis/Convergence.md) leads to [its neighbour](Neighbour.md#an-end).'
+  await start(page, [answer], { 'Analysis/Neighbour': '# Neighbour\n\n## An end' })
+  await ask(page, 'What is next?')
+  await link(page, 'its neighbour').click()
+  await expect(toast(page)).toHaveText('There is no note called Neighbour.md')
+  await link(page, 'Convergence').click()
+  await expect(filename(page)).toHaveText('Analysis/Convergence.md')
+  await link(page, 'its neighbour').click()
+  await expect(filename(page)).toHaveText('Analysis/Neighbour.md')
+  await expect(active(page)).toHaveText('## An end')
+})
+
 test('a comment in chat shows references as the card beside the text does', async ({ page }) => {
   const comment = {
     path: 'Here.md',

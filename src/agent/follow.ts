@@ -8,20 +8,24 @@ import type { Host } from './chat'
 
 type Notes = Pick<Host, 'store' | 'position' | 'openNote'>
 
-/** Open the note that a link in chat leads to. The agent knows notes by their whole path. */
+/** Open the note that a link in chat leads to. */
 export function follow(host: Notes, href: string) {
+  const { store, position, openNote } = host
   const target = resolveLink('', href)
   if (!target || 'url' in target) return
-  const { heading } = target
+  const { path, heading } = target
   const label = labelOf(heading)
-  if (label && !target.path) return followLabel(host, label)
-  // Without a path it is about the open note, like most questions.
-  const path = target.path || host.position().path
-  const note = visible(host.store.notes.get(path))
+  if (label && !path) return followLabel(host, label)
+  // The agent knows notes by their whole path, but also repeats links of the
+  // open note. A link without a path is about that note, like most questions.
+  const nearby = resolveLink(position().path, href)
+  const note =
+    visible(store.notes.get(path)) ??
+    (nearby && 'path' in nearby ? visible(store.notes.get(nearby.path)) : undefined)
   if (!note) return notify('There is no note called ' + path)
   const line = heading ? targetLine(note.text, heading) : undefined
-  host.openNote(path, line)
-  if (heading && !line) notify(`There is no “${label ?? heading}” in ${path}`)
+  openNote(note.path, line)
+  if (heading && !line) notify(`There is no “${label ?? heading}” in ${note.path}`)
 }
 
 /** A reference only names a label, which can be in any note. */
