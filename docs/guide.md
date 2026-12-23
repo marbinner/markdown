@@ -192,7 +192,7 @@ C @>k>> D
 - Type `$$` on an empty line and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
 - Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. With Vim off, select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
 - Type `\eqref{` or `\ref{` to choose a label. Those of this note come first, then those of your other notes.
-- With Vim on, `o` and `O` go on with a list, a quote or a theorem, as **Enter** does.
+- With Vim on, `o` and `O` go on with a list, a quote or a theorem, as **Enter** does. Between an item and its next lines, such as an equation, they add a line to that item.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
 
 **References and macros**
