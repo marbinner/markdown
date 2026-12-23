@@ -12,7 +12,7 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 | `src/sync/` | GitHub sign-in and requests. `reconcile.ts` compares the notebook with GitHub and picks the next upload. `sync.ts` handles timing and retries. `review.ts` shows conflicting versions side by side. |
 | `src/search/` | The picker, ranking and the search worker. |
 | `src/ui/` | Dialogs, menus, the file sidebar, the update button and shared styles. `viewport.ts` measures the part of the page above an on-screen keyboard. |
-| `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. Keep local undo snapshots and raw request traces out of prompts. |
+| `src/agent/` | The assistant. `bridge.ts` loads chat on demand, `runtime.ts` runs Pi, `context.ts` selects replayable messages and `requests.ts` records provider payloads separately. `proof.ts` finds the proof to check, and `comments.ts` lets the agent comment on a passage. `transcribe.ts` asks a model what a photo says, and `pictures.ts` prepares images for chat. Keep local undo snapshots and raw request traces out of prompts. |
 | `src/plugins/` | One folder for each plugin. |
 
 ## Adding a plugin
@@ -20,21 +20,21 @@ The editor is a small core plus plugins. The core opens, edits, renders, saves a
 1. Create `src/plugins/<name>/index.ts` and export one `Plugin` object.
 2. Add it to the list in `src/plugins/index.ts`.
 
-That is all. The plugin appears in `:plugins` and `config.json`, and its commands appear in the palette, Vim and the keyboard help. This complete example adds `:today`, which also runs with **Space j**:
+That is all. The plugin appears in `:plugins` and `config.json`, and its commands appear in the palette, Vim and the keyboard help. This complete example adds `:clock`, which also runs with **Space j**:
 
 ```ts
 import type { Plugin } from '../../core/plugin'
 
-export const today: Plugin = {
-  id: 'today',
-  label: 'Today’s date',
-  description: 'Inserts the date at the cursor.',
+export const clock: Plugin = {
+  id: 'clock',
+  label: 'Clock',
+  description: 'Inserts the time at the cursor.',
   commands: {
-    today: {
-      label: 'Insert today’s date',
-      phrases: 'date, calendar, journal entry',
+    clock: {
+      label: 'Insert the time',
+      phrases: 'hour, minutes, timestamp',
       leader: 'j',
-      run: (editor) => editor.replaceSelection(new Date().toLocaleDateString()),
+      run: (editor) => editor.replaceSelection(new Date().toLocaleTimeString()),
     },
   },
 }
@@ -50,7 +50,7 @@ A plugin can have any of these parts:
 
 `src/core/pluginEditor.ts` defines what `editor` can do. Read text on demand with `editor.text()`, and use `editor.replaceSelection(text)` for undoable edits. Use `editor.replace({ from, to, insert })` to change another part of the note without moving the cursor, and `editor.insertBlock(markdown)` for Markdown that needs lines of its own. It adds the blank lines around it. `editor.create(path, text, { cursor, draft })` creates a note and opens it, or opens the one that is there without changing it. A draft does not sync before someone writes in it. `editor.defineMacros(list)` adds TeX macros until the plugin turns off. See `daily` and `macros`. Pass paths to `editor.chooseNote` to let people pick a note.
 
-- `editor.otherLabels()` lists the labels of the other notes. `editor.draw(note, lines)` draws some lines of any note as they look there. See `link-previews`.
+- `editor.otherLabels()` lists the labels of the other notes. `editor.draw(note, lines)` draws some lines of any note as they look there. It returns a finished element for a card or a dialog, in which links lead nowhere by default. See `link-previews`.
 - `editor.bar(id, label)` adds a row of buttons below the bar at the bottom. A button that changes the note while someone writes should first call `finishWord(view)` from `src/editor/composing.ts`. Otherwise the keyboard of an Android phone may overwrite the last word. See `touch-keys`.
 - `editor.refresh()` asks for the plugin’s `extensions` again when they should change, and the page stays where it is. Don’t register anything else in `extensions` then. The facet `renderAll` in `src/editor/live.ts` draws every block, also the one with the cursor, for plugins that show a note without editing it. `editor.canGoBack()` says whether the command `back` has somewhere to go. See `reading`.
 - `editor.save(path, text)` writes a note that the plugin keeps, without opening it. `editor.combine(path, how)` says how sync combines the versions of two devices. `how` gets the original, which is missing if there is none, and both versions. It returns the result, or nothing to leave it to the usual merge. See `review`.
@@ -102,6 +102,8 @@ npm run check
 ```
 
 This runs the unit tests, the type-checked production build and the browser tests in Chromium. For Firefox and WebKit, the engine of Safari, run `npx playwright install` and `npm run test:browsers`. GitHub runs all three before it publishes a new version.
+
+The build adds a content security policy, so the page only runs its own code and only talks to GitHub, OpenRouter and the sign-in service. A feature that needs another host has to add it to `policy()` in `vite.config.ts`. The dev server has no policy, so try such a feature with `npm run build` and `npm run preview`.
 
 The build takes its version from the last commit that changed the app, so it needs the full Git history. Without it, the problem report shows the latest commit or “unknown”.
 
