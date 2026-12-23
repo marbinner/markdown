@@ -70,7 +70,7 @@ export type Opening = { panel?: Panel; draft?: string; command?: string }
 
 export async function createChat(host: Host) {
   const { store } = host
-  const editor = editorTools(host.applySettings, ask)
+  const editor = editorTools(host.applySettings, ask, () => checking)
   const log = await store.db.getAll('chat')
   const keys = await credentials(store, host.repositoryKey)
   let activity = ''

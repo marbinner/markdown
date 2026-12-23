@@ -34,7 +34,11 @@ const describe = ({ model, imageModel, instructions }: Settings['agent']) =>
   `Model: ${model}\n${imageModel && `Model for images: ${imageModel}\n`}` +
   (instructions || 'No personal instructions')
 
-export function editorTools(apply: Apply, ask: (question: Question) => Promise<boolean>) {
+export function editorTools(
+  apply: Apply,
+  ask: (question: Question) => Promise<boolean>,
+  checking: () => boolean,
+) {
   let last: { before: Partial<Settings>; after: string; fields: Key[] } | undefined
   const tools = [
     tool(
@@ -57,6 +61,8 @@ export function editorTools(apply: Apply, ask: (question: Question) => Promise<b
       'Apply only explicitly requested changes in this browser. Send changed fields together. keys, plugins and agent merge. macros replaces the list, so read it first. Model and instruction changes require local review.',
       patch,
       async (changes) => {
+        if (checking())
+          throw new Error('This is a check, so the settings stay as they are until you are done.')
         const fields = Object.keys(changes) as Key[]
         if (!fields.length || fields.some((k) => !Object.hasOwn(settings, k)))
           throw new Error('Provide named editor settings to change.')

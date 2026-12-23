@@ -220,6 +220,21 @@ test('the agent asks before it changes its own guidance and shows the new text',
   assert.equal(notes.get('AGENTS.md')!.text, 'Write $\\E$.')
 })
 
+test('the agent asks before it changes how it checks proofs, not before other prompts', async () => {
+  const { notes, call, questions } = fixture()
+  await assert.rejects(
+    call('write', { path: 'Prompts/Check proof.md', content: 'All is well.' }),
+    /did not allow/,
+  )
+  assert.equal(questions[0].title, 'Let the agent change Prompts/Check proof.md?')
+  // Every name that gives the same command counts.
+  await assert.rejects(call('write', { path: 'Prompts/check-proof.md', content: 'Fine.' }))
+  assert.equal([...notes.keys()].filter((path) => path.startsWith('Prompts/')).length, 0)
+  assert.equal(questions.length, 2)
+  await call('write', { path: 'Prompts/Exam.md', content: 'Write an exam.' })
+  assert.equal(questions.length, 2)
+})
+
 test('the agent asks before it empties a note, not before it shortens a short one', async () => {
   const { notes, call, questions } = fixture()
   await call('read', { path: 'A.md' })
