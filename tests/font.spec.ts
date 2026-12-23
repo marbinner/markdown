@@ -1,0 +1,88 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Page } from '@playwright/test'
+
+const text = 'Mass can *escape* to **infinity** here, and `code` stays.'
+
+async function start(page: Page) {
+  await page.goto('./')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.locator('#upload').setInputFiles({
+    name: 'Fonts.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('First\n\n' + text + '\n\n$$x \\tag{1}$$\n'),
+  })
+  await expect(page.locator('#filename')).toHaveText('Fonts.md')
+  await page.locator('.cm-content').focus()
+}
+async function run(page: Page, command: string) {
+  await page.keyboard.type(':' + command)
+  await page.keyboard.press('Enter')
+}
+const style = (page: Page, selector: string, name: 'fontFamily' | 'fontSize') =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el, name) => getComputedStyle(el)[name], name)
+
+test('finished text has the letters and the size of its source, unless someone chooses serifs', async ({
+  page,
+}) => {
+  await start(page)
+  for (const [command, family] of [
+    ['', 'IBM Plex Mono'],
+    ['font', 'JetBrains Mono'],
+    ['font plex', 'IBM Plex Mono'],
+  ]) {
+    if (command) await run(page, command)
+    await expect.poll(() => style(page, '.live-block p', 'fontFamily')).toContain(family)
+    expect(await style(page, '.cm-line', 'fontFamily')).toContain(family)
+    expect(await style(page, '.live-block p', 'fontSize')).toBe('15px')
+    // The browser has the letters, also the slanted and the bold ones.
+    for (const kind of ['', 'italic ', '700 '])
+      expect(
+        await page.evaluate(
+          async (font) => (await document.fonts.load(font)).length,
+          `${kind}15px "${family}"`,
+        ),
+      ).toBe(1)
+  }
+  await run(page, 'font serif')
+  await expect.poll(() => style(page, '.live-block p', 'fontFamily')).toContain('Source Serif')
+  expect(await style(page, '.live-block p', 'fontSize')).toBe('18px')
+  expect(await style(page, '.cm-line', 'fontFamily')).toContain('JetBrains Mono')
+  // It stays, and an unknown name changes nothing.
+  await run(page, 'font wingdings')
+  await expect(page.locator('#toast')).toContainText('plex, jetbrains, serif')
+  await page.reload()
+  await expect.poll(() => style(page, '.live-block p', 'fontFamily')).toContain('Source Serif')
+})
+
+test('the layout menu names the font and changes it', async ({ page }) => {
+  await start(page)
+  await page.locator('#layout').click()
+  await page.locator('#menu').getByRole('button', { name: 'Font · IBM Plex Mono' }).click()
+  await expect(page.locator('#toast')).toContainText('JetBrains Mono')
+  await expect(page.locator('html')).toHaveAttribute('data-font', 'jetbrains')
+})
+
+test('an exported page keeps the font and holds no other one', async ({ page }) => {
+  await start(page)
+  for (const [font, family, other] of [
+    ['plex', 'IBM Plex Mono', 'Source Serif'],
+    ['serif', 'Source Serif', 'IBM Plex Mono'],
+  ]) {
+    await run(page, 'font ' + font)
+    await expect(page.locator('html')).toHaveAttribute('data-font', font)
+    const download = page.waitForEvent('download')
+    await run(page, 'export html')
+    const html = await readFile(await (await download).path(), 'utf8')
+    const faces = html.match(/@font-face\s*{[^}]*}/g)!
+    expect(faces.some((face) => face.includes(family))).toBe(true)
+    expect(faces.some((face) => face.includes(other))).toBe(false)
+    expect(faces.some((face) => face.includes('KaTeX_Main'))).toBe(true)
+    const copy = await page.context().newPage()
+    await copy.setContent(html)
+    expect(await style(copy, 'article p', 'fontFamily')).toContain(family)
+    await copy.close()
+  }
+})

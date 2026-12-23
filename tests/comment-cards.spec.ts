@@ -88,7 +88,7 @@ test('comments grow with the text of the note', async ({ page }) => {
   ])
   const body = '.comment .live-block'
   const before = await size(page, body)
-  expect(before).toBeCloseTo(14.55, 1)
+  expect(before).toBe(13)
   for (let i = 0; i < 13; i++) await page.keyboard.type(' +')
   await expect.poll(() => size(page, body)).toBe(22)
   await page.keyboard.press('Control+.')

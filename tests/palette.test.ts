@@ -10,6 +10,9 @@ test('the palette ranks natural descriptions, reordered terms and partial words'
   const examples: [string, string][] = [
     ['How do I make my text bigger?', 'larger'],
     ['font size down', 'smaller'],
+    ['change the font', 'font'],
+    ['serif font', 'font serif'],
+    ['jetbrains', 'font jetbrains'],
     ['make the writing column wider', 'wider'],
     ['switch to night mode', 'theme'],
     ['table of contents', 'outline'],
