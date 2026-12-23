@@ -344,6 +344,23 @@ test.describe('with the keyboard of an Android phone', { tag: '@chromium' }, () 
     await expect.poll(() => written(page)).toBe('Let$ab‸$')
   })
 
+  test('the keyboard writes into the note that is open now', async ({ page }) => {
+    await note(page, 'A sequence converges if it is Cauchy.\n\n'.repeat(20))
+    await content(page).tap()
+    await write(page, 'So')
+    await content(page).blur()
+    await note(page, '', 'Next')
+    await content(page).tap()
+    await write(page, 'Hello')
+    // A space ends the word.
+    await page.keyboard.insertText('Hello ')
+    await write(page, 'world')
+    await expect.poll(() => written(page)).toBe('Hello world‸')
+    // What the keyboard knows about the note is what is there.
+    const known = await content(page).evaluate((el: any) => el.editContext?.text)
+    expect(known).toBe('Hello world')
+  })
+
   test('a tap on a suggestion finishes the word', async ({ page }) => {
     await note(page)
     await content(page).tap()
