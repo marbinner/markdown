@@ -9,6 +9,7 @@ import { showContext } from './snapshot'
 import { editorPrompt, imagesWait, promptText } from './context'
 import type { EditorPosition, EditorSnapshot } from '../core/editorContext'
 import { editorEvents } from '../core/events'
+import type { preview } from '../editor/preview'
 import { attachments } from './attachments'
 import { createTranscript } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
@@ -21,6 +22,7 @@ import { readPhotos, writeText, type PhotoJob } from './photoText'
 import { shrinkPictures } from './pictures'
 import { callsOf } from './usage'
 import { fillPrompt, savedPrompts } from './prompts'
+import { follow } from './follow'
 import { explain } from './errors'
 import { questionBox, type Question } from './question'
 import type { createRun } from './runtime'
@@ -61,6 +63,7 @@ export type Host = Notebook & {
   selection: () => string
   focusEditor: () => void
   openNote: (path: string, line?: number) => void
+  references: ReturnType<typeof preview>['references']
   trace: () => void
   repositoryKey: () => RepoKey | undefined
 }
@@ -89,11 +92,12 @@ export async function createChat(host: Host) {
       <button id="chat-close" title="Close agent · Ctrl K" aria-label="Close agent"></button>
     </div>
     <div id="chat-search" hidden><input type="search" aria-label="Search chat" placeholder="Search chat…" autocomplete="off"><button aria-label="Close search">${touch() ? 'Close' : 'Esc'}</button></div>
-    <div id="chat-history" tabindex="0" aria-label="Conversation" aria-keyshortcuts="PageUp PageDown Control+U Control+D Meta+U Meta+D">
+    <div id="chat-history" role="region" tabindex="0" aria-label="Conversation" aria-keyshortcuts="PageUp PageDown Control+U Control+D Meta+U Meta+D">
       <div id="chat-log"></div>
       <div id="chat-stream"></div>
       <div id="chat-queue"></div>
     </div>
+    <div id="chat-said" class="sr-only" role="status"></div>
     <div id="chat-alert" role="status"></div>
     <div id="chat-clear" hidden>
       Clear chat and agent undo history in this browser? Your notes stay unchanged.
@@ -139,10 +143,14 @@ export async function createChat(host: Host) {
   const statusButton = $('#agent-status')
   const statusLabel = $('#agent-activity')
   const question = questionBox(root)
-  const transcript = createTranscript(root, log, (change) => {
-    if (change.kind === 'comment') return openRemark(host, change)
-    const text = host.notes.get(change.path)?.text ?? ''
-    host.openNote(change.path, changedLine(changedLines(change), change.after, text))
+  const transcript = createTranscript(root, log, {
+    openChange(change) {
+      if (change.kind === 'comment') return openRemark(host, change)
+      const text = host.notes.get(change.path)?.text ?? ''
+      host.openNote(change.path, changedLine(changedLines(change), change.after, text))
+    },
+    openLink: (href) => follow(host, href),
+    references: host.references,
   })
   const { recorded, toggleSearch, searchBox, progress } = transcript
   const update = (message?: Message) => transcript.update(message, run?.pending())
