@@ -37,7 +37,7 @@ function comeBack(again: () => void) {
 }
 
 /** Ask for photos. Their text will go to where the cursor is now. */
-export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
+export function choosePhotos(editor: PluginEditor, start: (job: Job) => void, kept = false) {
   const place = editor.place()
   if (!place) return
   modal(
@@ -51,6 +51,8 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   const form = $('#photo-to-text')
   const problem = form.querySelector('.error')!
   const keep = form.querySelector('label')!
+  const control = keep.querySelector('input')!
+  control.checked = kept
   const closed = new AbortController()
   const { signal } = closed
   let chosen = false
@@ -63,7 +65,7 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
     }
     chosen = true
     dialog.close()
-    start({ photos, place: place!, keep: keep.querySelector('input')!.checked })
+    start({ photos, place: place!, keep: control.checked })
   }
   async function takeCopied() {
     const photos = await copiedImages().catch(() => [])
@@ -80,7 +82,7 @@ export function choosePhotos(editor: PluginEditor, start: (job: Job) => void) {
   }
   const reader = imageReader(() => {
     dialog.close()
-    comeBack(() => choosePhotos(editor, start))
+    comeBack(() => choosePhotos(editor, start, control.checked))
     editor.run('model images')
   })
   form.append(reader.line)
