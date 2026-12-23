@@ -35,6 +35,9 @@ dialog hr {
 dialog hr {
   margin: 4px 0 18px;
 }
+dialog :is(form, details) + hr {
+  margin-top: 18px;
+}
 #menu svg {
   color: var(--muted);
 }
