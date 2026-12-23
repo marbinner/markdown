@@ -1,4 +1,4 @@
-import { bindings, commandOwner, plugins } from './commands.ts'
+import { bindings, plugins } from './commands.ts'
 
 export type Settings = {
   /** Without an `imageModel`, the model gets the messages with images, too. */
@@ -72,23 +72,6 @@ function upgradeKeys(keys: Record<string, string>) {
   delete keys.shortcuts
 }
 
-// Core commands that got a default key after people had chosen their own.
-const laterKeys = new Set([
-  'open',
-  'find',
-  'palette',
-  'agent',
-  'commands',
-  'live',
-  'numbered',
-  'narrower',
-  'wider',
-  'smaller',
-  'larger',
-  'resetsize',
-  'undomove',
-])
-
 export function parseSettings(text: string, touch: boolean): Settings {
   const base = defaults(touch)
   const obj = JSON.parse(text)
@@ -156,12 +139,10 @@ export function parseSettings(text: string, touch: boolean): Settings {
   checkFields(config.keys, bindings, 'keys')
   const supplied = config.keys
   config.keys = { ...bindings, ...supplied }
-  // A newly introduced default must not invalidate an existing custom mapping.
-  // That includes every plugin, whenever it was added.
+  // A default that these settings do not know yet gives way to a key that someone chose.
   for (const [name, key] of Object.entries(bindings)) {
     if (
       key &&
-      (laterKeys.has(name) || commandOwner(name)) &&
       !Object.hasOwn(supplied, name) &&
       Object.values(supplied).some(
         (value) =>
@@ -184,7 +165,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
 
 // Plugins come and go between versions. Forget what a removed one saved
 // instead of rejecting the rest of the preferences with it.
-export function restoreSettings(saved: string, touch: boolean) {
+export function restoreSettings(saved: string, touch: boolean): Settings {
   const obj = JSON.parse(saved)
   for (const [field, known] of [
     ['plugins', defaults(touch).plugins],
@@ -196,6 +177,25 @@ export function restoreSettings(saved: string, touch: boolean) {
     for (const name of Object.keys(values)) if (!Object.hasOwn(known, name)) delete values[name]
   }
   return parseSettings(JSON.stringify(obj), touch)
+}
+
+/** Whatever can still be read, field by field. The rest goes back to its default. */
+export function salvageSettings(saved: string, touch: boolean): Settings {
+  const settings = defaults(touch)
+  let old = {}
+  try {
+    old = JSON.parse(saved) ?? {}
+  } catch {}
+  for (const [name, value] of Object.entries(old))
+    try {
+      if (!Object.hasOwn(settings, name)) continue
+      const { [name as keyof Settings]: field } = restoreSettings(
+        JSON.stringify({ [name]: value }),
+        touch,
+      )
+      Object.assign(settings, { [name]: field })
+    } catch {}
+  return settings
 }
 
 export function migrate(storage: Pick<Storage, 'getItem'>, touch: boolean) {

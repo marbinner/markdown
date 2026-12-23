@@ -27,7 +27,7 @@ import { showGuide } from './ui/guide'
 import { commandOwner, plugins } from './core/commands'
 import type { CoreCommand } from './core/coreCommands'
 import { textCommands } from './core/textCommands'
-import { saveSettings, settings, touch } from './core/config'
+import { followSettings, saveSettings, settings, touch } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
 import { offerUpdates } from './ui/update'
@@ -200,13 +200,17 @@ export async function start() {
     const path = activePath()
     void versions(sync, store, path, (text) => add(availableName(path, notes, 'restored'), text))
   }
-  function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
-    const saved = saveSettings(patch, origin)
+  /** Make the page look and work as the settings say. */
+  function applySettings() {
     appearance()
     cm.reconfigure()
     agent?.configure()
     tree.show(settings.sidebar, false)
     layout.update()
+  }
+  function configure(patch: Partial<Settings>, origin: 'user' | 'agent' = 'user') {
+    const saved = saveSettings(patch, origin)
+    applySettings()
     if (origin === 'user') layout.focus()
     return saved
   }
@@ -319,6 +323,7 @@ export async function start() {
   editorEvents.on('settings.changed', ({ fields }) => {
     if (fields.includes('plugins')) host.update()
   })
+  followSettings(applySettings)
   void offerUpdates(() => {
     if (store.agentBusy) return 'Wait for the agent to finish, then update.'
     if (store.needsRetry) return 'Press Ctrl S to retry the failed save, then update.'
