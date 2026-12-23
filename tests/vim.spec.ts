@@ -60,3 +60,34 @@ test('a new row of an equation does not start like the list that the last one lo
     expect(await written(page), JSON.stringify(before)).toBe(after)
   }
 })
+
+test('Vim says in plain words what it cannot find, and screen readers hear it', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+f')
+  const field = page.getByRole('textbox', { name: 'Find in this note' })
+  await expect(field).toBeFocused()
+  await expect(panel(page)).toHaveText('/')
+  await page.keyboard.type('qqq')
+  await page.keyboard.press('Enter')
+  await expect(content(page)).toBeFocused()
+  await expect(page.getByRole('status').filter({ hasText: 'No match' })).toHaveText('No match for “qqq”')
+  await expect(panel(page)).toHaveCount(0)
+
+  await page.keyboard.type('/(\n')
+  await expect(toast(page)).toContainText('Vim cannot read the pattern “(”')
+  await page.keyboard.type(':')
+  await expect(page.getByRole('textbox', { name: 'Command' })).toBeFocused()
+  await page.keyboard.type('frobnicate\n')
+  await expect(toast(page)).toHaveText('There is no command “:frobnicate”')
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test('Vim tells how much it copied from three lines on, and lists stay open', async ({ page }) => {
+  await open(page)
+  await put(page, '‸a\nb\nc\nd')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('yy3yy')
+  await expect(toast(page)).toHaveText('3 lines yanked')
+  await page.keyboard.type(':registers\n')
+  await expect(panel(page)).toContainText('Press ENTER')
+})

@@ -34,6 +34,7 @@ import { continueEquation, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
+import { plainMessages } from './vimMessages'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
 import { editorEvents } from '../core/events'
@@ -211,7 +212,9 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   }
   function attach(opened = true) {
     setMode(enabled ? 'normal' : 'text')
-    getCM(view)?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
+    const cm = getCM(view)
+    if (cm) plainMessages(cm)
+    cm?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
       setMode(subMode === 'blockwise' ? 'visual block' : mode),
     )
     report(view.state, opened)
