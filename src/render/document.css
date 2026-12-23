@@ -149,7 +149,10 @@ article > :first-child {
 :is(article, .live-block) li p {
   margin: 0.3em 0;
 }
+/* A formula reads from left to right, also inside Hebrew or Arabic. */
 :is(article, .live-block) .katex {
+  direction: ltr;
+  unicode-bidi: isolate;
   font-size: 1.07em;
   overflow-wrap: normal;
 }
