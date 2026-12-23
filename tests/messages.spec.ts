@@ -77,15 +77,22 @@ test('a full device never hides the message about the text that is missing', asy
 })
 
 test('the message about a conflict leads to the review', async ({ page }) => {
-  const github = repository({ 'Lemma.md': 'Zorn' })
+  const path = 'FunctionalAnalysis/Compact_operators_on_Hilbert_spaces.md'
+  const github = repository({ [path]: 'Zorn' })
   await github.install(page)
   await connect(page)
-  await openNote(page, 'Lemma.md')
+  await openNote(page, path)
   await page.keyboard.type('A here')
-  github.set('Lemma.md', 'Zorn there')
+  github.set(path, 'Zorn there')
   await page.keyboard.press('Control+s')
-  await expect(toast(page)).toContainText('Sync conflict in Lemma.md.')
-  await toast(page).getByRole('button', { name: 'Review' }).click()
+  await expect(toast(page)).toContainText(`Sync conflict in ${path}.`)
+  const review = toast(page).getByRole('button', { name: 'Review' })
+  // A long name leaves room for the button on a phone.
+  const { width, height } = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height })
+  await expect(review).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width, height })
+  await review.click()
   await expect(page.locator('.cm-merge-a')).toContainText('Zorn there')
   await expect(page.locator('.cm-merge-b')).toContainText('Zorn here')
 })

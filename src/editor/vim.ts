@@ -1,7 +1,7 @@
 import { getIndentUnit } from '@codemirror/language'
 import type { Transaction, TransactionSpec } from '@codemirror/state'
-import type { EditorView } from '@codemirror/view'
-import { getCM, Vim, type InsertModeChanges } from '@replit/codemirror-vim'
+import { runScopeHandlers, type Command, type EditorView } from '@codemirror/view'
+import { CodeMirror, getCM, Vim, type InsertModeChanges } from '@replit/codemirror-vim'
 
 /** Whether keys put text into the note: in insert mode, or with Vim off. */
 export function inserting(view: EditorView) {
@@ -60,6 +60,26 @@ const recorder = () => Vim.getVimGlobalState_().macroModeState
 /** Whether Vim repeats keys. Then each of them does just what it says. */
 export const repeating = () => recorder().isPlaying
 
+/** Do something that Vim shall not record. */
+function unrecorded<T>(run: () => T) {
+  const macro = recorder()
+  macro.isPlaying = true
+  try {
+    return run()
+  } finally {
+    macro.isPlaying = false
+  }
+}
+/** Tell Vim what a dot repeats. */
+function record(steps: InsertModeChanges['changes']) {
+  const { lastInsertModeChanges: last } = recorder()
+  // The cursor has moved since the last key, so a new edit starts here.
+  if (last.maybeReset) last.changes = []
+  last.maybeReset = false
+  last.changes.push(...steps)
+}
+const learns = (view: EditorView) => getCM(view)?.state.vim?.insertMode && !repeating()
+
 /**
  * Make an edit at the cursor that is more than typing, such as adding a
  * closing bracket. Vim only learns from plain typing what a dot repeats. It
@@ -67,17 +87,25 @@ export const repeating = () => recorder().isPlaying
  */
 export function edit(view: EditorView, spec: TransactionSpec, pressed = false) {
   const tr = view.state.update(spec)
-  if (!getCM(view)?.state.vim?.insertMode || repeating()) return view.dispatch(tr)
-  const macro = recorder()
-  macro.isPlaying = true
-  try {
-    view.dispatch(tr)
-  } finally {
-    macro.isPlaying = false
-  }
-  const { lastInsertModeChanges: last } = macro
-  // The cursor has moved since the last key, so a new edit starts here.
-  if (last.maybeReset) last.changes = []
-  last.maybeReset = false
-  last.changes.push(...steps(tr).slice(Number(pressed)))
+  if (!learns(view)) return view.dispatch(tr)
+  unrecorded(() => view.dispatch(tr))
+  record(steps(tr).slice(Number(pressed)))
 }
+
+// Vim can only repeat the keys in this table.
+CodeMirror.keys.Enter = ({ cm6 }: CodeMirror) =>
+  runScopeHandlers(cm6, new KeyboardEvent('keydown', { key: 'Enter' }), 'editor')
+
+/**
+ * Enter and Backspace add and remove the marks of a list, and change the
+ * numbers below. Vim would repeat all that as text, so let it press the key again.
+ */
+export const pressAgain =
+  (key: 'Enter' | 'Backspace', command: Command): Command =>
+  (view) => {
+    if (!learns(view)) return command(view)
+    const done = unrecorded(() => command(view))
+    // It records a Backspace itself.
+    if (done && key === 'Enter') record([new Vim.InsertModeKey(key, new KeyboardEvent('keydown'))])
+    return done
+  }

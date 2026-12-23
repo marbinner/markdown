@@ -19,7 +19,12 @@ import {
   indentWithTab,
   redo,
 } from '@codemirror/commands'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import {
+  deleteMarkupBackward,
+  insertNewlineContinueMarkup,
+  markdown,
+  markdownLanguage,
+} from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language'
 import { openSearchPanel, searchKeymap } from '@codemirror/search'
 import { languages } from './languages'
@@ -34,6 +39,7 @@ import { continueEquation, openLine } from './newLine'
 import { pointer } from './pointer'
 import { room } from './room'
 import { MarkdownView } from './view'
+import { pressAgain } from './vim'
 import { plainMessages } from './vimMessages'
 import { editorPosition } from '../core/editorContext'
 import { documentChange } from '../core/changes'
@@ -147,7 +153,18 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
           ...searchKeymap,
           indentWithTab,
         ]),
-        Prec.high(keymap.of([{ key: 'Enter', run: continueEquation }])),
+        Prec.high(
+          keymap.of([
+            {
+              key: 'Enter',
+              run: pressAgain(
+                'Enter',
+                (view) => continueEquation(view) || insertNewlineContinueMarkup(view),
+              ),
+            },
+            { key: 'Backspace', run: pressAgain('Backspace', deleteMarkupBackward) },
+          ]),
+        ),
         markdown({
           base: markdownLanguage,
           addKeymap: true,

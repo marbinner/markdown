@@ -14,7 +14,7 @@ const maxMacros = 2000
 function mathNotes() {
   const list = allMacros()
   return (
-    'Math is rendered by KaTeX, which supports much of LaTeX math but no packages. Write $…$ in a sentence and $$ on lines of their own around display math. If saving a note reports formulas that do not render, fix them right away.\n' +
+    'Math is rendered by KaTeX, which supports much of LaTeX math but no packages. Write $…$ in a sentence and $$ on lines of their own around display math. In a table, write | in a formula as anywhere else, since \\| is a double bar there, too. If saving a note reports formulas that do not render, fix them right away.\n' +
     (list
       ? 'The user has these macros. Do not assume others:\n' +
         (list.length > maxMacros

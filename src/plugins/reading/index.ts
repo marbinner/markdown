@@ -4,6 +4,7 @@ import { getCM, Vim } from '@replit/codemirror-vim'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { liveMode, renderAll } from '../../editor/live'
+import { longPress } from '../../editor/pointer'
 import { icon } from '../../ui/icons'
 import { fingers } from '../../ui/viewport'
 import { readingKeys } from './keys'
@@ -73,7 +74,7 @@ function follow(view: EditorView) {
   const { state, scrollDOM, contentDOM } = view
   const { empty, head } = state.selection.main
   const { top, bottom } = scrollDOM.getBoundingClientRect()
-  if (!empty || bottom <= top) return
+  if (!empty || bottom <= top || longPress(state)) return
   const here = view.lineBlockAt(head)
   const start = view.documentTop
   if (start + here.bottom > top && start + here.top < bottom) return

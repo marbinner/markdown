@@ -1,6 +1,11 @@
 import type { CodeMirror } from '@replit/codemirror-vim'
 import { notify } from '../ui/ui'
 
+function unreadable(typed: string) {
+  const pattern = typed ? `“${typed}”` : 'this pattern'
+  return `Vim cannot read ${pattern}. To find a sign such as (, * or \\, put a backslash before it.`
+}
+
 // What Vim says, in the words of this editor.
 const words: [RegExp, string][] = [
   [/ \(set nopcre .*\)$/, ''],
@@ -8,15 +13,23 @@ const words: [RegExp, string][] = [
   [/^Found 1 matches/, 'Found 1 match'],
   // The search is a regular expression with its flags, as in /limit/im.
   [/ for (?:pattern: )?\/(.*)\/[a-z]*$/s, ' for “$1”'],
-  [
-    /^Invalid regex: (.*)$/s,
-    'Vim cannot read the pattern “$1”. To find a sign such as ( or *, put a backslash before it.',
-  ],
+  [/^Invalid regex: (.*)$/s, unreadable('$1')],
+  [/^SyntaxError: .*$/s, unreadable('')],
   [/^Not an editor command "(.*)"$/s, 'There is no command “$1”'],
   // Vim itself reports three lines or more.
   [/^[12] lines yanked.*$/, ''],
   [/^Error: /, ''],
 ]
+
+/** Vim throws a pattern that it cannot read. The field with the pattern has to close. */
+function understand(run: () => void, text: string) {
+  try {
+    run()
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    notify(unreadable(text))
+  }
+}
 
 const prompts: Record<string, string> = {
   '/': 'Find in this note',
@@ -35,6 +48,11 @@ export function plainMessages(cm: CodeMirror) {
     // Lists, such as the one of :registers, need more room and time.
     if (!options.duration || said.includes('\n')) return show(template, options)
     const message = words.reduce((text, [vim, plain]) => text.replace(vim, plain), said)
+    if (message && document.querySelector('#toast button')) {
+      // The message with a button is still of use.
+      template.textContent = message
+      return show(template, options)
+    }
     if (message) notify(message)
     return () => {}
   }
@@ -48,6 +66,6 @@ export function plainMessages(cm: CodeMirror) {
       // The hint says which kind of regular expressions Vim uses.
       template.children[1]?.remove()
     }
-    return ask(template, callback, options)
+    return ask(template, (text: string) => understand(() => callback?.(text), text), options)
   }
 }

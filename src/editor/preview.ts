@@ -161,12 +161,12 @@ export function preview(view: EditorView, current: () => Note, notes: () => Note
     await Promise.all([renderFences(blocks), readOthers(blocks, path, beside)])
     return drawing(markup(blocks, answersFor(blocks, path, beside)), links)
   }
-  /** What the references in a text of its own show. This can take a moment. */
-  async function references(blocks: readonly Block[]) {
+  /** What the references in a text of its own show, `beside` the note it is about. This can take a moment. */
+  async function references(blocks: readonly Block[], beside?: string) {
     const names = outsideLabels(blocks)
     await (ahead ??= readAhead(notes()))
-    await others.update(names, '')
-    return others.answers(names, '')
+    await others.update(names, '', beside)
+    return others.answers(names, '', beside)
   }
   let printed: HTMLElement | undefined
   window.addEventListener('beforeprint', () => {

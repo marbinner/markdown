@@ -4,15 +4,15 @@
 
 Write Markdown in the center of the window. In **live view**, the paragraph under the cursor shows its source. Move to another paragraph to see the formatting. Click a word, formula or image in rendered text to edit it at that exact place. Drag over rendered text to select it. Copying gives you the Markdown.
 
-| To do this | In the bottom bar | Press |
-| --- | --- | --- |
-| Find any command | Keyboard icon | **Ctrl P** |
-| Open or create a note | Magnifying glass, or the name of the note | **Ctrl O** |
-| See all your notes | Panel icon on the left | **Ctrl B** |
-| Change the text size or the view | Notebook icon | |
-| Ask the notebook agent | Keyboard icon, then **Agent chat** | **Ctrl K** |
-| Edit settings | Gear | **Ctrl ,** |
-| Back up to GitHub | Person icon | |
+| To do this                       | In the bottom bar                         | Press      |
+| -------------------------------- | ----------------------------------------- | ---------- |
+| Find any command                 | Keyboard icon                             | **Ctrl P** |
+| Open or create a note            | Magnifying glass, or the name of the note | **Ctrl O** |
+| See all your notes               | Panel icon on the left                    | **Ctrl B** |
+| Change the text size or the view | Notebook icon                             |            |
+| Ask the notebook agent           | Keyboard icon, then **Agent chat**        | **Ctrl K** |
+| Edit settings                    | Gear                                      | **Ctrl ,** |
+| Back up to GitHub                | Person icon                               |            |
 
 Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to download all of them as a ZIP or to connect GitHub. **Synced** means that GitHub has them, too.
 
@@ -34,24 +34,24 @@ To open this guide again, find **Editor guide** among the commands or type `/gui
 
 Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save with **Ctrl S**. The layout menu has sliders for text size and column width. Preferences stay in this browser. Use **Download** and **Import** to move them between profiles. **Defaults** and **Import** fill the form for review before you save.
 
-| Setting | Values |
-| --- | --- |
-| `fontSize` | 11–28 px, default 15. Scales source, prose and math. |
-| `editorWidth` | 320–3200 px, default 820. The column shrinks to fit the window. |
-| `alignment` | `left`, `center` or `right` |
-| `theme` | `system`, `light` or `dark` |
-| `layout` | `live` for previews or `editor` for source |
-| `lineNumbers` | `relative`, `absolute` or `off`. With `relative`, the default, the cursor line shows its number and other lines show their distance from it. Without Vim, all lines show their number. Starts off on touch devices. |
-| `numbered` | Number headings and display equations in every note. On by default. |
-| `vim` | Enable Vim commands. Starts on for desktop and off for touch-first devices. |
-| `wrap` | Wrap long source lines |
-| `sidebar` | Show the file browser |
-| `outline` | Show the heading outline on desktop |
-| `keys` | Vim shortcuts after Space. See Shortcuts. |
-| `macros` | One TeX definition per string. See Writing. |
-| `agent.model` | OpenRouter model ID with tool support. Use `/model` in chat to pick one from a list. |
-| `agent.imageModel` | Another model just for messages with images and for Photo to LaTeX. Leave it empty to use the same one. Use `/image-model` in chat to pick one from a list. |
-| `agent.instructions` | Personal guidance for future replies and edits |
+| Setting              | Values                                                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fontSize`           | 11–28 px, default 15. Scales source, prose and math.                                                                                                                                                                |
+| `editorWidth`        | 320–3200 px, default 820. The column shrinks to fit the window.                                                                                                                                                     |
+| `alignment`          | `left`, `center` or `right`                                                                                                                                                                                         |
+| `theme`              | `system`, `light` or `dark`                                                                                                                                                                                         |
+| `layout`             | `live` for previews or `editor` for source                                                                                                                                                                          |
+| `lineNumbers`        | `relative`, `absolute` or `off`. With `relative`, the default, the cursor line shows its number and other lines show their distance from it. Without Vim, all lines show their number. Starts off on touch devices. |
+| `numbered`           | Number headings and display equations in every note. On by default.                                                                                                                                                 |
+| `vim`                | Enable Vim commands. Starts on for desktop and off for touch-first devices.                                                                                                                                         |
+| `wrap`               | Wrap long source lines                                                                                                                                                                                              |
+| `sidebar`            | Show the file browser                                                                                                                                                                                               |
+| `outline`            | Show the heading outline on desktop                                                                                                                                                                                 |
+| `keys`               | Vim shortcuts after Space. See Shortcuts.                                                                                                                                                                           |
+| `macros`             | One TeX definition per string. See Writing.                                                                                                                                                                         |
+| `agent.model`        | OpenRouter model ID with tool support. Use `/model` in chat to pick one from a list.                                                                                                                                |
+| `agent.imageModel`   | Another model just for messages with images and for Photo to LaTeX. Leave it empty to use the same one. Use `/image-model` in chat to pick one from a list.                                                         |
+| `agent.instructions` | Personal guidance for future replies and edits                                                                                                                                                                      |
 
 Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long lines and set the width to 940 pixels.” The agent can read your preferences and update individual settings. You review changes to the agent model or personal instructions before they take effect. It reports if the browser cannot save them. Use `/undo-settings` in the same chat tab to revert the last update before reloading.
 
@@ -59,28 +59,28 @@ Use `true` or `false` for switches. For example, ask “Use dark mode, wrap long
 
 Extra features are plugins that you can turn on and off. Type `:plugins` or search for “plugins” with **Ctrl P**. Changes apply right away and stay in this browser. The `plugins` field in `config.json` holds the same switches.
 
-| Plugin | What it adds |
-| --- | --- |
-| Document outline | The headings of the note beside the text |
-| Math editing | Formula colors in the source and a preview while you type |
-| Fast math typing | Suggestions for TeX commands, environments and labels, closing marks, **Tab** through arguments and the Vim text objects `i$` and `a$` |
-| Macros note | TeX macros from the note `Macros.md`, opened with `:macros` |
-| Theorems and notes | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one |
-| Task lists | Boxes to tick in lists, and `:check` |
-| Front matter | Shows the fields at the start of a note in small print and leaves them out of exports |
-| Links between notes | Suggestions for notes, headings and labels, following links and `:backlinks` |
-| Link previews | A card with the theorem, equation or note behind a link while the mouse rests on it |
-| Comments | What the agent has to say about a passage, next to it. Comments never change the note |
-| Reading view | The whole note as finished text that cannot change by accident, with `:reading` |
-| Smart paste | Embedded images when you paste or drop them, links from pasted addresses, and `:image` |
-| Photo to LaTeX | `:transcribe` writes down in your note what a photo of handwriting or print says, as text and formulas |
-| Keys above the keyboard | Keys for math, lists, links, photos and undo while you write. On from the start on phones and tablets |
-| Templates | `:template` inserts a note from the Templates folder and fills in the date, title and selection |
-| Daily notes | `:daily` opens a note for today |
-| Review cards | `:review` asks you the definitions and theorems of the notes you choose, just before you forget them |
-| Diagram examples | `:diagram` inserts a starter to edit |
-| Word count | The length of the note in the bottom bar |
-| Spelling | Your browser’s spelling checker. On a phone, the keyboard may also correct sentences, but not math or code. Off until you turn it on |
+| Plugin                  | What it adds                                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Document outline        | The headings of the note beside the text                                                                                               |
+| Math editing            | Formula colors in the source and a preview while you type                                                                              |
+| Fast math typing        | Suggestions for TeX commands, environments and labels, closing marks, **Tab** through arguments and the Vim text objects `i$` and `a$` |
+| Macros note             | TeX macros from the note `Macros.md`, opened with `:macros`                                                                            |
+| Theorems and notes      | Blocks for theorems, proofs, definitions and notes. `:theorem` inserts one                                                             |
+| Task lists              | Boxes to tick in lists, and `:check`                                                                                                   |
+| Front matter            | Shows the fields at the start of a note in small print and leaves them out of exports                                                  |
+| Links between notes     | Suggestions for notes, headings and labels, following links and `:backlinks`                                                           |
+| Link previews           | A card with the theorem, equation or note behind a link while the mouse rests on it                                                    |
+| Comments                | What the agent has to say about a passage, next to it. Comments never change the note                                                  |
+| Reading view            | The whole note as finished text that cannot change by accident, with `:reading`                                                        |
+| Smart paste             | Embedded images when you paste or drop them, links from pasted addresses, and `:image`                                                 |
+| Photo to LaTeX          | `:transcribe` writes down in your note what a photo of handwriting or print says, as text and formulas                                 |
+| Keys above the keyboard | Keys for math, lists, links, photos and undo while you write. On from the start on phones and tablets                                  |
+| Templates               | `:template` inserts a note from the Templates folder and fills in the date, title and selection                                        |
+| Daily notes             | `:daily` opens a note for today                                                                                                        |
+| Review cards            | `:review` asks you the definitions and theorems of the notes you choose, just before you forget them                                   |
+| Diagram examples        | `:diagram` inserts a starter to edit                                                                                                   |
+| Word count              | The length of the note in the bottom bar                                                                                               |
+| Spelling                | Your browser’s spelling checker. On a phone, the keyboard may also correct sentences, but not math or code. Off until you turn it on   |
 
 Turning off a plugin never changes your notes. Math and diagrams still render. Theorem blocks, task boxes and front matter show as ordinary Markdown until you turn their plugin on again.
 
@@ -90,53 +90,53 @@ Use **Cmd** instead of **Ctrl** on a Mac. **Ctrl P** lists all commands and thei
 
 Describe what you want in your own words. Try “make the text bigger”, “equation numbers”, “find in all files” or “download as PDF”. Search works offline and accepts partial words, different word orders and small typos. The result shows the command that **Enter** will run. A toggle switches the current setting.
 
-| Action | Shortcut | Default Vim keys |
-| --- | --- | --- |
-| Commands | Ctrl P | Space p |
-| Open or create a note | Ctrl O | Space o or Space s |
-| New note, previous note | | Space n, Space b |
-| Rename or move, delete | | Space r, Space d |
-| Undo the last move or deletion | | Space u |
-| Rename, delete or export the folder of this note | | `:rename folder`, `:remove folder`, `:export folder` |
-| Rename, delete, new note or menu in the file browser | F2, Del | `r`, `d`, `n`, `m` |
-| Delete the highlighted note in the file picker | Ctrl D | |
-| Search in all notes | Ctrl Shift F | Space fg |
-| Find in this note | Ctrl F | `/`, then `n` or `N` |
-| Find and replace | Ctrl F with Vim off | `:search` |
-| Back or forward | Alt ← or Alt → | `:back` or `:forward` |
-| Follow a link or reference | Ctrl and a click | `gf` |
-| Preview a link or reference | Rest the mouse on it | `K` |
-| Notes that link here | | `:backlinks` |
-| File browser | Ctrl B | Space e |
-| Heading outline | Ctrl Shift O | Space m |
-| Leave the text, for example for the button in a message | Esc, then Tab | Esc, then Shift Tab if the file browser is open |
-| Previous or next heading, with the outline open | Alt ↑ or Alt ↓ | |
-| Agent, agent trace | Ctrl K, Ctrl Shift Enter | Space a, `:trace` |
-| Check this proof | | Space vp or `:checkproof` |
-| Next or previous comment | | `]c` or `[c` |
-| Open the comment at the cursor, or the nearest one | Ctrl . | Space vc or `:comment` |
-| Accept or dismiss a comment | `a` or `d` on its card | Space vy, Space vx |
-| Dismiss all comments in this note | | `:comment clear` |
-| Save and sync | Ctrl S | Space w or `:w` |
-| Import, export, copy Markdown | | Space i, Space x, Space y |
-| Recover an earlier copy, review conflicts | | `:recover`, `:conflicts` |
-| GitHub account, version history, repository | | Space g, Space h, `:repo` |
-| Settings, theme | Ctrl , | Space c, Space t |
-| Reading view | Ctrl Shift E | Space vr or `:reading` |
-| Live view, numbered mode | | Space vl, Space vn |
-| Move the writing column | | Space va, `:left`, `:center` or `:right` |
-| Line numbers | | `:numbers` |
-| Tick or clear a task | | Space k or `:check` |
-| Insert a theorem, diagram or template | | `:theorem`, `:diagram`, `:template` |
-| Insert an image | | `:image` |
-| Photo to LaTeX | | `:transcribe` or `:ocr` |
-| Today’s note, TeX macros | | `:daily`, `:macros` |
-| Review your cards | | Space q or `:review` |
-| Add this note, block or folder to review, or take it out | | `:review note`, `:review block`, `:review folder` |
-| Copy a problem report | | `:report` |
-| Zoom out or in | | Space - or Space + |
-| Narrow or widen | | Space [ or Space ] |
-| Reset width and zoom | | Space 0 |
+| Action                                                   | Shortcut                 | Default Vim keys                                     |
+| -------------------------------------------------------- | ------------------------ | ---------------------------------------------------- |
+| Commands                                                 | Ctrl P                   | Space p                                              |
+| Open or create a note                                    | Ctrl O                   | Space o or Space s                                   |
+| New note, previous note                                  |                          | Space n, Space b                                     |
+| Rename or move, delete                                   |                          | Space r, Space d                                     |
+| Undo the last move or deletion                           |                          | Space u                                              |
+| Rename, delete or export the folder of this note         |                          | `:rename folder`, `:remove folder`, `:export folder` |
+| Rename, delete, new note or menu in the file browser     | F2, Del                  | `r`, `d`, `n`, `m`                                   |
+| Delete the highlighted note in the file picker           | Ctrl D                   |                                                      |
+| Search in all notes                                      | Ctrl Shift F             | Space fg                                             |
+| Find in this note                                        | Ctrl F                   | `/`, then `n` or `N`                                 |
+| Find and replace                                         | Ctrl F with Vim off      | `:search`                                            |
+| Back or forward                                          | Alt ← or Alt →           | `:back` or `:forward`                                |
+| Follow a link or reference                               | Ctrl and a click         | `gf`                                                 |
+| Preview a link or reference                              | Rest the mouse on it     | `K`                                                  |
+| Notes that link here                                     |                          | `:backlinks`                                         |
+| File browser                                             | Ctrl B                   | Space e                                              |
+| Heading outline                                          | Ctrl Shift O             | Space m                                              |
+| Leave the text, for example for the button in a message  | Esc, then Tab            | Esc, then Shift Tab if the file browser is open      |
+| Previous or next heading, with the outline open          | Alt ↑ or Alt ↓           |                                                      |
+| Agent, agent trace                                       | Ctrl K, Ctrl Shift Enter | Space a, `:trace`                                    |
+| Check this proof                                         |                          | Space vp or `:checkproof`                            |
+| Next or previous comment                                 |                          | `]c` or `[c`                                         |
+| Open the comment at the cursor, or the nearest one       | Ctrl .                   | Space vc or `:comment`                               |
+| Accept or dismiss a comment                              | `a` or `d` on its card   | Space vy, Space vx                                   |
+| Dismiss all comments in this note                        |                          | `:comment clear`                                     |
+| Save and sync                                            | Ctrl S                   | Space w or `:w`                                      |
+| Import, export, copy Markdown                            |                          | Space i, Space x, Space y                            |
+| Recover an earlier copy, review conflicts                |                          | `:recover`, `:conflicts`                             |
+| GitHub account, version history, repository              |                          | Space g, Space h, `:repo`                            |
+| Settings, theme                                          | Ctrl ,                   | Space c, Space t                                     |
+| Reading view                                             | Ctrl Shift E             | Space vr or `:reading`                               |
+| Live view, numbered mode                                 |                          | Space vl, Space vn                                   |
+| Move the writing column                                  |                          | Space va, `:left`, `:center` or `:right`             |
+| Line numbers                                             |                          | `:numbers`                                           |
+| Tick or clear a task                                     |                          | Space k or `:check`                                  |
+| Insert a theorem, diagram or template                    |                          | `:theorem`, `:diagram`, `:template`                  |
+| Insert an image                                          |                          | `:image`                                             |
+| Photo to LaTeX                                           |                          | `:transcribe` or `:ocr`                              |
+| Today’s note, TeX macros                                 |                          | `:daily`, `:macros`                                  |
+| Review your cards                                        |                          | Space q or `:review`                                 |
+| Add this note, block or folder to review, or take it out |                          | `:review note`, `:review block`, `:review folder`    |
+| Copy a problem report                                    |                          | `:report`                                            |
+| Zoom out or in                                           |                          | Space - or Space +                                   |
+| Narrow or widen                                          |                          | Space [ or Space ]                                   |
+| Reset width and zoom                                     |                          | Space 0                                              |
 
 With Vim on, **Ctrl F** opens the same search as `/`. Enter a pattern and press **Enter**. Use `n` for the next match and `N` for the previous one. For replacements, type `:search` or choose **Find and replace in this note** from the command palette. With Vim off, **Ctrl F** opens find and replace directly. The panel counts the matches as you type. It can match case, whole words or a regular expression.
 
@@ -152,22 +152,22 @@ Press **Esc** first, then Space and the mapped keys in order. In `keys`, set `"o
 
 **The basics**
 
-| To get | Write |
-| --- | --- |
-| A heading | `# Chapter`, `## Section` or `### Part` |
-| **Bold** and *italic* text | `**bold**` and `*italic*` |
-| A list | `- First` and `- Second` on lines of their own, or `1. First` with numbers |
-| A task | `- [ ] Read chapter 3` |
-| A link | `[Fatou](Measure.md)` to a note, or `[arXiv](https://arxiv.org)` |
-| A formula | `$x^2$` in a sentence |
-| Code | `` `x = 1` `` in a sentence, or lines between two lines with ```` ``` ```` |
+| To get                     | Write                                                                      |
+| -------------------------- | -------------------------------------------------------------------------- |
+| A heading                  | `# Chapter`, `## Section` or `### Part`                                    |
+| **Bold** and _italic_ text | `**bold**` and `*italic*`                                                  |
+| A list                     | `- First` and `- Second` on lines of their own, or `1. First` with numbers |
+| A task                     | `- [ ] Read chapter 3`                                                     |
+| A link                     | `[Fatou](Measure.md)` to a note, or `[arXiv](https://arxiv.org)`           |
+| A formula                  | `$x^2$` in a sentence                                                      |
+| Code                       | `` `x = 1` `` in a sentence, or lines between two lines with ` ``` `       |
 
 A blank line starts a new paragraph. A table has a line for each row, and dashes below the first:
 
 ```markdown
 | Space | Complete |
-| --- | --- |
-| $L^2$ | Yes |
+| ----- | -------- |
+| $L^2$ | Yes      |
 ```
 
 **Math**
@@ -176,7 +176,7 @@ Type `$x^2$` or `\(x^2\)` in a sentence. In live view a small box shows all the 
 
 The preview stays while you type `align`, `cases`, matrices and other environments, also in lists and quotes. A small square marks what is still missing, and guesses stay out of your note. If something is wrong, a short message such as “Unknown command `\foo`” appears at the preview. In finished text, point at the red source to see the reason.
 
-For a commutative diagram, use the environment `CD` in a display equation. `@>f>>` is an arrow to the right with the name *f*, and `@VgVV` one down. `@.` stands for no arrow.
+For a commutative diagram, use the environment `CD` in a display equation. `@>f>>` is an arrow to the right with the name _f_, and `@VgVV` one down. `@.` stands for no arrow.
 
 ```tex
 \begin{CD}
@@ -250,7 +250,7 @@ By Theorem \ref{thm:fatou}, ...
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
 - Paste an image or drop it on the note to embed it. `:image` chooses one from your device, and on a phone you can also pick a photo. Large images are saved smaller, with the longest side at 1,600 pixels. Location data and other camera details are removed from photos. GIFs, other animated images and small images without such details stay as they are.
 - To turn a page into text instead, use `:transcribe` or search for **Photo to LaTeX**. Choose your photos, paste them, or use the copied image. Choose several at once to have them read as pages, in order. The text appears where your cursor was, even if you write on or open another note meanwhile. The row at the bottom shows the progress and lets you stop. Anything the model could not read is marked with `[?]`. Compare the result with the page. Tick **Keep the photo below the text** to have both. This needs an OpenRouter key and a model that reads images.
-- Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|` there. Formulas in a table can contain `|` as usual.
+- Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|` there. Formulas in a table can contain `|` as usual, and `\|` is a double bar there, too.
 - In the source, an embedded image shows as a short label such as **PNG, 92 KB**. The cursor steps over it like a single character, and one **x** or **Backspace** deletes it. The picture stays below the line while you edit.
 - Images on other websites stay hidden, so that opening a note never contacts them.
 - Add a language name such as `python`, `rust`, `sql` or `bash` to a code fence for highlighting.
@@ -268,7 +268,7 @@ A row of keys stands above the on-screen keyboard while you write. It has undo a
 
 **Find or create**
 
-Press **Ctrl O** and type a few words from the folder, name or text of a note, in any order. For example, “converse spectral” finds the line about the converse in *Spectral theorem*. You can leave out accents, and names also match abbreviations and small typos. Among equal matches, notes you opened recently come first. Press **Enter** to open the selected note at the match.
+Press **Ctrl O** and type a few words from the folder, name or text of a note, in any order. For example, “converse spectral” finds the line about the converse in _Spectral theorem_. You can leave out accents, and names also match abbreviations and small typos. Among equal matches, notes you opened recently come first. Press **Enter** to open the selected note at the match.
 
 Before you type, the picker lists recent notes. **Space s** and **Enter** take you back to the last one. If nothing else matches, a few letters are enough, so `qntm fld` finds “quantum field”.
 
@@ -286,7 +286,7 @@ Right-click a note or folder, press and hold it on a touch screen, or use the **
 
 **Move and undo**
 
-To move a note or folder, drag it onto another folder with the mouse, or rename it and type a path such as `Archive/2026/Groups`. All notes in a folder move together and links keep working. A move never replaces a note with the same name. If the other folder already has notes, the editor asks before it merges the two.
+To move a note or folder, drag it onto another folder with the mouse, or rename it and change the whole path, as in `Archive/2026/Groups`. Typing right away replaces only the name. All notes in a folder move together and links keep working. A move never replaces a note with the same name. If the other folder already has notes, the editor asks before it merges the two.
 
 After you move or delete something, choose **Undo** in the message or press **Space u** to take it back. This covers the last move or deletion until you reload the page. After that, use **Recover notes and drafts** for deleted notes.
 
@@ -346,7 +346,7 @@ Each note the agent changes appears in chat as a short diff. Click the note name
 
 Place the cursor in a proof and choose **Check this proof** with **Ctrl P**, press **Space vp** or type `/check-proof` in chat. The agent goes through the proof step by step, looks up definitions and earlier results in your notes, and leaves a comment next to each passage where it found something. The answer in chat is a short verdict.
 
-It checks the selected text if there is any, or else the proof at the cursor together with the statement it proves, or else the section. Add what you want to know after the command, as in `:checkproof Is the bound sharp?` The agent cannot change your notes or settings during a check. It can be wrong, so read its comments as you would those of a colleague.
+It checks the selected text if there is any, or else the proof at the cursor together with the statement it proves, or else the section. Add what you want to know after the command, as in `/check-proof Is the bound sharp?` in chat or, with Vim, `:checkproof Is the bound sharp?` The agent cannot change your notes or settings during a check. It can be wrong, so read its comments as you would those of a colleague.
 
 To change what the agent looks for, choose **Change how proofs are checked** with **Ctrl P**. This opens the note `Prompts/Check proof.md`. Delete it to go back to the original.
 
@@ -372,23 +372,23 @@ Keep prompts you use often as notes in a `Prompts` folder. Type `/` in chat to f
 
 With Vim on, you can also start a message from the editor. Type `:agent` followed by your text, and it waits in the message box. Select text first to include it.
 
-| Chat command | What it does |
-| --- | --- |
-| `/check-proof` | Check the selected text, or the proof or section at the cursor, and comment on it |
-| `/guide` | Open this guide locally |
-| `/context` | Preview nearby text and recent edits locally |
-| `/undo-settings` | Revert the last agent settings update in this tab |
-| `/undo` | Reverse the last run that edited or commented on notes. Notes you changed since stay as they are and are listed. |
-| `/model` | Choose a model by name, context size and price |
-| `/image-model` | Choose a model for images |
-| `/instructions` | Edit your personal instructions |
-| `/usage` | Review token use and cost |
-| `/trace` | Inspect model requests and tool results |
-| `/search` | Search this conversation |
-| `/help` | Show the keys that work in chat |
-| `/compact` | Summarize older messages |
-| `/clear` | Choose **Clear chat** to erase the conversation, trace and agent undo history in this browser. Open chat windows clear immediately. Your notes stay unchanged. |
-| `/key` or `/forget` | Change or remove the browser key |
+| Chat command        | What it does                                                                                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/check-proof`      | Check the selected text, or the proof or section at the cursor, and comment on it                                                                              |
+| `/guide`            | Open this guide locally                                                                                                                                        |
+| `/context`          | Preview nearby text and recent edits locally                                                                                                                   |
+| `/undo-settings`    | Revert the last agent settings update in this tab                                                                                                              |
+| `/undo`             | Reverse the last run that edited or commented on notes. Notes you changed since stay as they are and are listed.                                               |
+| `/model`            | Choose a model by name, context size and price                                                                                                                 |
+| `/image-model`      | Choose a model for images                                                                                                                                      |
+| `/instructions`     | Edit your personal instructions                                                                                                                                |
+| `/usage`            | Review token use and cost                                                                                                                                      |
+| `/trace`            | Inspect model requests and tool results                                                                                                                        |
+| `/search`           | Search this conversation                                                                                                                                       |
+| `/help`             | Show the keys that work in chat                                                                                                                                |
+| `/compact`          | Summarize older messages                                                                                                                                       |
+| `/clear`            | Choose **Clear chat** to erase the conversation, trace and agent undo history in this browser. Open chat windows clear immediately. Your notes stay unchanged. |
+| `/key` or `/forget` | Change or remove the browser key                                                                                                                               |
 
 Long chats are summarized to keep them affordable, at about 65,000 tokens or earlier for smaller models. The agent then works from the summary and can read your notes again. Your full conversation stays in this browser.
 
@@ -414,16 +414,16 @@ const stop = editor.subscribe((event) => {
 
 Every event has a `type`, a schema `version`, a per-tab `sequence` number and a `time` in milliseconds since the Unix epoch. Listeners run synchronously. Keep them short and move heavy work to a worker. The stream has no replay or network transport. Events can include private note paths. They omit note text, selection text, setting values, chat messages and credentials.
 
-| Event | Data |
-| --- | --- |
-| `note.opened` | Active note and cursor after opening a buffer or changing its path |
-| `selection.changed` | Current position after moving, selecting or editing |
-| `mode.changed` | Note `path` and editing `mode` |
-| `document.changed` | Active note `path`, `origin`, `from`, `to`, `rangeCount`, `inserted`, `removed` and resulting `length` |
-| `macros.changed` | Plugins changed the TeX macros in use, for example after an edit to `Macros.md`. No other data. |
-| `note.persisted` | Local save of changed note data, here or in another window, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
-| `notes.moved` | Notes were renamed or moved in this window. `moves` lists the old and new path of each. |
-| `settings.changed` | Changed top-level `fields`, `origin` (user or agent) and whether the browser `saved` them |
+| Event               | Data                                                                                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `note.opened`       | Active note and cursor after opening a buffer or changing its path                                                                                              |
+| `selection.changed` | Current position after moving, selecting or editing                                                                                                             |
+| `mode.changed`      | Note `path` and editing `mode`                                                                                                                                  |
+| `document.changed`  | Active note `path`, `origin`, `from`, `to`, `rangeCount`, `inserted`, `removed` and resulting `length`                                                          |
+| `macros.changed`    | Plugins changed the TeX macros in use, for example after an edit to `Macros.md`. No other data.                                                                 |
+| `note.persisted`    | Local save of changed note data, here or in another window, with `path`, `deleted` and `dirty`. Cursor-only saves are skipped. A dirty note still needs backup. |
+| `notes.moved`       | Notes were renamed or moved in this window. `moves` lists the old and new path of each.                                                                         |
+| `settings.changed`  | Changed top-level `fields`, `origin` (user or agent) and whether the browser `saved` them                                                                       |
 
 A position contains `path`, `mode`, `line`, `column`, `offset`, `rangeCount` and optional selected `lines`. Lines and columns start at 1. Offsets and lengths count UTF-16 code units in Markdown with LF line endings. Offsets start at 0.
 

@@ -1,4 +1,4 @@
-import type { Message } from '@earendil-works/pi-ai'
+import type { Message, UserMessage } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
 import { allMacros } from '../core/macros'
 import { activePlugins } from '../core/syntax'
@@ -7,7 +7,7 @@ import { workingLinks } from '../editor/drawing'
 import { fillOutside, type Elsewhere } from '../render/equations'
 import { documentRenderer, type Block } from '../render/render'
 import { traceChannel } from '../notebook/store'
-import { plain, promptText, reasoning } from './context'
+import { plain, promptText, readEditorContext, reasoning } from './context'
 import { createProgress } from './progress'
 import { changeCard, changedLines } from './changeCard'
 import { explain, refused } from './errors'
@@ -123,10 +123,10 @@ function spoken(reply: HTMLElement) {
 
 type Actions = {
   openChange: (change: Change | Remark) => void
-  /** Open what a link in an answer leads to, unless that is in the answer itself. */
-  openLink: (href: string) => void
-  /** Find out what references to the notes show. */
-  references: (blocks: readonly Block[]) => Promise<Elsewhere>
+  /** Open what a link in a text `about` a note leads to, unless that is in the text itself. */
+  openLink: (href: string, about?: string) => void
+  /** Find out what references to the notes show there. */
+  references: (blocks: readonly Block[], about?: string) => Promise<Elsewhere>
 }
 type Call = { row: HTMLElement; path: unknown; result: (value: string, failed: boolean) => void }
 
@@ -194,11 +194,20 @@ export function createTranscript(
     return row
   }
   /** What references showed last. They go on showing it while the notes are asked again. */
-  let known: Elsewhere = new Map()
+  const known = new Map<string | undefined, Elsewhere>()
   /** Done when the references of the last text show what they mean. */
   let asking = Promise.resolve()
-  function drawText(text: string) {
+  let question: UserMessage | undefined
+  /** The note that was open when someone asked. The answer is about that one. */
+  function asked() {
+    const [first] = question?.content ?? []
+    return typeof first === 'object' && first.type === 'text'
+      ? readEditorContext(first.text)?.path
+      : undefined
+  }
+  function drawText(text: string, about = asked()) {
     const article = document.createElement('article')
+    article.dataset.about = about ?? ''
     let blocks: Block[]
     try {
       blocks = render({ text, ...rules })
@@ -210,13 +219,13 @@ export function createTranscript(
       article.innerHTML = blocks.map((block) => fillOutside(block, answers).html).join('')
       workingLinks(article)
     }
-    fill(known)
+    fill(known.get(about) ?? new Map())
     if (!blocks.some(({ outside }) => outside)) return article
     // A reference is not missing before the notes have been asked.
     article.ariaBusy = 'true'
-    asking = references(blocks)
+    asking = references(blocks, about)
       .then((answers) => {
-        known = new Map([...known, ...answers])
+        known.set(about, new Map([...(known.get(about) ?? []), ...answers]))
         keepLine(article, () => fill(answers))
       })
       .catch((error) => logProblem('References in chat could not be read', error))
@@ -232,14 +241,16 @@ export function createTranscript(
       href.startsWith('#') &&
       link.closest('article')!.querySelector(`[id="${CSS.escape(href.slice(1))}"]`)
     if (near) near.scrollIntoView({ block: 'nearest' })
-    else openLink(href)
+    else openLink(href, link.closest('article')!.dataset.about || undefined)
   }
   // A saved change takes the place of the call that asked for it. Of the result
   // only a failure or a report about formulas is news.
   function drawChange(change: Change | Remark) {
     const open = () => openChange(change)
     const card =
-      change.kind === 'comment' ? remarkCard(change, drawText, open) : changeCard(change, open)
+      change.kind === 'comment'
+        ? remarkCard(change, (text) => drawText(text, change.path), open)
+        : changeCard(change, open)
     const call = [...calls.values()].find(
       ({ path }) => typeof path === 'string' && cleanPath(path) === change.path,
     )
@@ -285,6 +296,7 @@ export function createTranscript(
     }
     const m = entry.message
     if (m.role === 'user') {
+      question = m
       const row = element('div', promptText(m), 'chat-user')
       const pictures = picturesOf(m)
       if (pictures.length) row.prepend(drawPictures(pictures.map(({ thumb }) => thumb)))
@@ -336,6 +348,7 @@ export function createTranscript(
   }
   function draw() {
     calls.clear()
+    question = undefined
     transcript.replaceChildren()
     const query = search.value.trim().toLowerCase()
     const visible = log.filter(inChat)
@@ -349,7 +362,12 @@ export function createTranscript(
       older.onclick = loadEarlier
       transcript.append(older)
     }
-    for (const entry of entries.slice(-shown)) append(entry)
+    const drawn = new Set(entries.slice(-shown))
+    for (const entry of visible) {
+      if (drawn.has(entry)) append(entry)
+      // Its answer can show without it.
+      else if (entry.kind === 'message' && entry.message.role === 'user') question = entry.message
+    }
   }
   function toggleSearch(enabled: boolean) {
     if (enabled && searchBox.hidden) beforeSearch = position()

@@ -78,3 +78,6 @@ footer:has(~ .bar:not([hidden])) {
 #app:has(> .bar:not([hidden]) ~ .bar:not([hidden])) ~ #toast {
   margin-bottom: 92px;
 }
+#app:has(.cm-vim-panel) ~ #toast {
+  margin-bottom: 30px;
+}

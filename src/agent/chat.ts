@@ -149,7 +149,7 @@ export async function createChat(host: Host) {
       const text = host.notes.get(change.path)?.text ?? ''
       host.openNote(change.path, changedLine(changedLines(change), change.after, text))
     },
-    openLink: (href) => follow(host, href),
+    openLink: (href, about) => follow(host, href, about),
     references: host.references,
   })
   const { recorded, toggleSearch, searchBox, progress } = transcript

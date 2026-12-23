@@ -143,7 +143,7 @@ test('a click or Enter follows links and references, and back returns', async ({
   await upload(page, 'Long', long)
   await content(page).focus()
   await page.keyboard.press('Control+Shift+E')
-  await page.getByText('the other note').click()
+  await page.getByRole('link', { name: 'the other note' }).click()
   await expect(filename(page)).toHaveText('Other.md')
   await expect(reading(page)).toBeVisible()
   const back = page.getByRole('button', { name: 'Go back' })
@@ -319,6 +319,42 @@ test.describe('on a phone', () => {
     await page.getByText('Paragraph 1 about').tap()
     await expect(page.locator('.cm-activeLine')).toContainText('Paragraph 1 about $x_{1}$.')
     await expect(page.locator('#touch-keys')).toBeVisible()
+  })
+
+  test('a long press keeps its selection while the editor works', async ({ page }) => {
+    const selected = () => page.evaluate(() => getSelection()!.toString())
+    const paragraph = (n: number) => page.getByText(`Paragraph ${n} about`)
+    const select = async (n: number) => {
+      await paragraph(n).evaluate(async (el) => {
+        const told = new Promise((resolve) => document.addEventListener('selectionchange', resolve))
+        getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 9)
+        await told
+      })
+      expect(await selected()).toBe('Paragraph')
+    }
+    const work = () =>
+      page.evaluate(() => (document.querySelector('.cm-content') as any).cmTile.view.dispatch({}))
+    await select(1)
+    await work()
+    expect(await selected()).toBe('Paragraph')
+    // Dragging the end of a selection can scroll the page. The cursor follows a
+    // moment later.
+    await page.locator('.cm-scroller').evaluate((el) => (el.scrollTop = 600))
+    await expect(paragraph(12)).toBeInViewport()
+    await select(12)
+    await page.waitForTimeout(400)
+    expect(await selected()).toBe('Paragraph')
+    // The same while editing, but a tap elsewhere still ends it.
+    await edit(page).tap()
+    await paragraph(11).tap()
+    await expect(page.locator('.cm-activeLine')).toContainText('Paragraph 11 about')
+    await select(13)
+    await work()
+    expect(await selected()).toBe('Paragraph')
+    await paragraph(12).tap()
+    await expect(page.locator('.cm-activeLine')).toContainText('Paragraph 12 about')
+    await expect.poll(selected).toBe('')
+    await expect(content(page)).toBeFocused()
   })
 
   test('text that a long press selects shows, and copies as Markdown', async ({ page }) => {

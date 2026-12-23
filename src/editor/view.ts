@@ -1,21 +1,46 @@
-import { EditorSelection, type EditorState, type SelectionRange } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import {
+  EditorSelection,
+  type EditorState,
+  type SelectionRange,
+  type Transaction,
+} from '@codemirror/state'
+import { EditorView, type EditorViewConfig } from '@codemirror/view'
 import { liveBlocks } from './live'
-import { pointer, type Place, type Point } from './pointer'
+import { longPress, pointer, type Place, type Point } from './pointer'
 
 // Chrome on Android writes into a copy of the text around the cursor.
 type Observer = { editContext?: { reset(state: EditorState): void } | null }
+type DocView = { updateSelection(mustRead?: boolean, fromPointer?: boolean): void }
 
 // CodeMirror normally skips block widgets on vertical moves. A live block
 // represents editable lines, including the intermediate steps of counted Vim
 // motions. Bound each visual step to at most one underlying source line.
 export class MarkdownView extends EditorView {
+  constructor(config: EditorViewConfig) {
+    super(config)
+    this.keepLongPress()
+  }
   // CodeMirror 6.44 forgets that copy here. What people write in the next note
   // would then change the wrong words, or get lost.
   override setState(state: EditorState) {
     super.setState(state)
     const { observer } = this as unknown as { observer: Observer }
     observer.editContext?.reset(state)
+    this.keepLongPress()
+  }
+  // CodeMirror puts its cursor back on the page after each update, also after
+  // one in the background. That would end the selection of a long press.
+  private keepLongPress() {
+    const { docView } = this as unknown as { docView: DocView }
+    const { updateSelection } = docView
+    docView.updateSelection = (...args) => {
+      if (!longPress(this.state)) updateSelection.apply(docView, args)
+    }
+  }
+  override update(transactions: readonly Transaction[]) {
+    // The cursor goes elsewhere on purpose.
+    if (transactions.some((tr) => tr.selection)) longPress(this.state)?.removeAllRanges()
+    super.update(transactions)
   }
   // CodeMirror sees a rendered block as one piece. Look inside it.
   override posAndSideAtCoords(coords: Point, precise: false): Place

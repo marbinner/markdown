@@ -264,6 +264,7 @@ dialog details form {
   margin-inline: auto;
   width: fit-content;
   max-width: min(94vw, 560px);
+  overflow-wrap: anywhere;
   background: var(--heading);
   color: var(--bg);
   padding: 10px 16px;

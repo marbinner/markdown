@@ -114,8 +114,8 @@ export function fileActions(options: Options) {
       $('#about-name').textContent = others
         ? `This folder already has ${count(others, 'note')}. The two folders become one.`
         : folder
-          ? `Use a slash to move the folder into another one. Its ${count(size, 'note')} ${size === 1 ? 'moves' : 'move'} along.`
-          : 'Use a slash to move a note into a folder.'
+          ? `Change the path to move the folder into another one. Its ${count(size, 'note')} ${size === 1 ? 'moves' : 'move'} along.`
+          : 'Change the path to move the note to another folder.'
       $('dialog .accent').textContent = others ? 'Merge folders' : 'Rename'
       $('dialog .error').textContent = fault
     }
