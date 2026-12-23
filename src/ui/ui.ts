@@ -8,13 +8,24 @@ for (const el of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   else el.prepend(svg)
 }
 
+const toast = $('#toast')
 let toastTimer = 0
+function hideToast() {
+  const focused = toast.contains(document.activeElement)
+  toast.replaceChildren()
+  // The focus would go away with the button, and no key would do anything.
+  if (focused) $('.cm-content').focus()
+}
+/** Someone who has moved to the button with the keyboard is about to press it. */
+function expire() {
+  if (toast.contains(document.activeElement)) toastTimer = window.setTimeout(expire, 1000)
+  else hideToast()
+}
 /** An action such as Undo gets a button, and more time to press it. */
 export function notify(message: string, action?: { label: string; hint?: string; run: () => unknown }) {
   clearTimeout(toastTimer)
-  const toast = $('#toast')
-  const hide = () => toast.replaceChildren()
-  toast.textContent = message
+  hideToast()
+  toast.append(message)
   if (action) {
     const button = document.createElement('button')
     button.textContent = action.label
@@ -22,13 +33,13 @@ export function notify(message: string, action?: { label: string; hint?: string;
     // Leave the cursor where it is.
     button.onmousedown = (e) => e.preventDefault()
     button.onclick = () => {
-      hide()
+      hideToast()
       action.run()
     }
     toast.append(button)
   }
   // Leave enough time to read a long message.
-  toastTimer = window.setTimeout(hide, Math.max(action ? 12000 : 4300, message.length * 70))
+  toastTimer = window.setTimeout(expire, Math.max(action ? 12000 : 4300, message.length * 70))
 }
 function small(text: string) {
   const el = document.createElement('small')
@@ -169,6 +180,12 @@ menu.onkeydown = (e) => {
     menu.hidePopover()
     // The browser goes back to where the menu was opened. Stay there in the sidebar.
     if (!$('aside').contains(document.activeElement)) $('.cm-content').focus()
+    return
+  }
+  if (e.key === 'Tab') {
+    // Past either end the menu closes, and the focus goes on from where it was before.
+    const stops = [...menu.querySelectorAll('button, input')]
+    if (e.target === stops.at(e.shiftKey ? 0 : -1)) menu.hidePopover()
     return
   }
   if (e.target instanceof HTMLInputElement) return

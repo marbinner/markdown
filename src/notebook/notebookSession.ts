@@ -3,13 +3,16 @@ import type { Change, Undo } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
+import { originalPath } from './conflicts'
 import { prepareLinks } from './links'
 import { moved, restored, type Moves } from './moves'
 import { availableName, lineFeeds, retired, visible, visibleNotes, type Note } from './notebook'
 import { editorEvents } from '../core/events'
+import { logProblem } from '../core/problems'
 import { navigation } from './navigation'
 import { places } from './places'
 import type { Store } from './store'
+import { review } from '../sync/review'
 import type { Sync } from '../sync/sync'
 import { protectStorage } from './unload'
 import { $, dialog, notify } from '../ui/ui'
@@ -55,15 +58,18 @@ export function notebookSession(store: Store) {
   function attach({ cm, tree, sync, local, status, failSave }: SessionUI) {
     const { view } = cm
     const locationHere = () => ({ path: selected, offset: view.state.selection.main.head })
+    const offerReview = (text: string) =>
+      notify(text, { label: 'Review', run: () => review(sync, store) })
     store.watch((paths, moves) => {
       const open = selected
       follow(new Map(moves.filter(([from, to]) => !visible(notes.get(from)) && visible(notes.get(to)))))
       if (selected !== open) title()
       for (const path of paths) {
-        if (!visible(notes.get(path))) {
+        const note = visible(notes.get(path))
+        if (!note) {
           history.move(path)
           cm.forget(path)
-        } else if (notes.get(path)?.conflict) notify('Both edits kept. Review ' + path)
+        } else if (note.conflict) offerReview(`Both edits of ${originalPath(note)} are kept.`)
       }
       if (!visible(current())) {
         local.cancel()
@@ -83,7 +89,8 @@ export function notebookSession(store: Store) {
       $('#file').title = selected + ' · Note actions'
       document.title = selected
       editorEvents.publish({ type: 'note.opened', ...cm.position() })
-      void store.opened(selected).catch(() => notify('Could not save recent files in this browser.'))
+      // Nobody can act on this, and there may be a message that matters more.
+      void store.opened(selected).catch((e) => logProblem('Could not save recent notes', e))
       tree.draw()
     }
     function load(path: string) {
@@ -160,7 +167,7 @@ export function notebookSession(store: Store) {
         }
         drawSoon()
       }
-      if (conflict) notify('Sync conflict. Review ' + conflict.path)
+      if (conflict) offerReview(`Sync conflict in ${originalPath(conflict)}.`)
       try {
         await action
       } catch (e) {

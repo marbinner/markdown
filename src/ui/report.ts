@@ -33,7 +33,10 @@ async function facts(notebook?: Notebook) {
   const keys = Object.entries(settings.keys).filter(([id, key]) => bindings[id] !== key)
   const list: [string, string][] = [
     ['Version', __VERSION__],
-    ['Time', time(Date.now()) + ` UTC, open for ${Math.round(performance.now() / 60000)} minutes`],
+    [
+      'Time',
+      time(Date.now()) + ` UTC, open for ${count(Math.round(performance.now() / 60000), 'minute')}`,
+    ],
     ['Browser', navigator.userAgent],
     ['Window', `${innerWidth} × ${innerHeight}, scale ${devicePixelRatio}, touch ${onOff(touch())}`],
     ['Theme', `${theme}, shown ${document.documentElement.dataset.theme}`],
