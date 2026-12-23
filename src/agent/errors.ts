@@ -6,8 +6,11 @@ const advice: Record<string, string> = {
   429: 'Wait a moment, then send it again.',
 }
 
-/** Show what OpenRouter says about a failure instead of its raw answer. The trace keeps that. */
-export function explain(error: string) {
+/**
+ * Show what OpenRouter says about a failure instead of its raw answer. The trace
+ * keeps that. `command` chooses the model that failed.
+ */
+export function explain(error: string, command = '/model') {
   // The words of the model client and of the browser, which help nobody.
   if (/^Connection error\.:/.test(error))
     return 'Could not reach OpenRouter. Check your internet connection, then try again.'
@@ -17,7 +20,7 @@ export function explain(error: string) {
     const data = JSON.parse(json)
     const said = (data.error ?? data).message
     if (typeof said !== 'string') return error
-    const hint = aboutImages.test(said) ? imageAdvice : advice[status]
+    const hint = aboutImages.test(said) ? imageAdvice : advice[status]?.replace('/model', command)
     return [`OpenRouter: ${said.replace(/\.$/, '')} (${status}).`, hint].filter(Boolean).join(' ')
   } catch {
     return error

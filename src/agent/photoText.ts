@@ -67,7 +67,7 @@ export async function readPhotos(
     entry.error = signal.aborted
       ? 'Stopped.'
       : message(error).replaceAll(apiKey, '[redacted]').slice(0, 1200)
-    throw new Error(explain(entry.error))
+    throw new Error(explain(entry.error, '/image-model'))
   } finally {
     if (entry.usage.length) await record(entry)
   }

@@ -9,9 +9,9 @@ type Result = Awaited<ReturnType<PluginEditor['transcribe']>>
 const times = (count: number, one: string, more: string) => (count === 1 ? one : count + more)
 
 /** What someone should look at. The rest is a copy of the page. */
-function summary({ unread, broken, cut }: Result) {
+function summary({ unread, broken, cut }: Result, photos: number) {
   return [
-    'The text of the photo is in your note.',
+    `The text of the ${times(photos, 'photo', ' photos')} is in your note.`,
     cut && 'It was too long, so the end is missing.',
     unread > 0 && `Check ${times(unread, 'the place', ' places')} marked [?].`,
     broken > 0 && times(broken, 'One formula does not render.', ' formulas do not render.'),
@@ -69,7 +69,10 @@ export function progressRows(editor: PluginEditor, running: Set<AbortController>
         const result = await editor.transcribe(job)
         finish()
         const { path, line } = result
-        editor.notify(summary(result), { label: 'Show', run: () => editor.open(path, line) })
+        editor.notify(summary(result, photos.length), {
+          label: 'Show',
+          run: () => editor.open(path, line),
+        })
       } catch (error) {
         if (stop.signal.aborted) return finish()
         row.classList.add('error')

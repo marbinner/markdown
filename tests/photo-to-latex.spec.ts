@@ -50,12 +50,12 @@ test('a photo becomes text at the cursor, as one edit', async ({ page }) => {
   await expect(dialog(page)).toContainText(
     'It copies mistakes, too, and marks what it cannot read with [?].',
   )
-  await expect(dialog(page)).toContainText(`Images go to ${model}, without location data.`)
+  await expect(dialog(page)).toContainText('Images go to Plain, without location data.')
   const chosen = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Take or choose photos' }).click()
   await (await chosen).setFiles([await photo(page, 'a.jpg', 3000, 4000), await photo(page, 'b.jpg')])
 
-  await expect(toast(page)).toContainText(added)
+  await expect(toast(page)).toContainText('The text of the 2 photos is in your note.')
   await expect(jobs(page)).toBeHidden()
   expect(await text(page)).toBe('One.\n\n' + page1 + '\n\nTwo.')
   await page.keyboard.press('Escape')
@@ -267,7 +267,7 @@ test('without a key, a model or an answer the photo waits for another try', asyn
   await listModels(page, blind)
   await put(page, '‸')
   await run(page, 'transcribe')
-  await expect(dialog(page)).toContainText(model + ' cannot read images.')
+  await expect(dialog(page)).toContainText('Plain cannot read images.')
   await give(dialog(page), 'paste', await photo(page))
   await expect(jobs(page)).toContainText('Enter your OpenRouter key in chat, then try again.')
   await enterKey(page)

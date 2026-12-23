@@ -215,7 +215,7 @@ export function createTranscript(
       row.append(drawPictures(entry.images))
       const what = entry.images.length === 1 ? 'photo' : entry.images.length + ' photos'
       if (entry.text) row.append(detail('Text of ' + what + ' for ' + entry.path, entry.text))
-      if (entry.error) row.append(element('div', explain(entry.error), 'error'))
+      if (entry.error) row.append(element('div', explain(entry.error, '/image-model'), 'error'))
       return row
     }
     const m = entry.message

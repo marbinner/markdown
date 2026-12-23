@@ -5,6 +5,8 @@ import { modelId } from '../core/settings.ts'
 /** What a run needs to know about a model. Sizes are in tokens. */
 export type Limits = {
   id: string
+  /** What people call it, if that is known. */
+  name?: string
   context: number
   output?: number
   /** Whether it reads images. Missing if nobody knows. */
@@ -79,10 +81,11 @@ function saved(): Limits[] {
   }
 }
 
-export function rememberLimits({ id, context, output, images }: Limits) {
+export function rememberLimits({ id, name, context, output, images }: Limits) {
   const others = saved().filter((model) => model?.id !== id)
   try {
-    localStorage.setItem(key, JSON.stringify([{ id, context, output, images }, ...others].slice(0, 4)))
+    const models = [{ id, name, context, output, images }, ...others]
+    localStorage.setItem(key, JSON.stringify(models.slice(0, 4)))
   } catch {
     // It can be looked up again.
   }
@@ -91,8 +94,14 @@ export function rememberLimits({ id, context, output, images }: Limits) {
 function remembered(id: string): Limits | undefined {
   const found = saved().find((model) => model?.id === id)
   if (!found || !size(found.context)) return
-  const { context, output, images } = found
-  return { id, context, output: size(output), ...(typeof images === 'boolean' && { images }) }
+  const { name, context, output, images } = found
+  return {
+    id,
+    ...(typeof name === 'string' && { name }),
+    context,
+    output: size(output),
+    ...(typeof images === 'boolean' && { images }),
+  }
 }
 
 /** The size of any model, including one set by hand, and with `images` also whether it reads them. */

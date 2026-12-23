@@ -186,9 +186,10 @@ export async function createChat(host: Host) {
 
   const panels = chatPanels(root, host, log, ({ name }, forImages) => {
     configure()
-    info(
-      forImages ? 'Images now go to ' + name + '.' : `Now using ${name}. It answers your next message.`,
-    )
+    // The line above the images says it already.
+    if (forImages && images.count) info()
+    else if (forImages) info('Images now go to ' + name + '.')
+    else info(`Now using ${name}. It answers your next message.`)
   })
   const images = attachments(root, {
     changed: resize,
@@ -585,7 +586,8 @@ export async function createChat(host: Host) {
     const limits = await modelLimits(imageModel(), true)
     if (limits.images === false) {
       open({ panel: 'image-model' })
-      throw new Error(limits.id + ' cannot read images. Choose a model that can, then try again.')
+      const { id, name = id } = limits
+      throw new Error(name + ' cannot read images. Choose a model that can, then try again.')
     }
     const { signal } = job.stop
     const read = async () => {
