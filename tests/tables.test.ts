@@ -58,11 +58,14 @@ test('a formula with bars in a table counts as one for the agent, too', () => {
   assert.deepEqual([broken.line, broken.source], [3, String.raw`|\foo|`])
 })
 
-test('a long note with bars and dashes is read quickly', () => {
+test('a long note with many bars or tables is read quickly', () => {
   const start = performance.now()
   html(('a | b $x$\n' + '-'.repeat(2000) + 'x\n').repeat(200) + '| `$ '.repeat(3000))
   // The rule alone, since formulas in ordinary text have a rule of their own.
-  const table = '| a | b |\n| - | - |\n| ' + '\\( '.repeat(80000) + '|'
-  new MarkdownIt().use(mathInTables).parse(table, {})
+  const md = new MarkdownIt().use(mathInTables)
+  const table = '| a | b |\n| - | - |\n'
+  md.parse(table + '| ' + '\\( '.repeat(80000) + '|', {})
+  md.parse(('Some text. '.repeat(60) + '\n\n' + table + '| $|x|$ | y |\n\n').repeat(3000), {})
+  md.parse('| | |\n'.repeat(8000), {})
   assert.ok(performance.now() - start < 2000)
 })

@@ -13,34 +13,30 @@ const brackets = String.raw`\\\((?:\\[^()]|[^\\])*?\\\)`
 const dollars = String.raw`(?<![\w$])\$(?![\s$])(?:\\.|\s\$(?=\s)|[^\\$])*(?<!\s)\$(?![\w$])`
 const formula = new RegExp([code, brackets, String.raw`\\.`, dollars].join('|'), 'g')
 
-const hideBars = (line: string) =>
-  line.replace(formula, (part) => (/^(?:\$|\\\()/.test(part) ? part.replaceAll('|', hidden) : part))
+const hideBars = (text: string) =>
+  text.replace(/^.*\|.*$/gm, (line) =>
+    line.replace(formula, (part) => (/^(?:\$|\\\()/.test(part) ? part.replaceAll('|', hidden) : part)),
+  )
 
 /** Lets formulas in tables contain bars, as in $|x|$ and $\|f\|$. */
 export const mathInTables: Syntax = (md) => {
   const plain = new MarkdownIt().block.ruler
   plain.enableOnly('table')
   const [table] = plain.getRules('')
+  // Only once for each text, since a long note can have many tables.
+  const readable = new WeakMap<object, string>()
   md.block.ruler.at(
     'table',
     (state, start, end, silent) => {
-      const { src, tokens, bMarks, eMarks } = state
-      const line = (at: number) => src.slice(bMarks[at], eMarks[at])
-      // Look for the line below the head first. Every line of a note comes by here.
-      if (start + 1 >= end || !/^[\s|:-]+$/.test(line(start + 1))) return false
-      let last = start
-      while (last < end && !state.isEmpty(last)) last++
-      const lines = src.slice(bMarks[start], eMarks[last - 1])
-      const count = tokens.length
-      state.src =
-        src.slice(0, bMarks[start]) +
-        lines.split('\n').map(hideBars).join('\n') +
-        src.slice(eMarks[last - 1])
+      const { src, tokens } = state
+      const { length } = tokens
+      if (!readable.has(state)) readable.set(state, hideBars(src))
+      state.src = readable.get(state)!
       try {
         return table(state, start, end, silent)
       } finally {
         state.src = src
-        for (const token of tokens.slice(count)) token.content = token.content.replaceAll(hidden, '|')
+        for (const token of tokens.slice(length)) token.content = token.content.replaceAll(hidden, '|')
       }
     },
     { alt: ['paragraph', 'reference'] },
