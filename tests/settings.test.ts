@@ -325,6 +325,9 @@ test('line numbers and numbered sections have defaults and preserve saved prefer
     assert.equal(settings.lineNumbers, touch ? 'off' : 'relative')
   }
   assert.equal(parseSettings('{"lineNumbers":"absolute"}', false).lineNumbers, 'absolute')
+  // Saved as a default that nobody chose.
+  assert.equal(parseSettings('{"font":"plex"}', false).font, 'latex')
+  assert.equal(parseSettings('{"font":"ibm"}', false).font, 'ibm')
   assert.equal(parseSettings('{"relativeNumbers":false}', false).lineNumbers, 'absolute')
   assert.equal(
     migrate({ getItem: (key) => (key === 'relative' ? 'off' : null) }, false).lineNumbers,

@@ -2,9 +2,10 @@ import { bindings, plugins } from './commands.ts'
 
 /** What notes can be written and shown in. See document.css for each of them. */
 export const fonts = {
-  plex: 'IBM Plex Mono',
-  jetbrains: 'JetBrains Mono',
+  latex: 'Computer Modern',
   serif: 'Source Serif',
+  ibm: 'IBM Plex Mono',
+  jetbrains: 'JetBrains Mono',
 }
 export type Font = keyof typeof fonts
 
@@ -38,7 +39,7 @@ export function defaults(touch: boolean): Settings {
   return {
     agent: { model: 'deepseek/deepseek-v4.1-flash-1214', imageModel: '', instructions: '' },
     theme: 'system',
-    font: 'plex',
+    font: 'latex',
     vim: !touch,
     wrap: true,
     lineNumbers: touch ? 'off' : 'relative',
@@ -105,6 +106,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
     obj.lineNumbers = obj.lineNumbers === false ? 'off' : obj.relativeNumbers ? 'relative' : 'absolute'
   }
   delete obj?.relativeNumbers
+  // This was the default for a day and got saved without anyone choosing it.
+  if (obj?.font === 'plex') delete obj.font
   if (obj?.keys && typeof obj.keys === 'object') upgradeKeys(obj.keys)
   checkFields(obj, base, 'config')
   const config: Settings = { ...base, ...obj }

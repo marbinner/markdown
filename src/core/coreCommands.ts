@@ -194,17 +194,23 @@ export const coreCommands = {
     phrases:
       'typeface, choose font, switch font, next font, other font, different font, font family, serif or monospace',
   },
-  'font plex': {
+  'font latex': {
+    label: 'Font · Computer Modern, as in LaTeX',
+    phrases:
+      'latex font, tex font, standard math font, paper font, article look, cmu serif, latin modern, serif font',
+  },
+  'font serif': {
+    label: 'Font · Source Serif',
+    phrases: 'serif font, book font, proportional font, classic look, textbook look, no monospace',
+  },
+  'font ibm': {
     label: 'Font · IBM Plex Mono',
-    phrases: 'monospace font, monospaced text, typewriter font, fixed width font, equal letter width',
+    phrases:
+      'plex, monospace font, monospaced text, typewriter font, fixed width font, equal letter width',
   },
   'font jetbrains': {
     label: 'Font · JetBrains Mono',
     phrases: 'monospace font, code font, programming font, fixed width font',
-  },
-  'font serif': {
-    label: 'Font · Source Serif for finished text',
-    phrases: 'serif font, book font, proportional font, classic look, textbook look, no monospace',
   },
   theme: {
     label: 'Toggle dark mode',
