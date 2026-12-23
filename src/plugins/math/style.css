@@ -74,7 +74,7 @@
   padding: 4px;
   border-radius: var(--r-panel);
   box-shadow: 0 3px 12px #1627351f;
-  font-size: calc(var(--size, 15px) * 1.2);
+  font-size: calc(var(--size, 15px) * var(--letters));
   line-height: 1.25;
   overflow: hidden;
   pointer-events: none;
@@ -95,7 +95,7 @@
   color: var(--accent);
 }
 #editor .inline-math-preview .katex {
-  font-size: 1.07em;
+  font-size: var(--formula);
 }
 #editor .cm-editor:not(.cm-focused) .inline-math-preview {
   visibility: hidden;

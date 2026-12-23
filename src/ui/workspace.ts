@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { liveMode, renderAll } from '../editor/live'
 import { shortcutOf } from '../core/commands'
 import { saveSettings, settings, touch } from '../core/config'
-import { defaultSize, fontRange, widthRange, type Settings } from '../core/settings'
+import { defaultSize, fontRange, fonts, widthRange, type Font, type Settings } from '../core/settings'
 import { setIcon } from './icons'
 import { $, dropdown, notify, type Item } from './ui'
 import { focusNote } from './viewport'
@@ -12,6 +12,7 @@ export function appearance() {
   const root = document.documentElement
   const dark = settings.theme === 'system' ? system.matches : settings.theme === 'dark'
   root.dataset.theme = dark ? 'dark' : 'light'
+  root.dataset.font = settings.font
   root.style.setProperty('--size', settings.fontSize + 'px')
   root.style.setProperty('--measure', settings.editorWidth + 'px')
 }
@@ -87,7 +88,19 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     size({ fontSize: clamp(settings.fontSize + delta, fontRange) })
     notify('Text size · ' + settings.fontSize + ' px')
   }
+  function font(name?: string) {
+    const names = Object.keys(fonts) as Font[]
+    const next = name || names[(names.indexOf(settings.font) + 1) % names.length]
+    const chosen = names.find((id) => id === next.toLowerCase())
+    if (!chosen) return notify('Choose ' + names.join(', ') + '.')
+    saveSettings({ font: chosen })
+    appearance()
+    update()
+    focus()
+    notify('Font · ' + fonts[chosen])
+  }
   const actions = {
+    font,
     live: () => change({ layout: settings.layout === 'live' ? 'editor' : 'live' }),
     source: () => change({ layout: 'editor' }),
     numbered: () => {
@@ -167,6 +180,7 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
           actions.position,
           hint('position'),
         ],
+        ['Type', 'Font · ' + fonts[settings.font], () => font(), hint('font')],
         [
           'RotateCcw',
           narrow ? 'Reset text size' : 'Reset width and zoom',
@@ -179,6 +193,8 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
     )
   }
 
+  // Letters of another size move the lines.
+  document.fonts.addEventListener('loadingdone', () => view.requestMeasure())
   update()
   return { actions, focus, update }
 }

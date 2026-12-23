@@ -50,12 +50,12 @@ dialog #body:has(#review) {
   color: var(--accent);
 }
 .review-front.live-block {
-  --prose: calc(var(--size, 15px) * 1.75);
+  --prose: calc(var(--size, 15px) * 1.46 * var(--letters));
   line-height: 1.35;
   color: var(--heading);
 }
 .review-back {
-  --prose: calc(var(--size, 15px) * 1.2);
+  --prose: calc(var(--size, 15px) * var(--letters));
   margin-top: 28px;
   padding-top: 28px;
   border-top: 1px solid var(--border);

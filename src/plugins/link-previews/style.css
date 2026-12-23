@@ -30,7 +30,7 @@
   outline-offset: -2px;
 }
 .link-preview > .live-block {
-  --prose: calc(var(--size, 15px) * 1.07);
+  --prose: calc(var(--size, 15px) * 0.89 * var(--letters));
   max-width: none;
   max-height: 320px;
   contain: none;

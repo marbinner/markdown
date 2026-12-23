@@ -1,9 +1,18 @@
 import { bindings, plugins } from './commands.ts'
 
+/** What notes can be written and shown in. See document.css for each of them. */
+export const fonts = {
+  plex: 'IBM Plex Mono',
+  jetbrains: 'JetBrains Mono',
+  serif: 'Source Serif',
+}
+export type Font = keyof typeof fonts
+
 export type Settings = {
   /** Without an `imageModel`, the model gets the messages with images, too. */
   agent: { model: string; imageModel: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
+  font: Font
   vim: boolean
   wrap: boolean
   lineNumbers: 'absolute' | 'relative' | 'off'
@@ -29,6 +38,7 @@ export function defaults(touch: boolean): Settings {
   return {
     agent: { model: 'deepseek/deepseek-v4.1-flash-1214', imageModel: '', instructions: '' },
     theme: 'system',
+    font: 'plex',
     vim: !touch,
     wrap: true,
     lineNumbers: touch ? 'off' : 'relative',
@@ -103,6 +113,7 @@ export function parseSettings(text: string, touch: boolean): Settings {
   }
   for (const [key, options] of [
     ['theme', ['system', 'light', 'dark']],
+    ['font', Object.keys(fonts)],
     ['alignment', ['left', 'center', 'right']],
     ['layout', ['live', 'editor']],
     ['lineNumbers', ['absolute', 'relative', 'off']],

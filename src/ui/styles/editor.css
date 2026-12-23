@@ -10,7 +10,7 @@
 }
 #editor .cm-scroller {
   font: inherit;
-  letter-spacing: -0.19px;
+  letter-spacing: var(--tracking);
 }
 #editor .cm-focused {
   outline: 0;
@@ -23,7 +23,7 @@
   padding: 0 18px;
 }
 #editor .live-block {
-  --prose: calc(var(--size, 15px) * 1.2);
+  --prose: calc(var(--size, 15px) * var(--letters));
   margin: 0;
   padding: 0 18px;
   max-width: none;

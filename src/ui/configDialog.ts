@@ -1,6 +1,6 @@
 import { settings, touch } from '../core/config'
 import { plugins } from '../core/commands'
-import { defaults, parseSettings, type Settings } from '../core/settings'
+import { defaults, fonts, parseSettings, type Settings } from '../core/settings'
 import { download } from '../render/export'
 import { $, body, message, modal, notify, submit } from './ui'
 
@@ -16,7 +16,7 @@ export function editConfig(apply: (config: Settings) => boolean) {
           <p><code>editorWidth</code> 320–3200 px<br><code>fontSize</code> 11–28 px<br><code>alignment</code> left, center, right</p>
           <p><code>layout</code> live or editor<br><code>lineNumbers</code> absolute, relative (counts from the cursor, only with Vim), off<br><code>numbered</code> true to number headings and equations</p>
           <strong>Appearance</strong>
-          <p><code>theme</code> system, light, dark</p>
+          <p><code>theme</code> system, light, dark<br><code>font</code> ${Object.keys(fonts).join(', ')}</p>
           <strong>Plugins</strong>
           <p>true or false for each of ${plugins.map(({ id }) => `<code>${id}</code>`).join(', ')}. The <code>:plugins</code> command lists what they do.</p>
           <strong>Agent</strong>

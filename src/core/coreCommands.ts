@@ -189,6 +189,23 @@ export const coreCommands = {
     leader: 'va',
     phrases: 'move editor, change alignment, column position, align text',
   },
+  font: {
+    label: 'Change the font of notes',
+    phrases:
+      'typeface, choose font, switch font, next font, other font, different font, font family, serif or monospace',
+  },
+  'font plex': {
+    label: 'Font · IBM Plex Mono',
+    phrases: 'monospace font, monospaced text, typewriter font, fixed width font, equal letter width',
+  },
+  'font jetbrains': {
+    label: 'Font · JetBrains Mono',
+    phrases: 'monospace font, code font, programming font, fixed width font',
+  },
+  'font serif': {
+    label: 'Font · Source Serif for finished text',
+    phrases: 'serif font, book font, proportional font, classic look, textbook look, no monospace',
+  },
   theme: {
     label: 'Toggle dark mode',
     leader: 't',

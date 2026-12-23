@@ -39,6 +39,7 @@ Press **Ctrl ,** or click the gear in the bottom bar to edit `config.json`. Save
 | `fontSize`           | 11–28 px, default 15. Scales source, prose and math.                                                                                                                                                                |
 | `editorWidth`        | 320–3200 px, default 820. The column shrinks to fit the window.                                                                                                                                                     |
 | `alignment`          | `left`, `center` or `right`                                                                                                                                                                                         |
+| `font`               | `plex` (IBM Plex Mono, the default), `jetbrains` (JetBrains Mono) or `serif` (Source Serif for finished text, JetBrains Mono for its source). Exports and print use it, too.                                        |
 | `theme`              | `system`, `light` or `dark`                                                                                                                                                                                         |
 | `layout`             | `live` for previews or `editor` for source                                                                                                                                                                          |
 | `lineNumbers`        | `relative`, `absolute` or `off`. With `relative`, the default, the cursor line shows its number and other lines show their distance from it. Without Vim, all lines show their number. Starts off on touch devices. |
@@ -125,6 +126,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Reading view                                             | Ctrl Shift E             | Space vr or `:reading`                               |
 | Live view, numbered mode                                 |                          | Space vl, Space vn                                   |
 | Move the writing column                                  |                          | Space va, `:left`, `:center` or `:right`             |
+| Font                                                     |                          | `:font`, or `:font serif` for one of them            |
 | Line numbers                                             |                          | `:numbers`                                           |
 | Tick or clear a task                                     |                          | Space k or `:check`                                  |
 | Insert a theorem, diagram or template                    |                          | `:theorem`, `:diagram`, `:template`                  |

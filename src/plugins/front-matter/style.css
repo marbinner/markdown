@@ -1,7 +1,5 @@
 .front-matter {
-  font:
-    0.72em/1.6 'JetBrains Mono',
-    monospace;
+  font: calc(0.86em / var(--letters)) / 1.6 var(--mono);
   color: var(--muted, #627079);
   white-space: pre-wrap;
 }

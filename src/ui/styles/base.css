@@ -29,7 +29,6 @@
   --r: 7px;
   --r-panel: 10px;
   accent-color: var(--accent);
-  --mono: 'JetBrains Mono', monospace;
   font:
     14px/1.5 Inter,
     system-ui,

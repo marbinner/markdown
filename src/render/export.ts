@@ -29,6 +29,13 @@ async function inlineStyles() {
     import('./document.css?inline'),
   ])
   let css = [mathCss, documentCss, pluginStyles()].join('\n')
+  // Leave out the fonts for text that this note does not use.
+  const root = getComputedStyle(document.documentElement)
+  const used = root.getPropertyValue('--prose-font') + root.getPropertyValue('--mono')
+  css = css.replace(/@font-face\s*{[^}]*}/g, (face) => {
+    const [, family] = /font-family:\s*["']?([^;"'}]+)/.exec(face)!
+    return family.startsWith('KaTeX') || used.includes(family.trim()) ? face : ''
+  })
   // Keep the WOFF2 source only. The app precaches it for offline export.
   css = css.replace(/,\s*url\([^)]*\)\s*format\(["']?(?:woff|truetype)["']?\)/g, '')
   const urls = [...css.matchAll(/url\(["']?([^"')]+)["']?\)/g)]
@@ -82,6 +89,7 @@ export async function exportNote(
     'afterbegin',
     '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
   )
+  doc.documentElement.dataset.font = document.documentElement.dataset.font
   const style = doc.createElement('style')
   style.textContent =
     (await inlineStyles()) + '\nbody{margin:0}\n@media screen {body{margin:clamp(20px,6vw,90px)}}'

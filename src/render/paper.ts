@@ -3,7 +3,7 @@ import { equationAddress } from './equations'
 
 // The width that @page leaves for the text on A4, and the size it has there.
 const layout =
-  'display:block;position:fixed;visibility:hidden;width:170mm;max-width:none;font-size:11.5pt'
+  'display:block;position:fixed;visibility:hidden;width:170mm;max-width:none;font-size:var(--paper)'
 
 /** Let links lead to their place on the page. Those that lead to other notes become text. */
 function settleLinks(article: HTMLElement) {

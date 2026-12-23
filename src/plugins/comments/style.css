@@ -113,7 +113,7 @@
 }
 #editor .comment .live-block {
   /* The column is narrow, so this grows less than the note. */
-  --prose: clamp(14.5px, calc(var(--size, 15px) * 0.97), 22px);
+  --prose: clamp(13px, calc(var(--size, 15px) * 0.81 * var(--letters)), 22px);
   min-height: 0;
   margin: 0;
   padding: 0;

@@ -1,7 +1,7 @@
 import { arr, bool, int, map, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
 import { settings, touch } from '../core/config'
 import { readGuide, topics } from '../ui/guide'
-import { fontRange, parseSettings, widthRange, type Settings } from '../core/settings'
+import { fontRange, fonts, parseSettings, widthRange, type Settings } from '../core/settings'
 import type { Question } from './question'
 import { tool } from './tool'
 
@@ -9,6 +9,7 @@ const patch = obj({
   fontSize: opt(int({ minimum: fontRange[0], maximum: fontRange[1] })),
   editorWidth: opt(int({ minimum: widthRange[0], maximum: widthRange[1] })),
   theme: opt(oneOf(['system', 'light', 'dark'])),
+  font: opt(oneOf(Object.keys(fonts))),
   alignment: opt(oneOf(['left', 'center', 'right'])),
   layout: opt(oneOf(['live', 'editor'])),
   lineNumbers: opt(oneOf(['absolute', 'relative', 'off'])),

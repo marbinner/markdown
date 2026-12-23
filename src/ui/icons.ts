@@ -58,6 +58,7 @@ import {
   Pencil,
   Redo2,
   Sigma,
+  Type,
   Undo2,
 } from 'lucide'
 const icons = {
@@ -118,6 +119,7 @@ const icons = {
   Pencil,
   Redo2,
   Sigma,
+  Type,
   Undo2,
 } satisfies Record<string, IconNode>
 export type Icon = keyof typeof icons

@@ -28,7 +28,7 @@ async function storage() {
 }
 
 async function facts(notebook?: Notebook) {
-  const { theme, vim, layout, editorWidth, fontSize, alignment, wrap, lineNumbers } = settings
+  const { theme, vim, layout, editorWidth, font, fontSize, alignment, wrap, lineNumbers } = settings
   const off = plugins.filter(({ id }) => !settings.plugins[id]).map(({ id }) => id)
   const keys = Object.entries(settings.keys).filter(([id, key]) => bindings[id] !== key)
   const list: [string, string][] = [
@@ -43,7 +43,7 @@ async function facts(notebook?: Notebook) {
     ['Vim', onOff(vim)],
     [
       'Layout',
-      `${layout}, ${alignment}, width ${editorWidth}, font size ${fontSize}, wrap ${onOff(wrap)}`,
+      `${layout}, ${alignment}, width ${editorWidth}, font ${font}, size ${fontSize}, wrap ${onOff(wrap)}`,
     ],
     [
       'Shown',
