@@ -13,6 +13,7 @@ import { changeInfo, touches } from '../core/changes'
 import { settings } from '../core/config'
 import { equationsOf } from '../render/equations'
 import { caretRect } from './blockText'
+import { quietLinks } from './drawing'
 
 export const rendered = StateEffect.define<Block[]>()
 export const liveMode = StateEffect.define<boolean>()
@@ -48,11 +49,7 @@ class RenderedBlock extends WidgetType {
     // Same restricted Markdown/KaTeX output used for export.
     el.innerHTML = this.html
     for (const node of el.querySelectorAll('[id]')) node.removeAttribute('id')
-    // A click places the cursor. Keep the address for the links plugin.
-    for (const link of el.querySelectorAll('a')) {
-      link.dataset.href = link.getAttribute('href') ?? ''
-      link.removeAttribute('href')
-    }
+    quietLinks(el)
     for (const img of el.querySelectorAll('img')) {
       img.draggable = false
       img.onload = () => view.requestMeasure()

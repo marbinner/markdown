@@ -59,18 +59,24 @@ function bring(el: HTMLElement) {
   el.scrollIntoView({ block: 'nearest' })
 }
 
-/** Fill in a drawing of some Markdown. It is there to be read, so links lead nowhere. */
-function fill(el: HTMLElement, html: string, otherwise: string) {
-  el.innerHTML = html
+/** Say something in a drawing without any text or picture. */
+function fill(drawn: HTMLElement, otherwise: string) {
+  if (!drawn.textContent!.trim() && !drawn.querySelector('img, svg')) drawn.textContent = otherwise
+}
+
+/** The answer or the proof, which appears below the question. */
+function backOf(label: string, drawn: HTMLElement, otherwise: string) {
   // The question has said the name already.
-  const name = el.querySelector('.callout:not([data-kind="proof"]) > p > .callout-name')
+  const name = drawn.querySelector('.callout:not([data-kind="proof"]) > p > .callout-name')
   const line = name?.parentElement
   name?.remove()
   if (line && !line.childNodes.length) line.remove()
-  for (const extra of el.querySelectorAll('.live-only')) extra.remove()
-  for (const anchor of el.querySelectorAll('[id]')) anchor.removeAttribute('id')
-  for (const link of el.querySelectorAll('a')) link.removeAttribute('href')
-  if (!el.textContent!.trim() && !el.querySelector('img, svg')) el.textContent = otherwise
+  fill(drawn, otherwise)
+  const el = part('review-back', label)
+  drawn.id = 'review-' + label.toLowerCase()
+  el.setAttribute('aria-describedby', drawn.id)
+  el.append(drawn)
+  return el
 }
 
 /** Ask the cards that are due one after the other, in the whole window. */
@@ -122,13 +128,13 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
     book.save()
     saved = Date.now()
   }
-  /** Draw the block at a line of a note, or say nothing about it. */
-  async function draw(path: string, text: string, line: number) {
+  /** Draw a text, or nothing if that fails. */
+  async function draw(...text: Parameters<PluginEditor['draw']>) {
     try {
-      return await editor.draw({ path, text }, { line, endLine: line + 1 })
+      return await editor.draw(...text)
     } catch (error) {
       logProblem('A review card could not be drawn', error)
-      return ''
+      return document.createElement('div')
     }
   }
 
@@ -150,8 +156,6 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
     const { path, kind, title, line, proof } = asked
     const text = lineFeeds(editor.notes().find((note) => note.path === path)!.text)
     const about = document.createElement('p')
-    const front = part('review-front live-block')
-    const back = part('review-back live-block', 'Answer')
     about.id = 'review-about'
     if (kind !== 'card') {
       const word = document.createElement('b')
@@ -159,16 +163,20 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
       about.append(word, ' ')
     }
     about.append(noteTitle(path))
+
+    // In the note, the name stands inside a line, where these signs mean nothing.
+    const name = { path: '', text: title.replace(/^(?=[#>+-])/, '\\') }
+    const question = draw(name, { line: 0, endLine: 1 }, { beside: path })
+    // In a long note this takes a moment, which is over when someone has thought about it.
+    const answer = draw({ path, text }, { line, endLine: line + 1 })
+    const front = await question
+    if (card !== asked) return
+    fill(front, title)
+    front.classList.add('review-front')
+    front.tabIndex = -1
     front.role = 'heading'
     front.ariaLevel = '3'
     front.setAttribute('aria-describedby', `${about.id} ${left.id}`)
-
-    // In the note, the name stands inside a line, where these signs mean nothing.
-    const question = draw(path, title.replace(/^(?=[#>+-])/, '\\'), 0)
-    // In a long note this takes a moment, which is over when someone has thought about it.
-    const answer = draw(path, text, line)
-    fill(front, await question, title)
-    if (card !== asked) return
     page.replaceChildren(about, front)
     page.scrollTop = 0
     const show = button('Show the answer', 'Space', () => showMore?.())
@@ -178,25 +186,25 @@ export function review(editor: PluginEditor, book: Book, more: number, ended: ()
 
     showMore = async () => {
       showMore = undefined
-      const html = await answer
+      const drawn = await answer
       if (card !== asked) return
-      fill(back, html, 'There is nothing below its name yet.')
+      const back = backOf('Answer', drawn, 'There is nothing below its name yet.')
       page.append(back)
       offerGrades(asked)
       bring(back)
-      if (proof !== undefined) offerProof(asked, draw(path, text, proof))
+      if (proof !== undefined)
+        offerProof(asked, draw({ path, text }, { line: proof, endLine: proof + 1 }))
     }
   }
-  function offerProof(asked: Known, drawing: Promise<string>) {
-    const proof = part('review-back live-block', 'Proof')
+  function offerProof(asked: Known, drawing: Promise<HTMLElement>) {
     const show = button('Show the proof', 'Space', () => showMore?.())
     show.classList.add('outline')
     page.append(show)
     showMore = async () => {
       showMore = undefined
-      const html = await drawing
+      const drawn = await drawing
       if (card !== asked) return
-      fill(proof, html, 'Nothing written yet.')
+      const proof = backOf('Proof', drawn, 'Nothing written yet.')
       show.replaceWith(proof)
       bring(proof)
     }

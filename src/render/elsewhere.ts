@@ -41,27 +41,37 @@ export function elsewhere(
       .finally(() => (next.reading = undefined))
     return next.reading
   }
+  /**
+   * The note that each label belongs to, or nothing if several have it. A text
+   * that stands `beside` a note means the label there.
+   */
+  function targets(names: readonly string[], path: string, beside?: string) {
+    return Array.from(notesWithLabels(names, path, notes()), ([name, found]) => {
+      const near = found.find((note) => note.path === beside)
+      return [name, near ?? (found.length === 1 ? found[0] : undefined)] as const
+    })
+  }
   return {
     /** What is known by now. Without a number, a reference shows the name of the label. */
-    answers(names: readonly string[], path: string): Elsewhere {
-      const found = notesWithLabels(names, path, notes())
+    answers(names: readonly string[], path: string, beside?: string): Elsewhere {
       return new Map(
-        Array.from(found, ([name, [note, ...others]]) => [
+        targets(names, path, beside).map(([name, note]) => [
           name,
-          others.length
-            ? {}
-            : { note: noteTitle(note.path), number: known.get(note.path)?.labels.get(name) },
+          note
+            ? {
+                note: note.path === beside ? '' : noteTitle(note.path),
+                number: known.get(note.path)?.labels.get(name),
+              }
+            : {},
         ]),
       )
     },
     /** Read the notes whose numbers are missing or old, unless there are none. */
-    update(names: readonly string[], path: string) {
+    update(names: readonly string[], path: string, beside?: string) {
       const input = rules()
       const key = JSON.stringify(input)
-      const targets = [...notesWithLabels(names, path, notes()).values()]
-        .filter(({ length }) => length === 1)
-        .map(([note]) => note)
-      const reading = [...new Set(targets)].flatMap((note) => read(note, input, key) ?? [])
+      const found = new Set(targets(names, path, beside).flatMap(([, note]) => note ?? []))
+      const reading = [...found].flatMap((note) => read(note, input, key) ?? [])
       return reading.length ? Promise.all(reading) : undefined
     },
   }
