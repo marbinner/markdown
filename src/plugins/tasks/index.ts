@@ -3,6 +3,7 @@ import { ViewPlugin, type EditorView } from '@codemirror/view'
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { rendered } from '../../editor/live'
+import { longPress } from '../../editor/pointer'
 import { lineFeeds } from '../../notebook/notebook'
 import type { Block } from '../../render/render'
 import style from './style.css?inline'
@@ -58,6 +59,8 @@ function clicks(editor: PluginEditor) {
       event.stopPropagation()
       const box = boxOf(event)
       if (box && box === pressed) tick(view, box)
+      // As after a tap elsewhere.
+      longPress(view.state)?.removeAllRanges()
       pressed = undefined
     }
     view.dom.addEventListener('mousedown', press, true)
