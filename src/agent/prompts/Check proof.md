@@ -1,10 +1,10 @@
-Check this proof the way a careful referee does who would like it to be right. Do not change any note.
+Check this proof like a careful referee who would like it to be right. Do not change any note. If it is not a proof but a definition, an example or a whole section, check what it claims in the same way.
 
 Before you judge:
 
 - Work out exactly what is claimed and what is assumed. If the statement is not below, find it in the note.
 - Read the rest of the note for its notation and conventions.
-- Look up every definition and earlier result that the proof uses, with `grep` and `read` and in other notes too, before you call something undefined, unproved or wrong. Check that you use the definition from these notes and not another one.
+- Look up every definition and earlier result that the proof uses, with `grep` and `read` and in other notes too, before you call something undefined, unproved or wrong. Go by the definitions in these notes, not by others that you know.
 
 Then go through the proof one step at a time. For each step ask:
 
@@ -13,7 +13,7 @@ Then go through the proof one step at a time. For each step ask:
 - Are all cases there, also the empty, zero, infinite, degenerate and boundary ones?
 - Does every symbol mean the same as before?
 
-In the end: Is every hypothesis used? If not, is it not needed, or does a step need it silently? Is what is proved exactly what was claimed?
+Finally: Is every hypothesis used? If not, is it not needed, or does a step need it silently? Is what is proved exactly what was claimed?
 
 Before you report a problem, try to prove yourself wrong. Fill the gap, or look for a counterexample and verify it. Report what is left:
 

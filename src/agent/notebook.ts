@@ -34,7 +34,7 @@ export interface Notebook {
   notes: Map<string, Note>
   commit: (entry: Change | Undo, ...notes: Note[]) => Promise<void>
   comments?: AgentComments
-  /** The person wants to know what is wrong, and no changes. */
+  /** The run is a check. It tells what is wrong and changes nothing. */
   checking?: boolean
 }
 

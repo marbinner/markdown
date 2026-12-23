@@ -123,7 +123,7 @@ export function notebookTools(
   async function save(path: string, after: string, whole: boolean) {
     if (book.checking)
       throw new Error(
-        'The user asked for a check, so the notes stay as they are. Suggest changes in your answer or as comments.',
+        'This is a check, so the notes stay as they are until you are done. Suggest changes in your answer or as comments.',
       )
     let current = unchanged(path, whole)
     if (current?.text === after) return 'No changes to ' + path

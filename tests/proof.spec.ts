@@ -122,6 +122,27 @@ test('a check sends the proof at the cursor and never changes the note', async (
   expect(errors).toEqual([])
 })
 
+test('a message during a check does not let the agent edit', async ({ page }) => {
+  let answer = (_text: string) => {}
+  const edit = { path: 'Fatou.md', edits: [{ oldText: 'dominated', newText: 'monotone' }] }
+  const { requests } = await router(page, [
+    new Promise<string>((resolve) => (answer = resolve)),
+    [['edit', edit]],
+    'It is sharp.',
+  ])
+  await writeNote(page, 'Fatou', note)
+  await open(page)
+  await enterKey(page)
+  await ask(page, '/check-proof')
+  await expect.poll(() => requests.length).toBe(1)
+  await ask(page, 'Is it sharp?')
+  await expect(page.locator('#chat-queue')).toContainText('Is it sharp?')
+  answer('Let me see.')
+  await expect(log(page)).toContainText('It is sharp.')
+  await expect(log(page).getByText('Failed · edit')).toBeVisible()
+  expect(await text(page)).toBe(note)
+})
+
 test('a check waits for a key and takes a selection and a remark', async ({ page }) => {
   const { requests } = await router(page, ['It is one.', 'Yes.'])
   await writeNote(page, 'Fatou', note)

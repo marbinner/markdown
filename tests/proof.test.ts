@@ -253,7 +253,7 @@ test('a check sends the proof with its statement, and shows only what it is abou
   const message = proofPrompt(book, context, ' Is it sharp?')!
   const [, brief, shown] = (message.content as { text: string }[]).map(({ text }) => text)
   assert.equal(shown, 'Check this proof · A.md, lines 15–17\nIs it sharp?')
-  assert.match(brief, /^Check this proof the way a careful referee does/)
+  assert.match(brief, /^Check this proof like a careful referee/)
   assert.doesNotMatch(brief, /\{\{/)
   assert.ok(brief.includes('<statement note="A.md" lines="10–11">\n> [!lemma]\n> Every'))
   assert.ok(brief.includes('<proof note="A.md" lines="15–17">\n> [!proof]\n> Choose'))

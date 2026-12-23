@@ -462,7 +462,6 @@ export async function createChat(host: Host) {
     if (store.agentBusy) {
       if (!run || !input) return
       run.steer(input)
-      checking = false
       reset()
       transcript.queue(run.pending())
       return
