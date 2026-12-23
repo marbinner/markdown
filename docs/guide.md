@@ -109,7 +109,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Notes that link here | | `:backlinks` |
 | File browser | Ctrl B | Space e |
 | Heading outline | Ctrl Shift O | Space m |
-| Leave the text, for example for the button in a message | Esc, then Tab | |
+| Leave the text, for example for the button in a message | Esc, then Tab | Esc, then Shift Tab if the file browser is open |
 | Previous or next heading, with the outline open | Alt ↑ or Alt ↓ | |
 | Agent, agent trace | Ctrl K, Ctrl Shift Enter | Space a, `:trace` |
 | Check this proof | | Space vp or `:checkproof` |
@@ -192,6 +192,7 @@ C @>k>> D
 - Type `$$` on an empty line and press **Enter** to open a display equation. `\begin{` suggests environments and adds the matching `\end`.
 - Brackets and dollars close themselves where that helps. Type the closing mark to move over it, or press **Backspace** to remove an empty pair. Prices such as `$5` and intervals such as `[0,1)` stay as you type them. With Vim off, select text and type `$`, `*`, `_`, `` ` `` or a bracket to wrap it.
 - Type `\eqref{` or `\ref{` to choose a label. Those of this note come first, then those of your other notes.
+- With Vim on, `o` and `O` go on with a list, a quote or a theorem, as **Enter** does.
 - With Vim on, `i$` and `a$` stand for the formula at the cursor or the next one on the line, and `ie` and `ae` for the environment around the cursor. Try `ci$`, `da$` or `yie`.
 
 **References and macros**
@@ -249,7 +250,7 @@ By Theorem \ref{thm:fatou}, ...
 - A note can start with fields such as `title: Measure theory` between two `---` lines. Leave no blank line right after the first `---` or right before the second. The fields show in small print and stay out of HTML and PDF exports. The title names the exported HTML page.
 - Paste an image or drop it on the note to embed it. `:image` chooses one from your device, and on a phone you can also pick a photo. Large images are saved smaller, with the longest side at 1,600 pixels. Location data and other camera details are removed from photos. GIFs, other animated images and small images without such details stay as they are.
 - To turn a page into text instead, use `:transcribe` or search for **Photo to LaTeX**. Choose your photos, paste them, or use the copied image. Choose several at once to have them read as pages, in order. The text appears where your cursor was, even if you write on or open another note meanwhile. The row at the bottom shows the progress and lets you stop. Anything the model could not read is marked with `[?]`. Compare the result with the page. Tick **Keep the photo below the text** to have both. This needs an OpenRouter key and a model that reads images.
-- Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|`.
+- Set the width of an image after its description: `![Plot|400](...)` shows it 400 pixels wide, but never wider than the column. In a table, write `\|` instead of `|` there. Formulas in a table can contain `|` as usual.
 - In the source, an embedded image shows as a short label such as **PNG, 92 KB**. The cursor steps over it like a single character, and one **x** or **Backspace** deletes it. The picture stays below the line while you edit.
 - Images on other websites stay hidden, so that opening a note never contacts them.
 - Add a language name such as `python`, `rust`, `sql` or `bash` to a code fence for highlighting.
@@ -351,9 +352,13 @@ To change what the agent looks for, choose **Change how proofs are checked** wit
 
 **Comments**
 
-A comment is a problem, a question or a suggestion about an underlined passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it. **Accept** puts the suggested text in the note, and one undo takes that back. On an open card, press `a` to accept, `d` to dismiss, `n` or `p` for the next or previous comment and **Esc** to return to the text.
+A comment is a problem, a question or a suggestion about an underlined passage. It stands to the right of the text if there is room. Otherwise, click or tap the passage to open it. On a phone, tap beside the card to close it, then tap the passage again to write there. **Accept** puts the suggested text in the note, and one undo takes that back. On an open card, press `a` to accept, `d` to dismiss, `n` or `p` for the next or previous comment and **Esc** to return to the text.
 
 Comments follow their passage while you edit. If the passage changes, the comment says so. If you rewrite or delete the passage, the comment goes away, and an undo brings it back. Comments stay in this browser. They are never part of the note, its exports or the sync, and they go away with a deleted note. In the reading view you can read and dismiss them.
+
+**Links in answers**
+
+References in an answer show the number and the note, as in your notes. Click one, or a link to a note, to open the place it leads to. Links to the web open in a new tab, and show their address when you rest the mouse on them.
 
 **What the agent sees**
 
