@@ -444,6 +444,31 @@ test('the archive keeps lines, marks what someone looks for and remembers the pl
   expect(errors).toEqual([])
 })
 
+test('an empty archive says what it is for, and leads to the page', async ({ page }) => {
+  const { errors } = await router(page, [])
+  await page.keyboard.press('Space')
+  await page.keyboard.type('vj')
+  await expect(archive(page)).toContainText('Nothing is here yet.')
+  await expect(archive(page).getByRole('searchbox')).toHaveCount(0)
+  await archive(page).getByRole('button', { name: 'Write something down' }).click()
+  await expect(filename(page)).toHaveText(stream)
+  await page.keyboard.type('an idea')
+  await expect(page.locator('.cm-line').first()).toHaveText('an idea')
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Delete')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(':e Gaussian integral')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Space')
+  await page.keyboard.type('vj')
+  await expect(archive(page)).toContainText('Nothing is here yet.')
+  // The key works wherever the focus is.
+  await page.keyboard.press('Control+j')
+  await expect(archive(page)).toHaveCount(0)
+  await expect(filename(page)).toHaveText(stream)
+  expect(errors).toEqual([])
+})
+
 test('the archive that is open while the agent works shows what comes of it', async ({ page }) => {
   let answer = (_calls: [string, object][]) => {}
   const { errors } = await router(page, [new Promise<never>((resolve) => (answer = resolve as never))])

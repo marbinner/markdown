@@ -72,7 +72,8 @@ export function lightUp(lines: readonly number[]) {
   const all = lines.flatMap((i) => {
     if (i < 0 || i >= doc.lines) return []
     const { from, to, text } = doc.line(i + 1)
-    return text.trim() ? { from: from + text.search(/\S/), to, batch, until } : []
+    // A line such as the one below the head of a table has nothing to show.
+    return /[\p{L}\d]/u.test(text) ? { from: from + text.search(/\S/), to, batch, until } : []
   })
   if (!all.length) return
   view.dispatch({ effects: light.of(all) })

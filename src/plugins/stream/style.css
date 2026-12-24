@@ -156,6 +156,17 @@ dialog:has(#stream-archive) {
 #body:has(> #stream-archive) {
   height: calc(100% - 60px);
 }
+/* Without any thoughts, there is no need for so much room. */
+dialog:has(#stream-archive .archive-none) {
+  height: fit-content;
+}
+.archive-none {
+  padding-bottom: 8px;
+}
+.archive-none p {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
 #stream-archive {
   display: flex;
   flex-direction: column;

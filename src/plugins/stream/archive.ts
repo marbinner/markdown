@@ -118,7 +118,9 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   field.placeholder = 'Search your thoughts'
   field.setAttribute('aria-label', field.placeholder)
   const list = element('div', 'archive-list')
+  const closed = new AbortController()
   const close = editor.dialog('Stream archive', root, () => {
+    closed.abort()
     more.disconnect()
     unwatch()
     globalThis.CSS?.highlights?.delete(found)
@@ -232,15 +234,22 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     left = fitting = all.filter((session) => fits(texts.get(session)!))
     last = undefined
     const top = waiting && fits(plain(waiting)) ? [unsorted(waiting)] : []
-    const none = top.length || left.length ? [] : [element('p', '', nothing(wanted.length > 0))]
+    const none = top.length || left.length ? [] : nothing()
     list.replaceChildren(...top, ...none, end)
     list.scrollTop = 0
     showMore()
   }
-  const nothing = (searched: boolean) =>
-    searched
-      ? 'Nothing you wrote has all of these words.'
-      : 'Nothing is here yet. Whatever you write into the stream of thought stays here in your own words, after it has been sorted into your notes.'
+  function nothing() {
+    if (wanted.length) return [element('p', '', 'Nothing you wrote has all of these words.')]
+    const text =
+      'Nothing is here yet. Whatever you write into the stream of thought stays here in your own words, after it has been sorted into your notes.'
+    const start = document.createElement('button')
+    start.type = 'button'
+    start.className = 'primary'
+    start.append('Write something down')
+    start.onclick = write
+    return [element('div', 'archive-none', element('p', '', text), start)]
+  }
   /** Go on where someone has left. */
   async function goBack({ path, line, below }: NonNullable<typeof place>) {
     const session = fitting.find((one) => one.path === path && one.line === line)
@@ -256,15 +265,21 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     search()
   })
 
-  // The key of the page works in here, too.
-  root.addEventListener('keydown', (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'j' || event.repeat) return
+  /** Go to the page from which all of this comes. */
+  function write() {
     leave()
     if (editor.position().path !== streamPath) editor.run('stream')
-  })
+  }
+  // The key of the page works in here, too.
+  function onKey(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'j' || event.repeat) return
+    event.preventDefault()
+    write()
+  }
   field.oninput = search
   if (all!.length || waiting!) root.append(field)
   root.append(list)
+  root.closest('dialog')?.addEventListener('keydown', onKey, { signal: closed.signal })
   const old = latest ? undefined : place
   place = undefined
   field.value = old?.query ?? ''
