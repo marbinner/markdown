@@ -38,6 +38,8 @@ const turns = new Set(
 )
 const joints = new Set('and but so then because und aber dann weil'.split(' '))
 const selves = new Set('i me ich mich'.split(' '))
+/** The words after “okay”, if it answers what stands before it. */
+const answer = /^(?:(?:i|we) (?:can|could)|(?:ich|wir) (?:kann|können)|(?:kann|können) (?:ich|wir))$/
 /** Where a long passage without full stops comes apart, so that it can go to several notes. */
 function breaths(text: string) {
   const words = [...text.matchAll(/\S+/g)]
@@ -50,6 +52,7 @@ function breaths(text: string) {
     const comma = words[i - 1][0].endsWith(',')
     // The name in “jonas and i want to …” belongs to what follows.
     if (joints.has(plain[i]) && !comma && selves.has(plain[i + 1])) continue
+    if (/^ok(?:ay)?$/.test(plain[i]) && answer.test(plain.slice(i + 1, i + 3).join(' '))) continue
     const turn = turns.has(plain[i]) || (joints.has(plain[i]) && turns.has(plain[i + 1]))
     if (!(long >= 10 && turn) && !(long >= 24 && (comma || joints.has(plain[i])))) continue
     starts.push(words[i].index)

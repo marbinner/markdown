@@ -1,7 +1,7 @@
 import { headingName, headings } from '../notebook/links.ts'
 import { fold } from '../search/words.ts'
 import { isCommon } from './commonWords.ts'
-import { dateOf, dayNumber } from './dates.ts'
+import { dateOf, dayNumber, isDated } from './dates.ts'
 
 type Heading = ReturnType<typeof headings>[number]
 /** A text with something added, the line where that starts, counted from 1, and the heading above it. */
@@ -59,6 +59,12 @@ export function akin(one: string, other: string) {
 const titleOf = (all: Heading[]) =>
   all[0]?.level === 1 && all.filter(({ level }) => level === 1).length === 1 ? all[0] : undefined
 
+/** The headings below one. */
+function inside(all: Heading[], heading: Heading) {
+  const rest = all.slice(all.indexOf(heading) + 1)
+  const end = rest.findIndex(({ level }) => level <= heading.level)
+  return end < 0 ? rest : rest.slice(0, end)
+}
 /** The headings above one, and itself. */
 function trail(all: Heading[], heading: Heading) {
   const path = [heading]
@@ -144,7 +150,7 @@ function lastItem(lines: string[]) {
   return -1
 }
 
-const isRow = (line = '') => line.trimStart().startsWith('|')
+const isRow = (line = '') => /^\s*\|/.test(line)
 const between = /^[\s|:-]*-[\s|:-]*$/
 /** Rows without the first two lines that a table has already. */
 const body = (rows: string[]) => (between.test(rows[1] ?? '') ? rows.slice(2) : rows)
@@ -170,23 +176,46 @@ function isLoose(lines: string[], at: number) {
   return at > 1 && !lines[at - 1].trim() && (item ? !number === !other : /^\s/.test(before ?? ''))
 }
 
+type Entry = { text: string; line: number }
 /**
- * Some notes have the latest at the top. Then this is the first of these lines
- * that something new belongs above.
+ * Some notes have the latest at the top, and lists of coming days start with the
+ * next one. Then this is the first of these entries that a new one belongs above.
  */
-function olderLine(lines: { text: string; line: number }[], own: string, now: Date) {
+function laterEntry(entries: Entry[], own: string, now: Date) {
+  const today = dayNumber(now)
   // Without a year, it can also be a day in the next few months.
-  const soon = new Date(now.getFullYear(), now.getMonth() + 6, now.getDate())
-  const date = dateOf(own, dayNumber(soon))
+  const soon = dayNumber(new Date(now.getFullYear(), now.getMonth() + 6, now.getDate()))
+  const date = dateOf(own, soon)
   if (!date) return undefined
-  const dated = lines.flatMap(({ text, line }) => {
-    const date = dateOf(text, dayNumber(now))
-    return date ? { line, date } : []
-  })
-  const steps = dated.slice(1).map((row, i) => Math.sign(row.date - dated[i].date))
-  const falls = steps.filter((step) => step < 0).length
-  if (falls <= steps.filter((step) => step > 0).length) return undefined
-  return dated.find((row) => row.date <= date)?.line
+  const dated = (latest: number) =>
+    entries.flatMap(({ text, line }) => {
+      const date = dateOf(text, latest)
+      return date ? { line, date } : []
+    })
+  const steps = (rows: { date: number }[]) =>
+    rows.slice(1).map((row, i) => Math.sign(row.date - rows[i].date))
+  const past = dated(today)
+  const falls = steps(past).filter((step) => step < 0).length
+  if (falls > steps(past).filter((step) => step > 0).length)
+    return past.find((row) => row.date <= date)?.line
+  // A new entry of a log is about the past, and one of a plan about days to come.
+  const rows = date > today ? dated(soon) : past
+  const rises = rows.length > 1 && steps(rows).every((step) => step >= 0)
+  if (!rises || 2 * rows.length <= entries.length || /^\d+[.)]\s/.test(own)) return undefined
+  return rows.find((row) => row.date > date)?.line
+}
+
+/** Take new items or rows apart if their dates belong in different places. */
+function byPlace(entries: Entry[], own: string[], now: Date) {
+  const parts: { at?: number; lines: string[] }[] = []
+  for (const line of own) {
+    const at = laterEntry(entries, line, now)
+    const last = parts.at(-1)
+    // Whatever stands below an item belongs to it.
+    if (last && (/^(?:\s|$)/.test(line) || last.at === at)) last.lines.push(line)
+    else parts.push({ at, lines: [line] })
+  }
+  return parts.map(({ lines }) => lines.join('\n').trimEnd())
 }
 
 /** The lines of formulas, where a lone = or - would make a heading of the line above. */
@@ -284,10 +313,13 @@ function intoList(lines: string[], own: string[]) {
     below.length === 1 &&
     !named &&
     !number === !list.exec(own[0])![3] &&
-    remark!.every((line) => prose.test(line)) &&
+    remark!.every((line) => prose.test(line) && !isDated(line)) &&
     remark!.join(' ').length < 300
   )
     return { end: block.to, own }
+  const isLog = number && !below.length && lines.slice(block.from).filter(isTopItem).every(isDated)
+  if (isLog && own.every((line) => /^[-*+]\s/.test(line) && isDated(line)))
+    return { end: lines.length, own: own.map((line) => line.replace(/^\S/, '1.')) }
   if (
     blocks.length < 3 &&
     !below.length &&
@@ -308,12 +340,19 @@ export function addTo(
   text: string,
   section: string | undefined,
   markdown: string,
-  now = new Date(),
+  date = new Date(),
 ): Added {
   const { lines, start: top, all } = parts(text)
   const title = titleOf(all)
   const others = all.filter((heading) => heading !== title)
-  const { match, name, parent } = section?.trim() ? findSection(all, section) : ({} as Partial<Section>)
+  const found = section?.trim() ? findSection(all, section) : ({} as Partial<Section>)
+  const { match, name } = found
+  /** The headings that a new one stands next to, if there are any. */
+  const around = found.parent ? inside(all, found.parent) : others
+  const days = name && dateOf(name) ? around.filter(({ title }) => dateOf(title)) : []
+  const above = new Set(days.map((heading) => trail(all, heading).at(-2)))
+  // A new day goes where the others are.
+  const parent = (days.length > 1 && above.size === 1 && [...above][0]) || found.parent
   let own = markdown.split('\n')
   if (!name && others.length && !/^#{1,6}\s/.test(own[0]))
     throw new Error(
@@ -323,20 +362,17 @@ export function addTo(
     )
   const isNew = !!name && !match
   if (isNew) {
-    const level = parent
-      ? Math.min(6, parent.level + 1)
-      : others.length
-        ? Math.min(...others.map(({ level }) => level))
-        : 2
-    own = ['#'.repeat(level) + ' ' + name, '', ...own]
+    const next = parent ? inside(all, parent) : others
+    const level = next.length ? Math.min(...next.map(({ level }) => level)) : (parent?.level ?? 1) + 1
+    own = ['#'.repeat(Math.min(6, level)) + ' ' + name, '', ...own]
   }
   const upper = match ?? parent
   /** The level of the heading that the text starts with. */
   const level = /^(#{1,6})\s/.exec(own[0])?.[1].length ?? 0
-  const inside = upper ? all.slice(all.indexOf(upper) + 1) : all
+  const after = upper ? all.slice(all.indexOf(upper) + 1) : all
   // A subheading goes below the others of its section, and anything else above them.
   const next =
-    upper && inside.find((heading) => !level || level <= upper.level || heading.level <= upper.level)
+    upper && after.find((heading) => !level || level <= upper.level || heading.level <= upper.level)
   let start = top
   let end = next ? next.line - 1 : lines.length
   if (upper) {
@@ -345,38 +381,44 @@ export function addTo(
       !/^ {0,3}#/.test(lines[upper.line - 1]) && /^ {0,3}[-=]+\s*$/.test(lines[upper.line])
     start = upper.line + Number(underlined)
   }
-  const rows = lines.flatMap((text, i) =>
-    i >= start && i < end && isRow(text) ? { text, line: i + 1 } : [],
-  )
+  const linesLike = (sign: RegExp) =>
+    lines.flatMap((text, i) => (i >= start && i < end && sign.test(text) ? { text, line: i + 1 } : []))
+  /** Add one part after the other. */
+  const each = (parts: string[]) => {
+    const [first, ...rest] = parts
+    const result = addTo(text, section, first, date)
+    const add = (text: string, part: string) => addTo(text, section, part, date).text
+    return { ...result, text: rest.reduce(add, result.text) }
+  }
+  const rows = linesLike(/^\s*\|/)
   if (!isNew && rows.length && isRow(own[0])) {
     // They go on with the table, and what else there is comes at the end.
     const other = own.findIndex((line) => !isRow(line))
     const more = body(other < 0 ? own : own.slice(0, other))
-    const at = (olderLine(rows, more[0] ?? '', now) ?? rows.at(-1)!.line + 1) - 1
+    const entries = rows.filter((_, i) => i > 1 || !between.test(rows[1]?.text ?? ''))
+    const parts = other < 0 ? byPlace(entries, more, date) : []
+    if (parts.length > 1) return each(parts)
+    const at = (laterEntry(entries, more[0] ?? '', date) ?? rows.at(-1)!.line + 1) - 1
     const text = [...lines.slice(0, at), ...more, ...lines.slice(at)].join('\n')
     const rest = other < 0 ? '' : own.slice(other).join('\n').trim()
-    return { ...(rest ? addTo(text, section, rest, now) : { text, heading: match }), line: at + 1 }
+    return { ...(rest ? addTo(text, section, rest, date) : { text, heading: match }), line: at + 1 }
   }
-  const siblings = inside.filter((heading) => heading.level === level && heading.line <= end)
-  const older = olderLine(
-    level
-      ? siblings.map(({ title, line }) => ({ text: title, line }))
-      : lines
-          .slice(start, end)
-          .flatMap((text, i) =>
-            /^(?:[-*+]|\d+[.)])\s/.test(text) ? { text, line: start + i + 1 } : [],
-          ),
-    own[0],
-    now,
-  )
-  if (older) end = older - 1
+  const siblings = after.filter((heading) => heading.level === level && heading.line <= end)
+  const topItem = /^(?:[-*+]|\d+[.)])\s/
+  const entries = level ? siblings.map(({ title, line }) => ({ text: title, line })) : linesLike(topItem)
+  if (!level && own.every((line) => /^(?:\s|$)/.test(line) || topItem.test(line))) {
+    const parts = byPlace(entries, own, date)
+    if (parts.length > 1) return each(parts)
+  }
+  const later = laterEntry(entries, own[0], date)
+  if (later) end = later - 1
   const items = lines.flatMap((line, i) => (i >= start && list.exec(line)?.[1] === '' ? i : []))
-  /** The first of the older items, if there are no blank lines between them. */
-  const tight = older && !level && lines[items[1] - 1]?.trim() ? older - 1 : undefined
+  /** The first item below, if there are no blank lines between them. */
+  const tight = later && !level && lines[items[1] - 1]?.trim() ? later - 1 : undefined
   // A rule above the next heading keeps the two apart.
-  const divides = (i: number) => next && !older && rule.test(lines[i]) && !lines[i - 1]?.trim()
+  const divides = (i: number) => next && !later && rule.test(lines[i]) && !lines[i - 1]?.trim()
   while (end > start && (!lines[end - 1].trim() || divides(end - 1))) end--
-  if (!level && !older) {
+  if (!level && !later) {
     const fit = intoList(lines.slice(start, end), own)
     end = start + fit.end
     own = fit.own

@@ -35,6 +35,15 @@ test('a dictation does not come apart between a name and “and i”', () => {
   assert.ok(thoughtsIn(said).every(({ text }) => !text.startsWith('and i ')))
 })
 
+test('an answer stays with its question', () => {
+  const said =
+    'the windows come on the twelfth and somebody has to be home when they measure i cant thats the offsite no thats january ' +
+    'okay i can and dad called he needs a new cuff for the blood pressure thing and he says not to come this sunday but on ' +
+    'saturday next week because of the choir'
+  assert.ok(thoughtsIn(said).some(({ text }) => text.includes('thats january okay i can')))
+  assert.ok(thoughtsIn(said).length > 1)
+})
+
 test('a dictation without full stops comes apart into pieces of a sentence or two', () => {
   const said =
     'okay so the talk on friday should really start with the picture of the hairy ball because everyone remembers that one oh and i have to buy milk and eggs on the way home today um anyway the proof in section three has a gap where i use that the space is compact but i never said so and also mail anna about the room for the seminar next week she said the big one is free after four'
@@ -126,6 +135,49 @@ test('where the latest is at the top, new dates go there', () => {
   assert.ok(dateOf('24. Dezember 2026')! > dateOf('2026-12-23')!)
 })
 
+test('a list of coming days stays in order', () => {
+  const now = new Date(2026, 9, 14)
+  const add = (note: string, text: string, section?: string) => addTo(note, section, text, now).text
+  const plan = '# Plan\n\n- 20 Oct: a\n- 5 Nov: b\n- 8 Jan: c\n'
+  assert.equal(add(plan, '- 15 Oct: x'), plan.replace('- 20', '- 15 Oct: x\n- 20'))
+  assert.equal(add(plan, '- 5 Nov: x'), plan.replace('- 8', '- 5 Nov: x\n- 8'))
+  assert.equal(add(plan, '- 9 Jan: x'), plan + '- 9 Jan: x\n')
+  // Several at once find their places as well.
+  assert.equal(
+    add(plan, '- 15 Oct: x\n  more\n- 16 Oct: y\n- 1 Dec: z'),
+    '# Plan\n\n- 15 Oct: x\n  more\n- 16 Oct: y\n- 20 Oct: a\n- 5 Nov: b\n- 1 Dec: z\n- 8 Jan: c\n',
+  )
+  const table = '# On call\n\n| Week | Who |\n|---|---|\n| 19 Oct | Ana |\n| 21 Dec | Ben |\n'
+  assert.equal(
+    add(table, '| 16 Nov | Yuna |\n| 28 Dec | Kofi |'),
+    table.replace('| 21', '| 16 Nov | Yuna |\n| 21') + '| 28 Dec | Kofi |\n',
+  )
+  // Today is the end of a log, also if its last entry is from spring.
+  const log = '# Savings\n\n- 20 Feb: 100\n- 10 March: 200\n'
+  assert.equal(add(log, '- 14 Oct: 300'), log + '- 14 Oct: 300\n')
+  assert.equal(add(log, '- 1 March: 50'), log.replace('- 10', '- 1 March: 50\n- 10'))
+  // Some dates in another list say nothing about its order.
+  const mixed = '# A\n\n- one\n- 20 Oct: a\n- two\n- 5 Nov: b\n'
+  assert.equal(add(mixed, '- 15 Oct: x'), mixed + '- 15 Oct: x\n')
+  // The numbers of a list go on.
+  const numbered = '# Physio\n\n1. 22 Sept: a\n2. 6 Oct: b\n'
+  assert.equal(add(numbered, '- 14 Oct: c'), numbered + '3. 14 Oct: c\n')
+  assert.equal(add('# A\n\n1. one\n2. two\n', '- 14 Oct: c'), '# A\n\n1. one\n2. two\n\n- 14 Oct: c\n')
+})
+
+test('a new day gets a heading like the others', () => {
+  const now = new Date(2026, 9, 30)
+  const add = (note: string, section: string) => addTo(note, section, 'x', now).text
+  const kofi = '# Kofi\n\n### 6 October\n\na\n\n### 20 October\n\nb\n'
+  for (const section of ['Kofi > 30 October', '30 October'])
+    assert.equal(add(kofi, section), kofi + '\n### 30 October\n\nx\n')
+  // Also if they are all below one of several headings.
+  const anna = '# Anna\n\n## Meetings\n\n### 6 October\n\na\n\n### 20 October\n\nb\n\n## Ideas\n\ni\n'
+  for (const section of ['Meetings > 30 October', 'Anna > 30 October', '30 October'])
+    assert.equal(add(anna, section), anna.replace('## Ideas', '### 30 October\n\nx\n\n## Ideas'))
+  assert.equal(add(anna, 'Plans'), anna + '\n## Plans\n\nx\n')
+})
+
 test('days without a year count as well', () => {
   const day = (text: string) => dateOf(text, 20261224)
   for (const text of [
@@ -156,6 +208,7 @@ test('days without a year count as well', () => {
 test('days that nobody can place later are found', () => {
   const found = (text: string) => vagueDays(text).join()
   assert.equal(found('Plant tulips this weekend'), 'this weekend')
+  assert.equal(found('- [ ] Morgen der Hausverwaltung schreiben'), 'Morgen')
   assert.equal(found('Elternabend ist am Mittwoch'), 'Mittwoch')
   assert.equal(found('cancel before the end of the month'), 'end of the month')
   assert.equal(found('send it before the 20th, and call'), 'the 20th')
@@ -181,6 +234,9 @@ test('new items go to the end of their list, also above a last remark', () => {
   const add = (note: string, text: string) => addTo(note, undefined, text).text
   assert.equal(add(ideas, '- three'), ideas.replace('- two', '- two\n- three'))
   // A short line becomes an item, but a paragraph stays one.
+  // An entry with a date is no remark.
+  const log = '# A\n\n- one\n- two\n\n12 Sept: +150\n'
+  assert.equal(add(log, '- three'), log + '\n- three\n')
   assert.equal(add('# A\n\n- one\n- two\n', 'three'), '# A\n\n- one\n- two\n- three\n')
   assert.equal(
     add('# A\n\n- [ ] one\n- [ ] two\n', 'Paid it.'),

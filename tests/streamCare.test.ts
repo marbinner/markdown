@@ -206,6 +206,29 @@ test('what the place itself says is not missing', async () => {
   assert.deepEqual(work.missing(), [])
 })
 
+test('words that only say who is meant are not missing', async () => {
+  const { start, read } = fixture('milo needs his inhaler. the one with the dad i mean not glasses', {
+    'Pupils.md': '# Pupils\n\n- Milo Hartley: his dad picks him up\n- Milo Brandt: glasses\n',
+  })
+  const { work, file } = start()
+  // The agent hears of it, since it could have forgotten this.
+  assert.match(await file([1, 2], 'Pupils.md', '- Milo Hartley: inhaler'), /in no note: “the one/)
+  assert.deepEqual(work.missing(), [])
+  assert.doesNotMatch(read(archive)!, /Left out/)
+})
+
+test('a list that starts with months gets one as well', async () => {
+  const { start } = fixture('worktop costs 240 more. "see you tomorrow" she said', {
+    'Budget.md': '# Budget\n\n- April: roof 900\n- August: kitchen 3,000\n',
+    'Mum.md': '# Mum\n\nx\n',
+  })
+  const { file } = start()
+  await assert.rejects(file([1], 'Budget.md', '- worktop: 240 more'), /such as “August: kitchen 3,000”/)
+  await file([1], 'Budget.md', '- Dec: worktop 240 more')
+  // A quote stays as it is.
+  await file([2], 'Mum.md', 'She said “see you tomorrow”.')
+})
+
 test('the stream of another day says which day it is from', () => {
   const { start } = fixture('do it tomorrow')
   assert.match(

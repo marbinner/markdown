@@ -43,6 +43,10 @@ export function dateOf(text: string, latest = 99991231): number | undefined {
   if (!month || !(before || after)) return undefined
   return day(Number(year) || undefined, month, Number(before ?? after))
 }
+const monthFirst = new RegExp(`^${names}\\.?(?:\\s+\\d{4})?\\s*(?:[:*_|)–—-]|$)`, 'iu')
+/** Whether an entry starts with a day, or with a month as in “Sept: less water”. */
+export const isDated = (line: string) =>
+  dateOf(line) !== undefined || monthFirst.test(line.replace(/^[\s#>*_(|-]*(?:\d+[.)]\s+)?[*_(]*/, ''))
 
 const weekday =
   '(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch'
@@ -68,8 +72,11 @@ export function vagueDays(text: string) {
       const isLong = !/^\s*(?:[-*+]|\d+[.)])\s/.test(line) && line.trim().split(/\s+/).length > 25
       if (isLong || someDate.test(line)) return []
       return [...line.matchAll(relative)].flatMap(({ 0: words, index }) =>
-        // “Morgen” is the time before noon.
-        words === 'Morgen' || /(?:every|each|jede[nrs]?)\s$/i.test(line.slice(0, index)) ? [] : words,
+        // “Jeden Morgen” is the time before noon, but a line can also start with “Morgen”.
+        (words === 'Morgen' && /\p{L}\s+$/u.test(line.slice(0, index))) ||
+        /(?:every|each|jede[nrs]?)\s$/i.test(line.slice(0, index))
+          ? []
+          : words,
       )
     })
 }

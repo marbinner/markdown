@@ -16,7 +16,7 @@ import { folderOf } from '../notebook/moves.ts'
 import { isFree, lineFeeds, noteTitle, visible, visibleNotes, type Note } from '../notebook/notebook.ts'
 import { archivePath, isoDay, streamPath } from '../notebook/stream.ts'
 import { fold } from '../search/words.ts'
-import { dateOf, dayNumber, vagueDays } from './dates.ts'
+import { dateOf, dayNumber, isDated, vagueDays } from './dates.ts'
 import {
   covered,
   isFiller,
@@ -62,12 +62,12 @@ const fullDay = (date: Date) => date.toLocaleDateString('en', { dateStyle: 'full
 function undated(section: string, own: string) {
   const entries = (text: string) => text.split('\n').filter((line) => /^(?:[-*+]|\d+[.)])\s/.test(line))
   const items = entries(section)
-  const dated = items.filter((line) => dateOf(line))
+  const dated = items.filter(isDated)
   if (dated.length < 2 || 2 * dated.length <= items.length) return undefined
   const mine = entries(own)
   // A short line becomes an entry as well.
   const all = mine.length ? mine : own.includes('\n') || !/^[\p{L}\d“"]/u.test(own) ? [] : [own]
-  if (all.every((line) => dateOf(line))) return undefined
+  if (all.every(isDated)) return undefined
   const [example] = plainLines(dated.at(-1)!)
   return example.length > 40 ? example.slice(0, 40) + '…' : example
 }
@@ -160,6 +160,7 @@ export function sorting(
       const mine = stems(all)
       const formulas = /[$\\]/.test(all)
       const words = [...stems(said)]
+      const isThere = words.every((word) => terms.has(word))
       // Among many thoughts, it is easy to forget a short one.
       const forgotten =
         // “Has to go in the protocol” is done once it stands there.
@@ -170,7 +171,8 @@ export function sorting(
       gaps.set(
         n,
         forgotten
-          ? [{ text: said, score: words.length }]
+          ? // The agent hears of it, but people can find these words in the note.
+            [{ text: said, score: isThere ? 0 : words.length }]
           : [
               ...leftOut(said, new Set([...terms, ...mine]), formulas),
               ...numbersLeftOut(said, around + '\n' + all),
@@ -179,7 +181,7 @@ export function sorting(
     }
   }
   /** Whether a part of a thought is in no note, so that people should know. */
-  const lacks = (n: number) => !!gaps.get(n)?.length
+  const lacks = (n: number) => !!gaps.get(n)?.some(({ score }) => score > 0)
   /** What is left to do after a call. */
   function left() {
     const rest = asked.filter((n) => !fates.has(n))
@@ -413,7 +415,7 @@ export function sorting(
   const numbers = arr(int(), { minItems: 1, description: 'The numbers of the thoughts, such as [1, 2]' })
   const file = tool(
     'file_thoughts',
-    'Put one or more thoughts into a note. The text goes to the end of the section, above its first subheading, and nothing else changes. Where the latest is at the top, new dates go there, too. Creates the note if it does not exist.',
+    'Put one or more thoughts into a note. The text goes to the end of the section, above its first subheading, and nothing else changes. Items go on with the list that is there, and rows with the table. Entries that start with a date go where that date belongs. Creates the note if it does not exist.',
     obj({
       thoughts: numbers,
       path: str({ description: 'The whole path of the note, which ends with .md' }),
@@ -452,7 +454,7 @@ export function sorting(
           ? 'See above what it says.'
           : `It says:\n\n${look(path, section)}\n\n[End of ${path}]`
         fresh.add(path)
-        return `Nothing is filed yet, since you have not seen ${path}. ${about} Now file the thoughts so that they fit in there and say nothing twice, or choose another note.`
+        return `Nothing is filed yet, since you have not seen ${path}. ${about} If your text fits in there and says nothing twice, make the same call again. If not, change it or choose another note.`
       }
       let before = note ? lineFeeds(note.text) : `# ${noteTitle(path)}\n`
       if (!note && path === fallback.path) before = fallback.text.trimEnd() + '\n'
@@ -497,7 +499,7 @@ export function sorting(
         vague.length > 0 &&
           `This says ${vague.map((day) => `“${day}”`).join(' and ')}, and nobody knows later which day that was. Write the date, or file the same text again if it is a quote or no real day. This stream is from ${fullDay(since ?? now)}.`,
         dated &&
-          `The entries here start with a date, such as “${dated}”. Start with one as well. What belongs to the same day is one entry.`,
+          `The entries here start with a date, such as “${dated}”. Start with one as well. What belongs to the same day is one entry. If this is no such entry, choose another place, or file the same text again.`,
       )
       if (copied.length) {
         // An agent that does not listen should not double an item of the same list.
@@ -619,7 +621,7 @@ export function sorting(
     missing: () =>
       all.flatMap((n) => {
         if (!fates.get(n)?.places.length) return dropped.has(n) ? shown[n - 1] : []
-        return (gaps.get(n) ?? []).map(({ text }) => text)
+        return (gaps.get(n) ?? []).flatMap(({ text, score }) => (score > 0 ? text : []))
       }),
     archive: archivePath(now),
     /** Ask the agent for the thoughts that are open, or for as many as it can take at once. */
