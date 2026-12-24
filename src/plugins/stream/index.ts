@@ -22,6 +22,8 @@ const added = new Map<string, Set<string>>()
 const unseen = new Map<string, ReadonlySet<string>>()
 /** Someone leaves the page with the key, so nobody has to remind them. */
 let leaving = false
+/** What the page said when someone came to it with the key, or last had it sorted. */
+let arrived = ''
 /** Someone read or wrote in a note, and wants to go on with that afterwards. */
 let before: 'reading' | 'writing' | undefined
 
@@ -33,6 +35,7 @@ const words = (editor: PluginEditor) =>
 
 async function sort(editor: PluginEditor) {
   if (!words(editor)) return editor.notify('There is nothing in the stream of thought to sort.')
+  arrived = words(editor)
   let mine: typeof stop
   await editor.sort({
     fallback: editor.settings.plugins.daily ? todaysNote(editor) : undefined,
@@ -94,11 +97,15 @@ function toggle(editor: PluginEditor) {
   const writing = editor.position().mode === 'insert'
   before = !editor.canWrite() ? 'reading' : writing ? 'writing' : undefined
   if (before === 'reading') editor.run('reading')
+  arrived = words(editor)
   editor.create(streamPath, '', { draft: true })
   editor.writeOn()
 }
 function leave(editor: PluginEditor) {
-  const some = !!words(editor)
+  const now = words(editor)
+  // The agent is at work on this already, unless there is more of it.
+  const known = new Set(arrived.split('\n'))
+  const more = !sorting || now.split('\n').some((line) => !known.has(line))
   const here = () => editor.position().path === streamPath
   leaving = true
   // Someone may have jumped around on the page.
@@ -108,7 +115,7 @@ function leave(editor: PluginEditor) {
   if (before === 'reading') editor.run('reading')
   if (before === 'writing' && !here()) editor.goOn()
   before = undefined
-  if (some) void sort(editor)
+  if (now && more) void sort(editor)
 }
 
 /** Whoever opens a note for the first time after a sort sees what is new in there. */
@@ -147,7 +154,7 @@ function goOn(editor: PluginEditor) {
   if (!wasRunning()) return
   remember(false)
   if (!words(editor)) return
-  editor.notify('The editor closed before everything was sorted. The rest is still in the stream.', {
+  editor.notify('The editor closed before everything was sorted. What is left is still in the stream.', {
     label: 'Go on',
     run: () => sort(editor),
   })
@@ -191,10 +198,10 @@ export const stream: Plugin = {
       run: sort,
     },
     'stream archive': {
-      label: 'Look at everything I wrote into the stream',
+      label: 'Stream archive · everything I wrote, in my own words',
       leader: 'vj',
       phrases:
-        'stream archive, archive, original notes, original thoughts, my own words, past thoughts, history of thoughts, all captures, raw notes, where did my thoughts go',
+        'archive, look at everything I wrote into the stream, original notes, original thoughts, past thoughts, old thoughts, earlier thoughts, old ideas, unsorted thoughts, history of thoughts, all captures, raw notes, where did my thoughts go',
       run: (editor) => archive(editor),
     },
     'stream edit': {

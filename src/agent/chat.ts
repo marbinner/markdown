@@ -25,10 +25,10 @@ import { shrinkPictures } from './pictures'
 import { callsOf } from './usage'
 import { fillPrompt, savedPrompts } from './prompts'
 import { follow } from './follow'
-import { explain } from './errors'
+import { explain, withoutCommands } from './errors'
 import { questionBox, type Question } from './question'
 import type { createRun, Task } from './runtime'
-import { sortedText } from './sorted'
+import { sortedText, undoneText } from './sorted'
 import type { Fallback } from './stream'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
@@ -696,7 +696,7 @@ export async function createChat(host: Host) {
   function report(run: string, asked: string, what: string) {
     const broken = trouble()
     if (broken && 'stopped' in broken) return notify('The agent stopped. ' + tally(log, run))
-    if (broken) return notify('The agent stopped. ' + broken.error, openChat)
+    if (broken) return notify('The agent stopped. ' + withoutCommands(broken.error), openChat)
     const path = nameOf(asked)
     const text = tally(log, run) + (what === 'note' ? '' : ' on the ' + what)
     if (path !== host.position().path)
@@ -719,7 +719,7 @@ export async function createChat(host: Host) {
   function tellFailure(reason: string) {
     if (root.isConnected) return
     if (activity === 'Stopping') notify('The agent stopped')
-    else notify(reason, openChat)
+    else notify(withoutCommands(reason), openChat)
   }
   /**
    * Use the agent without opening chat. If it does something else already, tell
@@ -758,8 +758,10 @@ export async function createChat(host: Host) {
     await navigator.locks.request(name, start)
   }
   let waitsForKey = false
+  /** Says something to whoever closes chat without having entered a key. */
+  let withoutKey: (() => void) | undefined
   /** The key, or nothing while chat asks for one. It goes on `again` by itself then. */
-  async function ownKey(why: string, again: () => void) {
+  async function ownKey(why: string, again: () => void, closed?: () => void) {
     if (!keys.current()) {
       if (waitsForKey) return undefined
       waitsForKey = true
@@ -773,6 +775,7 @@ export async function createChat(host: Host) {
     if (apiKey) return apiKey
     open()
     info(why)
+    withoutKey = closed
     wanted = () => {
       close()
       again()
@@ -807,12 +810,14 @@ export async function createChat(host: Host) {
   /** How many sorts wait for the agent. */
   let queued = 0
   /** What sorts have done that nobody has heard of, since the next one was waiting already. */
-  let untold: { run: string; paths: string[]; skipped: number; partly: number }[] = []
+  let untold: { run: string; paths: string[]; missing: string[] }[] = []
   /** Move what people wrote in the stream of thought into the notes where it belongs. */
   async function sort(job: SortJob) {
+    const onPage = () => host.position().path === streamPath
     const apiKey = await ownKey(
-      'The agent sorts your thoughts as soon as it has a key. It gets their text, some whole notes, and the names and headings of others.',
+      'The agent sorts your thoughts as soon as it has a key. Until then, they wait in the stream. The agent gets their text, some whole notes, and the names and headings of others.',
       () => void sort(job),
+      () => onPage() || notify('Your thoughts are waiting in the stream.'),
     )
     if (!apiKey) return
     const again = { label: 'Try again', run: () => void sort(job) }
@@ -831,7 +836,6 @@ export async function createChat(host: Host) {
     const help = (reason: string) =>
       /\s\/key\b/.test(reason) ? [newKey] : /\s\/model\b/.test(reason) ? [openChat, again] : [again]
     const inStream = () => thoughtsIn(lineFeeds(visible(host.notes.get(streamPath))?.text ?? '')).length
-    const onPage = () => host.position().path === streamPath
     let started = false
     const begin = () => {
       if (!started) queued--
@@ -841,22 +845,20 @@ export async function createChat(host: Host) {
     const tell = (open: number, broken?: ReturnType<typeof trouble>, left = 0) => {
       if (queued) return
       const runs = untold.map(({ run }) => run)
-      const sum = (what: 'skipped' | 'partly') => untold.reduce((n, one) => n + one[what], 0)
       const { text, some } = sortedText({
         paths: [...new Set(untold.flatMap(({ paths }) => paths.map(nameOf)))],
         daily: job.fallback?.path,
         open,
-        skipped: sum('skipped'),
-        partly: sum('partly'),
-        ...broken,
+        missing: untold.flatMap(({ missing }) => missing),
+        ...(broken && 'error' in broken ? { error: withoutCommands(broken.error) } : broken),
       })
       untold = []
       const failed = broken && 'error' in broken
       notify(
         text,
         ...(failed ? help(broken.error) : left && !broken ? [again] : []),
-        some ? { label: 'Show', run: job.show } : undefined,
-        some && runs.length ? { label: 'Undo', run: () => undo(...runs) } : undefined,
+        some ? { label: 'Show', run: job.show, keep: true } : undefined,
+        some && runs.length ? { label: 'Undo', run: () => undo(runs, job.fallback?.path) } : undefined,
       )
     }
     const work = async () => {
@@ -895,8 +897,8 @@ export async function createChat(host: Host) {
         untold = []
         return
       }
-      const [skipped, partly, open] = [all.skipped(), all.partly(), all.open().length]
-      if (open < all.thoughts) untold.push({ run, paths, skipped, partly })
+      const open = all.open().length
+      if (open < all.thoughts) untold.push({ run, paths, missing: all.missing() })
       // Someone who has left the page may have written on in the meantime.
       tell(onPage() ? open : inStream(), broken, open)
     }
@@ -925,12 +927,13 @@ export async function createChat(host: Host) {
     return entry
   }
   /** Take back the last run, or some of them. */
-  const undo = (...runs: string[]) =>
+  const undo = (runs: string[] = [], daily?: string) =>
     quietly('', async () => {
       const done: Awaited<ReturnType<typeof undoLast>>[] = []
       for (const run of runs.length ? runs.toReversed() : [undefined]) done.push(await undoLast(run))
       const every = (what: 'paths' | 'kept') => [...new Set(done.flatMap((one) => one[what] ?? []))]
-      notify(undoTitle({ ...done.at(-1)!, paths: every('paths'), kept: every('kept') }))
+      const all = { ...done.at(-1)!, paths: every('paths'), kept: every('kept') }
+      notify(all.paths.includes(streamPath) ? undoneText(all, daily) : undoTitle(all))
     })
 
   /** Write down in a note what photos say. This is no part of the conversation. */
@@ -1034,6 +1037,8 @@ export async function createChat(host: Host) {
     root.remove()
     status(activity)
     host.focusEditor()
+    if (!keys.current()) withoutKey?.()
+    withoutKey = undefined
   }
   // Keep what was typed before. Text from a command joins it as a new line.
   function addDraft(text: string) {

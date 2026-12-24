@@ -16,7 +16,7 @@ import { folderOf } from '../notebook/moves.ts'
 import { isFree, lineFeeds, noteTitle, visible, visibleNotes, type Note } from '../notebook/notebook.ts'
 import { archivePath, isoDay, streamPath } from '../notebook/stream.ts'
 import { fold } from '../search/words.ts'
-import { dateOf } from './dates.ts'
+import { dateOf, dayNumber, vagueDays } from './dates.ts'
 import {
   covered,
   isFiller,
@@ -57,6 +57,20 @@ const patience = 4
 const embedded = /data:image\/[\w.+-]+;base64,[\w+/=]{64,}/g
 const item = /^\s*(?:[-*+]|\d+[.)])\s/
 const isDay = (title: string) => /^\d{4}-\d\d-\d\d$/.test(title)
+const fullDay = (date: Date) => date.toLocaleDateString('en', { dateStyle: 'full' })
+/** How an entry of a list starts in which each has a date, if a text adds one without. */
+function undated(section: string, own: string) {
+  const entries = (text: string) => text.split('\n').filter((line) => /^(?:[-*+]|\d+[.)])\s/.test(line))
+  const items = entries(section)
+  const dated = items.filter((line) => dateOf(line))
+  if (dated.length < 2 || 2 * dated.length <= items.length) return undefined
+  const mine = entries(own)
+  // A short line becomes an entry as well.
+  const all = mine.length ? mine : own.includes('\n') || !/^[\p{L}\d“"]/u.test(own) ? [] : [own]
+  if (all.every((line) => dateOf(line))) return undefined
+  const [example] = plainLines(dated.at(-1)!)
+  return example.length > 40 ? example.slice(0, 40) + '…' : example
+}
 
 type Options = {
   /** Marks the changes, so that one undo takes them all back. */
@@ -135,8 +149,9 @@ export function sorting(
     warned.add(key)
     throw new Error('Nothing is filed yet. ' + real.join('\n'))
   }
-  /** Compare thoughts with what the notes say of them now. */
-  function compare(numbers: number[], own: string, around: string) {
+  /** Compare thoughts with what the notes say of them now, and with the name of the place. */
+  function compare(numbers: number[], own: string, around: string, place = '') {
+    const there = stems(place)
     const terms = stems([around, own].join('\n'))
     for (const n of numbers) {
       const said = shown[n - 1]
@@ -147,7 +162,8 @@ export function sorting(
       const words = [...stems(said)]
       // Among many thoughts, it is easy to forget a short one.
       const forgotten =
-        words.length > 1 &&
+        // “Has to go in the protocol” is done once it stands there.
+        words.filter((word) => !there.has(word)).length > 1 &&
         !formulas &&
         !words.some((word) => mine.has(word)) &&
         !(/\d\d/.test(said) && !numbersLeftOut(said, all).length)
@@ -164,10 +180,11 @@ export function sorting(
   }
   /** Whether a part of a thought is in no note, so that people should know. */
   const lacks = (n: number) => !!gaps.get(n)?.length
-  /** What is left to do after a call about some thoughts. */
-  function left(numbers: number[]) {
+  /** What is left to do after a call. */
+  function left() {
     const rest = asked.filter((n) => !fates.has(n))
-    const parts = numbers
+    // Another call may well file the rest of a thought, so ask once each has a place.
+    const parts = (rest.length ? [] : asked)
       .flatMap((n) => (gaps.get(n) ?? []).map(({ text }) => ({ n, text, key: `gap ${n} ${text}` })))
       .filter(({ key }) => !warned.has(key))
       .slice(0, 12)
@@ -179,7 +196,7 @@ export function sorting(
     const calls = [...failed].map(([path, numbers]) => `${ranges([...numbers])} in ${path}`)
     const todo = [
       parts.length > 0 &&
-        `No note says this yet: ${quotes.join(', ')}. File it where it belongs, with the same number, or use skip_thoughts if you left it out on purpose.`,
+        `Every thought is filed. Only these words are in no note: ${quotes.join(', ')}. If something in them matters, file that part with the same number. If not, you are done.`,
       calls.length > 0 && `Not filed yet, since the call failed: ${calls.join(', ')}.`,
       rest.length > 0 && `Still open: ${ranges(rest)}.`,
     ].filter(Boolean)
@@ -403,10 +420,13 @@ export function sorting(
       section: opt(
         str({
           description:
-            'The heading to put it under, without #. One that the note does not have yet is added at its end, and one such as “Meetings > 2026-12-24” below the others in “Meetings”. Leave it out for a note without sections.',
+            'The heading to put it under, without #. One that the note does not have yet is added at its end, and one such as “Meetings > 2026-12-24” below the others in “Meetings”. For what stands right under the title, give the title. Leave it out for a note without headings.',
         }),
       ),
-      text: str({ description: 'The Markdown to add. Only the new text, without the heading.' }),
+      text: str({
+        description:
+          'The Markdown to add. Only the new text, without the heading. For a table that is there, only its new rows. A new note gets its title by itself. Give days with their date, such as “Friday, 23 October”.',
+      }),
     }),
     async ({ thoughts: list, path: raw, section, text }) => {
       const numbers = known(list)
@@ -424,7 +444,7 @@ export function sorting(
         compare(rest, text, path)
         if (rest.length) await settle(rest, { places: [place] })
         went(raw, numbers)
-        return `${path} has this already, so nothing has changed. ${left(numbers)}`
+        return `${path} has this already, so nothing has changed. ${left()}`
       }
       if (mine.length && mine.every((line) => same?.has(line))) return nothingNew(same!.get(mine[0])!)
       if (note && !seen.has(path)) {
@@ -454,8 +474,13 @@ export function sorting(
       const says = (lines: string[]) =>
         `${path} says this already: ${lines.map((line) => `“${line.slice(0, 200)}”`).join(', ')}. Give only what is new, or skip a thought that says nothing new.`
       const names = section ? closeSections(before, section) : []
-      let result = addTo(before, section, withPictures(own))
+      let result = addTo(before, section, withPictures(own), now)
       const formulas = formulaReport(before, result.text)
+      const today =
+        (path === fallback.path && isDay(noteTitle(path))) ||
+        (day && dateOf(section!.split(' > ').at(-1)!, dayNumber(now)) === dayNumber(now))
+      const vague = today ? [] : [...new Set(vagueDays(own))]
+      const dated = undated(section ? sectionText(before, section) : before, own)
       const stray = strayTex(own)
       once(
         path + numbers.join(),
@@ -469,6 +494,10 @@ export function sorting(
         formulas && formulas.trim() + '\nCorrect this and file it again.',
         stray &&
           `This stands outside of a formula: “${stray}”. Put it between $ and $, or into backticks if you mean the command itself.`,
+        vague.length > 0 &&
+          `This says ${vague.map((day) => `“${day}”`).join(' and ')}, and nobody knows later which day that was. Write the date, or file the same text again if it is a quote or no real day. This stream is from ${fullDay(since ?? now)}.`,
+        dated &&
+          `The entries here start with a date, such as “${dated}”. Start with one as well. What belongs to the same day is one entry.`,
       )
       if (copied.length) {
         // An agent that does not listen should not double an item of the same list.
@@ -479,17 +508,17 @@ export function sorting(
           .filter((line) => !isCopy(line))
           .join('\n')
         if (!own.trim()) return nothingNew({ path })
-        result = addTo(before, section, withPictures(own))
+        result = addTo(before, section, withPictures(own), now)
       }
       const { heading, newHeading, line } = result
       const place = { path, ...(heading && { heading: { title: heading.title, name: heading.name } }) }
-      compare(numbers, own, path + '\n' + before)
+      compare(numbers, own, path + '\n' + before, path + '\n' + (section ?? ''))
       await settle(numbers, { places: [place] }, changed(path, result.text), before)
       went(raw, numbers)
       seen.add(path)
       added.set(path, new Map([...(same ?? []), ...mine.map((line) => [line, place] as const)]))
       const where = heading ? ` under ${newHeading ? 'the new heading ' : ''}“${heading.title}”` : ''
-      return `Filed ${ranges(numbers)} in ${note ? '' : 'the new note '}${path}${where}, line ${line}. ${left(numbers)}`
+      return `Filed ${ranges(numbers)} in ${note ? '' : 'the new note '}${path}${where}, line ${line}. ${left()}`
     },
   )
   const skip = tool(
@@ -500,8 +529,10 @@ export function sorting(
       const numbers = known(list).filter((n) => !fates.has(n) || gaps.get(n)?.length)
       const read = [...seen].map((path) => path + '\n' + textOf(path)).join('\n')
       const terms = stems(read)
+      const formulas = /[$\\]/.test(read)
       const unsaid = (text: string) =>
-        [...stems(text)].filter((word) => !terms.has(word)).length + numbersLeftOut(text, read).length
+        [...stems(text, formulas)].filter((word) => !terms.has(word)).length +
+        numbersLeftOut(text, read).length
       /** Whether no note says any of it, which is easy to tell for a short thought such as “call Ana”. */
       const isNew = (text: string) =>
         !isFiller(text) && ![...stems(text)].some((word) => terms.has(word)) && unsaid(text) > 0
@@ -527,7 +558,7 @@ export function sorting(
         else if (!isFiller(said) && (unsaid(said) || !stems(said).size)) dropped.add(n)
       }
       if (numbers.length) await settle(numbers, { places: [], reason: why })
-      return left(numbers)
+      return left()
     },
   )
   file.prepareArguments = skip.prepareArguments = prepared as never
@@ -546,6 +577,7 @@ export function sorting(
     { notes, commit: book.commit, nameOf: book.nameOf },
     run,
     async () => false,
+    isApart,
   )
     .filter(({ name }) => ['read', 'grep', 'find'].includes(name))
     .map((one): AgentTool<any> => {
@@ -583,10 +615,12 @@ export function sorting(
     ],
     /** The lines that each note got, without the signs in front of them. */
     lines: () => new Map([...added].map(([path, lines]) => [nameNow(path), new Set(lines.keys())])),
-    /** How many thoughts are only in the archive, without those that hardly say a word. */
-    skipped: () => [...dropped].filter((n) => !fates.get(n)?.places.length).length,
-    /** Of how many a part is only in the archive, although the agent did not mean to leave it out. */
-    partly: () => [...fates].filter(([n, { places }]) => places.length > 0 && lacks(n)).length,
+    /** What is only in the archive, without thoughts that hardly say a word. */
+    missing: () =>
+      all.flatMap((n) => {
+        if (!fates.get(n)?.places.length) return dropped.has(n) ? shown[n - 1] : []
+        return (gaps.get(n) ?? []).map(({ text }) => text)
+      }),
     archive: archivePath(now),
     /** Ask the agent for the thoughts that are open, or for as many as it can take at once. */
     input(): UserMessage {
@@ -613,14 +647,13 @@ export function sorting(
       const map = mapNotes(notes, stream, recent, fallback.path)
       for (const path of [...map.shown, fallback.path]) seen.add(path)
       const own = visible(notes.get(fallback.path))
-      const dayName = (date: Date) => date.toLocaleDateString('en', { dateStyle: 'full' })
       const rest = [
         `<stream>\n${stream}\n</stream>`,
         again && 'You have sorted the thoughts before these already.',
         since &&
           isoDay(since) !== isoDay(now) &&
-          `I wrote this on ${dayName(since)}, so count “tomorrow” from there.`,
-        `Today is ${dayName(now)}. Errands that no note has a list for, and whatever belongs nowhere else, go into ${fallback.path}, which ${own ? 'says' : 'does not exist yet and will start with'}:\n<note path="${fallback.path}">\n${withoutImages(
+          `I wrote this on ${fullDay(since)}, so count “tomorrow” from there.`,
+        `Today is ${fullDay(now)}. Errands that no note has a list for, and whatever belongs nowhere else, go into ${fallback.path}, which ${own ? 'says' : 'does not exist yet and will start with'}:\n<note path="${fallback.path}">\n${withoutImages(
           lineFeeds(own?.text ?? fallback.text),
         )
           .trim()

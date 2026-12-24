@@ -340,6 +340,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     })
     if (cm?.state.vim && !cm.state.vim.insertMode) Vim.handleKey(cm, 'A', 'user')
     view.focus()
+    // After a click in a window that has just closed, the cursor of the browser can
+    // still be over there, and typed words would get lost.
+    const cursor = document.getSelection()
+    if (!cursor || view.contentDOM.contains(cursor.anchorNode)) return
+    const { node, offset } = view.domAtPos(view.state.selection.main.head)
+    cursor.collapse(node, offset)
   }
   /** Let someone write at the cursor again, as before they left the note. */
   function goOn() {

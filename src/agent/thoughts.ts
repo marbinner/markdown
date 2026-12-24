@@ -37,6 +37,7 @@ const turns = new Set(
   'oh ok okay um uh uhm anyway also alright btw ach äh ähm achso übrigens außerdem'.split(' '),
 )
 const joints = new Set('and but so then because und aber dann weil'.split(' '))
+const selves = new Set('i me ich mich'.split(' '))
 /** Where a long passage without full stops comes apart, so that it can go to several notes. */
 function breaths(text: string) {
   const words = [...text.matchAll(/\S+/g)]
@@ -47,6 +48,8 @@ function breaths(text: string) {
   for (let i = 1; i < words.length - 7; i++) {
     const long = i - first
     const comma = words[i - 1][0].endsWith(',')
+    // The name in “jonas and i want to …” belongs to what follows.
+    if (joints.has(plain[i]) && !comma && selves.has(plain[i + 1])) continue
     const turn = turns.has(plain[i]) || (joints.has(plain[i]) && turns.has(plain[i + 1]))
     if (!(long >= 10 && turn) && !(long >= 24 && (comma || joints.has(plain[i])))) continue
     starts.push(words[i].index)

@@ -28,7 +28,13 @@ function stay() {
   clearTimeout(toastTimer)
   toastTimer = window.setTimeout(expire, 8000)
 }
-type Action = { label: string; hint?: string; run: () => unknown }
+type Action = {
+  label: string
+  hint?: string
+  run: () => unknown
+  /** The message stays, since its other buttons are still of use. */
+  keep?: boolean
+}
 /** Show a message. An action such as Undo gets a button, and more time to press it. */
 export function notify(message: string, ...actions: (Action | undefined)[]) {
   clearTimeout(toastTimer)
@@ -42,7 +48,7 @@ export function notify(message: string, ...actions: (Action | undefined)[]) {
     // Leave the cursor where it is.
     button.onmousedown = (e) => e.preventDefault()
     button.onclick = () => {
-      hideToast()
+      if (!action.keep) hideToast()
       action.run()
     }
     toast.append(button)

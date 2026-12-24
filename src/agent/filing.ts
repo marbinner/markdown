@@ -1,7 +1,7 @@
 import { headingName, headings } from '../notebook/links.ts'
 import { fold } from '../search/words.ts'
 import { isCommon } from './commonWords.ts'
-import { dateOf } from './dates.ts'
+import { dateOf, dayNumber } from './dates.ts'
 
 type Heading = ReturnType<typeof headings>[number]
 /** A text with something added, the line where that starts, counted from 1, and the heading above it. */
@@ -174,12 +174,18 @@ function isLoose(lines: string[], at: number) {
  * Some notes have the latest at the top. Then this is the first of these lines
  * that something new belongs above.
  */
-function olderLine(lines: { text: string; line: number }[], own: string) {
-  const date = dateOf(own)
-  const dated = lines
-    .flatMap(({ text, line }) => ({ line, date: dateOf(text) ?? [] }))
-    .flatMap((row) => (typeof row.date === 'number' ? { line: row.line, date: row.date } : []))
-  if (!date || dated.length < 2 || dated[0].date <= dated.at(-1)!.date) return undefined
+function olderLine(lines: { text: string; line: number }[], own: string, now: Date) {
+  // Without a year, it can also be a day in the next few months.
+  const soon = new Date(now.getFullYear(), now.getMonth() + 6, now.getDate())
+  const date = dateOf(own, dayNumber(soon))
+  if (!date) return undefined
+  const dated = lines.flatMap(({ text, line }) => {
+    const date = dateOf(text, dayNumber(now))
+    return date ? { line, date } : []
+  })
+  const steps = dated.slice(1).map((row, i) => Math.sign(row.date - dated[i].date))
+  const falls = steps.filter((step) => step < 0).length
+  if (falls <= steps.filter((step) => step > 0).length) return undefined
   return dated.find((row) => row.date <= date)?.line
 }
 
@@ -238,11 +244,72 @@ export function closeSections(text: string, section: string) {
     .map((heading) => trailText(all, heading))
 }
 
+/** A line of plain text, and no list, table, quote, formula or picture. */
+const prose = /^(?![-*+]\s|\d+[.)]\s|[|>#$`!\\]|\*\*)\S/
+const isTopItem = (line: string) => list.exec(line)?.[1] === ''
+/** The paragraphs, lists and so on of some lines, with where they start and end. */
+function blocksOf(lines: string[]) {
+  const found: { from: number; to: number }[] = []
+  lines.forEach((line, i) => {
+    if (!line.trim()) return
+    const last = found.at(-1)
+    // A list goes on after a blank line.
+    const goesOn =
+      last && (last.to === i || (isTopItem(lines[last.from]) && /^\s|^(?:[-*+]|\d+[.)])\s/.test(line)))
+    if (goesOn) last.to = i + 1
+    else found.push({ from: i, to: i + 1 })
+  })
+  return found
+}
+/**
+ * Fit a text into the list that a section has: new items go to its end even if
+ * one last remark stands below it, and a short line becomes an item.
+ */
+function intoList(lines: string[], own: string[]) {
+  const blocks = blocksOf(lines)
+  const isList = ({ from, to }: { from: number; to: number }) =>
+    isTopItem(lines[from]) && lines.slice(from, to).filter(isTopItem).length > 1
+  const at = blocks.findLastIndex(isList)
+  const block = blocks[at]
+  if (!block) return { end: lines.length, own }
+  const [first, below] = [lines[block.from], blocks.slice(at + 1)]
+  const [, , mark, number] = list.exec(first)!
+  const remark = below[0] && lines.slice(below[0].from, below[0].to)
+  const items =
+    isTopItem(own[0]) && own.every((line) => !line.trim() || isTopItem(line) || /^\s/.test(line))
+  // “Christmas programme:” has a list of its own.
+  const named = lines[blocks[at - 1]?.to - 1]?.trim().endsWith(':')
+  if (
+    items &&
+    below.length === 1 &&
+    !named &&
+    !number === !list.exec(own[0])![3] &&
+    remark!.every((line) => prose.test(line)) &&
+    remark!.join(' ').length < 300
+  )
+    return { end: block.to, own }
+  if (
+    blocks.length < 3 &&
+    !below.length &&
+    !number &&
+    own.length === 1 &&
+    prose.test(own[0]) &&
+    own[0].length <= 200
+  )
+    return { end: lines.length, own: [mark + ' ' + own[0]] }
+  return { end: lines.length, own }
+}
+
 /**
  * Add Markdown to a note without changing what is there: at the end of what
  * stands right under a heading, or under a new heading.
  */
-export function addTo(text: string, section: string | undefined, markdown: string): Added {
+export function addTo(
+  text: string,
+  section: string | undefined,
+  markdown: string,
+  now = new Date(),
+): Added {
   const { lines, start: top, all } = parts(text)
   const title = titleOf(all)
   const others = all.filter((heading) => heading !== title)
@@ -285,10 +352,10 @@ export function addTo(text: string, section: string | undefined, markdown: strin
     // They go on with the table, and what else there is comes at the end.
     const other = own.findIndex((line) => !isRow(line))
     const more = body(other < 0 ? own : own.slice(0, other))
-    const at = (olderLine(rows, more[0] ?? '') ?? rows.at(-1)!.line + 1) - 1
+    const at = (olderLine(rows, more[0] ?? '', now) ?? rows.at(-1)!.line + 1) - 1
     const text = [...lines.slice(0, at), ...more, ...lines.slice(at)].join('\n')
     const rest = other < 0 ? '' : own.slice(other).join('\n').trim()
-    return { ...(rest ? addTo(text, section, rest) : { text, heading: match }), line: at + 1 }
+    return { ...(rest ? addTo(text, section, rest, now) : { text, heading: match }), line: at + 1 }
   }
   const siblings = inside.filter((heading) => heading.level === level && heading.line <= end)
   const older = olderLine(
@@ -300,6 +367,7 @@ export function addTo(text: string, section: string | undefined, markdown: strin
             /^(?:[-*+]|\d+[.)])\s/.test(text) ? { text, line: start + i + 1 } : [],
           ),
     own[0],
+    now,
   )
   if (older) end = older - 1
   const items = lines.flatMap((line, i) => (i >= start && list.exec(line)?.[1] === '' ? i : []))
@@ -308,6 +376,11 @@ export function addTo(text: string, section: string | undefined, markdown: strin
   // A rule above the next heading keeps the two apart.
   const divides = (i: number) => next && !older && rule.test(lines[i]) && !lines[i - 1]?.trim()
   while (end > start && (!lines[end - 1].trim() || divides(end - 1))) end--
+  if (!level && !older) {
+    const fit = intoList(lines.slice(start, end), own)
+    end = start + fit.end
+    own = fit.own
+  }
   const added = below(lines.slice(start, end), own)
   const before = [...lines.slice(0, start), ...(end === start && start ? [''] : []), ...added.above]
   const rest = lines.slice(tight ?? end)

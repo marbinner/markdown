@@ -29,7 +29,15 @@
   color: var(--bg);
 }
 .stream-buttons .small {
-  padding-inline: 10px;
+  width: 38px;
+  padding: 0;
+}
+.stream-buttons .stream-archive:hover {
+  background: var(--hover);
+}
+.stream-buttons .stream-stop:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 /* One pill that says what the agent does, with a button that ends it. */
 .stream-work {
@@ -53,7 +61,8 @@
   border-radius: 50%;
   background: var(--accent);
 }
-.stream-work:has(+ button:not([hidden])) {
+/* Stop stands inside of it. */
+.stream-work:not(:empty) {
   padding-right: 58px;
 }
 .stream-buttons .stream-stop {
@@ -72,12 +81,32 @@
 .cm-reading .stream-buttons {
   display: none;
 }
+/* Vim’s command line would push them onto the text. */
+#editor .cm-panels:has(.cm-vim-panel) .stream-buttons {
+  visibility: hidden;
+}
 @media (pointer: fine) {
   #app:has(.stream-buttons button:not([hidden])) ~ #toast {
     margin-bottom: 54px;
   }
   #app:has(.stream-buttons button:not([hidden])):has(.cm-vim-panel) ~ #toast {
-    margin-bottom: 84px;
+    margin-bottom: 30px;
+  }
+}
+@media (pointer: coarse) {
+  .stream-buttons button {
+    min-height: 44px;
+  }
+  .stream-buttons .small {
+    width: 44px;
+  }
+  /* The first line stands where messages show otherwise. */
+  #app:has(.stream-page) ~ #toast {
+    top: auto;
+    bottom: calc(
+      100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh) + env(safe-area-inset-bottom) +
+        116px
+    );
   }
 }
 /* Below an open chat, a phone has no room for them. */
@@ -87,7 +116,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .stream-buttons :is(button:not(.stream-stop), .stream-work:not(:empty)) {
+  .stream-buttons :is(button, .stream-work:not(:empty)) {
     animation: stream-in 0.2s ease-out;
   }
   .stream-work::before {
@@ -120,7 +149,10 @@
 #editor .stream-page .cm-activeLine {
   background: none;
 }
-/* Lines that the agent has just written into a note. */
+/* Lines that the agent has just written into a note. Clicks go to the text. */
+.stream-glow {
+  pointer-events: none;
+}
 .stream-new {
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 20%, transparent);
@@ -133,9 +165,9 @@
     opacity: 1;
   }
 }
-/* In a low window, the last line needs more room to stay above the buttons. */
+/* The last line needs room to stay above the buttons and a message. */
 #editor .cm-editor:has(.stream-buttons) .cm-content {
-  padding-bottom: max(15vh, 72px);
+  padding-bottom: max(15vh, 160px);
 }
 @media (forced-colors: active) {
   .stream-buttons .accent {
@@ -143,14 +175,22 @@
     background: ButtonFace;
     color: ButtonText;
   }
+  .stream-buttons .stream-stop {
+    border: 0;
+  }
   .stream-work::before {
     background: CanvasText;
+  }
+  .stream-new {
+    outline: 1px solid Highlight;
+    background: none;
   }
 }
 
 dialog:has(#stream-archive) {
   width: min(660px, 94vw);
   height: min(760px, 88dvh);
+  padding-bottom: 0;
   overflow: hidden;
 }
 #body:has(> #stream-archive) {
@@ -180,7 +220,9 @@ dialog:has(#stream-archive .archive-none) {
   /* The day at the top would cover the frame of the search field. */
   margin-top: 4px;
   margin-inline: calc(-1 * var(--pad));
-  padding-inline: var(--pad);
+  padding: 0 var(--pad) var(--pad);
+  /* The day at the top covers what is behind it. */
+  scroll-padding-top: 44px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -193,8 +235,8 @@ dialog:has(#stream-archive .archive-none) {
   position: sticky;
   z-index: 1;
   top: 0;
-  margin: 0;
-  padding: 18px 0 6px;
+  margin: 0 -8px;
+  padding: 18px 8px 6px;
   background: var(--bg);
   color: var(--heading);
   font-size: 14px;
@@ -224,7 +266,15 @@ dialog:has(#stream-archive .archive-none) {
 /* These are the words of the person who reads them, so they need no mark. */
 #stream-archive .live-block {
   --prose: calc(var(--size, 15px) * 0.89 * var(--letters));
+  /* The days are what divides this list. */
+  --h1: 1.3em;
+  --h2: 1.15em;
+  --h3: 1.05em;
   overflow-wrap: anywhere;
+}
+#stream-archive a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 #stream-archive .live-block :is(p, li, td) {
   color: var(--text);
@@ -248,8 +298,8 @@ dialog:has(#stream-archive .archive-none) {
   color: var(--text);
   font-style: normal;
 }
-#stream-archive .live-block > p:first-child,
-#stream-archive .live-block > blockquote:first-child > p:first-child {
+#stream-archive .live-block > :first-child:not(blockquote),
+#stream-archive .live-block > blockquote:first-child > :first-child {
   margin-top: 4px;
 }
 #stream-archive .live-block > blockquote > p:last-child {
@@ -267,4 +317,16 @@ dialog:has(#stream-archive .archive-none) {
 }
 #stream-archive .live-block > blockquote + p:last-child {
   margin-bottom: 0;
+}
+@media (pointer: coarse) {
+  .archive-time {
+    margin-block: -7px;
+    padding-block: 10px;
+  }
+  #stream-archive .live-block > blockquote + p {
+    line-height: 2.2;
+  }
+  #stream-archive .live-block > blockquote + p a {
+    padding-block: 9px;
+  }
 }

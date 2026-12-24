@@ -64,6 +64,8 @@ export function notebookTools(
   book: Notebook,
   run: string,
   ask: (question: Question) => Promise<boolean>,
+  /** Notes that a search leaves out. */
+  hidden: (path: string) => boolean = () => false,
 ) {
   const { notes } = book
   const versions = new Map([...notes].map(([path, n]) => [path, visible(n)?.text]))
@@ -76,7 +78,7 @@ export function notebookTools(
     const base = cleanPath(folder).replace(/\/$/, '')
     const prefix = !base || base === '.' ? '' : base + '/'
     return [...notes.values()]
-      .filter((n) => !n.deleted && isNote(n.path) && n.path.startsWith(prefix))
+      .filter((n) => !n.deleted && isNote(n.path) && n.path.startsWith(prefix) && !hidden(n.path))
       .map((n) => n.path.slice(prefix.length))
       .sort()
   }

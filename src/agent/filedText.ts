@@ -29,13 +29,16 @@ const spoken = new Set(
   third null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf zwanzig dreißig hundert tausend halb erste zweite
   monday tuesday wednesday thursday friday saturday sunday tomorrow yesterday tonight week next month wait montag dienstag
   mittwoch donnerstag freitag samstag sonntag morgen gestern woche nächste nächsten monat warte
+  fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteen fourteen fifteen sixteen seventeen eighteen nineteen
+  sixty seventy eighty ninety million vierte fünfte sechste siebte achte neunte zehnte sechzig siebzig achtzig neunzig
+  january february march april june july august september october november december januar februar märz juni juli oktober dezember
   point percent euros kilometers kilometres minutes hours komma prozent euro kilometer minuten stunden uhr`
     .split(/\s+/)
     .map(fold),
 )
 const mathWords = new Set(
   `plus minus times equal equals smaller bigger less greater than limit tends infinity squared square cubed root sum integral
-  product power fraction divided norm epsilon delta alpha beta gamma lambda sigma omega theta phi psi rho tau mu nu pi prime hat
+  derivative indicator absolute product power fraction divided norm epsilon delta alpha beta gamma lambda sigma omega theta phi psi rho tau mu nu pi prime hat
   bar tilde subset union intersection belongs arrow gleich kleiner größer grenzwert unendlich quadrat wurzel summe hoch durch
   sine cosine tangent logarithm exponential matrix sinus kosinus cosinus tangens logarithmus`
     .split(/\s+/)
@@ -47,14 +50,20 @@ function stem(word: string, math = false) {
   const [, front] = /^\P{L}*(\p{L}+?)(?:n?['’]\p{L}+)\P{L}*$/u.exec(fold(word)) ?? []
   if (front && isCommon(front)) return ''
   const letters = fold(word).replace(/[^\p{L}\d]/gu, '')
-  if (letters.length < 3 || isCommon(letters) || spoken.has(letters) || /^\d+$/.test(letters)) return ''
+  if (
+    letters.length < 3 ||
+    isCommon(letters) ||
+    spoken.has(letters) ||
+    /^\d+(?:st|nd|rd|th)?$/.test(letters)
+  )
+    return ''
   return math && mathWords.has(letters) ? '' : letters.slice(0, 4)
 }
-export const stems = (text: string) =>
+export const stems = (text: string, math = false) =>
   new Set(
     text
       .split(/[\s/–—-]+/)
-      .map((word) => stem(word))
+      .map((word) => stem(word, math))
       .filter(Boolean),
   )
 
@@ -63,7 +72,7 @@ const idle = new Set(
   fold(
     `ach ah ahm ähm aha cool danke don egal eh er erm fine good great guess haha hallo hello hey hi hm hmm huh interesting lol
     mind mhm moment naja nice point schade second sec sorry stop stopp super tada test testing thank thanks toll wait whatever
-    wow yeah yep yup`,
+    wow yeah yep yup ugh god omg bad keep delete forget trying`,
   ).split(/\s+/),
 )
 /** Nobody misses words such as “ok so”. */
@@ -96,8 +105,9 @@ export function leftOut(said: string, known: ReadonlySet<string>, math = false) 
     best = { score: 0, from: 0, to: 0 }
   }
   words.forEach((word, i) => {
-    const own = stem(word, math)
-    if (own) score += known.has(own) ? -2 : 1
+    // “P2-4” or “ng/ul” are several words in a note.
+    const own = [...stems(word, math)]
+    if (own.length) score += own.some((part) => known.has(part)) ? -2 : 1
     if (score <= 0) {
       end()
       score = 0
@@ -116,7 +126,8 @@ const joined = (text: string) => text.replace(/(?<=\d)[.,'’ ](?=\d{3}(?!\d))/g
  * Those of one digit do not count, since they often become words.
  */
 export function numbersLeftOut(said: string, known: string): Gap[] {
-  const has = new Set((joined(known).match(/\d+/g) ?? []).map(plainNumber))
+  // Both “P2-4 412 ng” and “22,000” can be read in two ways.
+  const has = new Set((known + '\n' + joined(known)).match(/\d+/g)?.map(plainNumber))
   const words = joined(
     said
       .replace(listMark, '')

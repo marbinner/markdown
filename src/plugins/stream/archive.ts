@@ -118,6 +118,9 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   field.placeholder = 'Search your thoughts'
   field.setAttribute('aria-label', field.placeholder)
   const list = element('div', 'archive-list')
+  // It is there all the time, so that screen readers say what it says.
+  const status = element('div', 'sr-only')
+  status.role = 'status'
   const closed = new AbortController()
   const close = editor.dialog('Stream archive', root, () => {
     closed.abort()
@@ -141,7 +144,13 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     } catch {
       into.append(text)
     }
+    // They stand below a day, which is a heading of the third level.
+    for (const heading of into.querySelectorAll('h1, h2, h3, h4, h5, h6'))
+      heading.ariaLevel = String(Math.min(6, Number(heading.tagName[1]) + 3))
     for (const link of into.querySelectorAll<HTMLElement>('a[data-href]')) {
+      // A line does not start with the dot between a note and its heading.
+      const { firstChild: name } = link
+      if (name instanceof Text) name.data = name.data.replace(' · ', '\u00a0· ')
       const to = resolveLink(path, link.dataset.href!)
       if (to && 'path' in to && !names.has(to.path))
         link.replaceWith(link.textContent + ' (not there any more)')
@@ -223,7 +232,8 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
         editor.open(streamPath)
       }),
     )
-    void draw(streamPath, text).then((words) => el.append(words))
+    // The words of an entry are a quote, too.
+    void draw(streamPath, text.replace(/^/gm, '> ')).then((words) => el.append(words))
     followLinks(el, streamPath)
     return el
   }
@@ -236,13 +246,16 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     const top = waiting && fits(plain(waiting)) ? [unsorted(waiting)] : []
     const none = top.length || left.length ? [] : nothing()
     list.replaceChildren(...top, ...none, end)
+    const says = none.length && wanted.length ? nowhere : ''
+    if (status.textContent !== says) status.textContent = says
     list.scrollTop = 0
     showMore()
   }
+  const nowhere = 'Nothing you wrote has all of these words.'
   function nothing() {
-    if (wanted.length) return [element('p', '', 'Nothing you wrote has all of these words.')]
+    if (wanted.length) return [element('p', '', nowhere)]
     const text =
-      'Nothing is here yet. Whatever you write into the stream of thought stays here in your own words, after it has been sorted into your notes.'
+      'Nothing is here yet. When the agent has sorted your stream of thought into your notes, your own words are kept here.'
     const start = document.createElement('button')
     start.type = 'button'
     start.className = 'primary'
@@ -261,14 +274,34 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   // The agent may be done while someone looks. Whoever reads further down is not disturbed.
   const unwatch = watch(() => {
     if (list.scrollTop > 40) return
+    const focused = list.contains(document.activeElement)
     load()
     search()
+    // The focus would go away with what it was on.
+    if (focused) (field.isConnected ? field : list.querySelector('button'))?.focus()
   })
 
   /** Go to the page from which all of this comes. */
   function write() {
     leave()
-    if (editor.position().path !== streamPath) editor.run('stream')
+    if (editor.position().path === streamPath) editor.writeOn()
+    else editor.run('stream')
+  }
+  /** Whoever opens the archive to read can scroll right away, with the cursor in the search field. */
+  function onFieldKey(event: KeyboardEvent) {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    const page = list.clientHeight - 80
+    const by = { ArrowDown: 40, ArrowUp: -40, PageDown: page, PageUp: -page }[event.key]
+    if (by) list.scrollBy(0, by)
+    else if (event.key === 'Tab' && list.scrollTop > 0) {
+      const { top } = list.getBoundingClientRect()
+      const next = [...list.querySelectorAll<HTMLElement>('button, a[data-href]')].find(
+        (el) => el.getBoundingClientRect().top >= top + 40,
+      )
+      if (!next) return
+      next.focus()
+    } else return
+    event.preventDefault()
   }
   // The key of the page works in here, too.
   function onKey(event: KeyboardEvent) {
@@ -277,8 +310,9 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     write()
   }
   field.oninput = search
+  field.onkeydown = onFieldKey
   if (all!.length || waiting!) root.append(field)
-  root.append(list)
+  root.append(list, status)
   root.closest('dialog')?.addEventListener('keydown', onKey, { signal: closed.signal })
   const old = latest ? undefined : place
   place = undefined

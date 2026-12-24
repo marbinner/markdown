@@ -203,7 +203,7 @@ test('thoughts go into notes, and their own words into the archive', async () =>
       '> ok so\n\nLeft out: filler\n',
   )
   assert.deepEqual(work.places(), ['Work/Talk.md', 'Daily/2026-12-24.md'])
-  assert.equal(work.skipped(), 0)
+  assert.deepEqual(work.missing(), [])
   // Each step moves words in one go, so that a crash in between loses and doubles nothing.
   assert.ok(log.every((entry) => 'run' in entry && entry.run === 'sort'))
   assert.deepEqual(
@@ -353,7 +353,7 @@ test('the agent hears what it has left out of a long sentence, once', async () =
   )
   const { file, work } = start()
   const first = await file([1], 'Talk.md', 'Start with the picture of the hairy ball.')
-  assert.match(first, /No note says this yet: “.*call the landlord about the broken window.*”/)
+  assert.match(first, /words are in no note: “.*call the landlord about the broken window.*”/)
   assert.equal(work.done(), false)
   assert.equal(
     await file([1], 'Home.md', '- [ ] Call the landlord about the broken window in the kitchen'),
@@ -364,7 +364,7 @@ test('the agent hears what it has left out of a long sentence, once', async () =
   const other = fixture(
     'i wonder whether anyone reads these long chapters about grammar at all these days',
   ).start()
-  assert.match(await other.file([1], 'A.md', 'Nobody reads.'), /No note says this yet/)
+  assert.match(await other.file([1], 'A.md', 'Nobody reads.'), /words are in no note/)
   assert.equal(other.work.done(), false)
   assert.equal(other.work.done(), true)
 })
@@ -372,7 +372,7 @@ test('the agent hears what it has left out of a long sentence, once', async () =
 test('pictures and links survive the move', async () => {
   const data = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(20)
   const { start, read } = fixture(
-    `the board from today ![Board](${data})\n\nsee [the plan](Work/Plan.md#next)`,
+    `the board from Anna ![Board](${data})\n\nsee [the plan](Work/Plan.md#next)`,
     {
       'Work/Plan.md': '# Plan',
       'Work/Talk.md': '# Talk',
@@ -381,11 +381,11 @@ test('pictures and links survive the move', async () => {
   const { brief, file } = start()
   assert.ok(!brief.includes('iVBOR'))
   assert.match(brief, /!\[Board\]\(picture-1\)/)
-  await file([1], 'Work/Talk.md', 'The board from today.')
+  await file([1], 'Work/Talk.md', 'The board from Anna.')
   await file([2], 'Work/Talk.md', 'See [the plan](Work/Plan.md#next).')
   assert.equal(
     read('Work/Talk.md'),
-    `# Talk\n\nThe board from today.\n\n![Board](${data})\n\nSee [the plan](Plan.md#next).\n`,
+    `# Talk\n\nThe board from Anna.\n\n![Board](${data})\n\nSee [the plan](Plan.md#next).\n`,
   )
   assert.ok(read(archive)!.includes(data))
 })
@@ -468,7 +468,7 @@ test('a sort stays out of the conversation, which only hears where thoughts went
 })
 
 test('people hear where their thoughts are', () => {
-  const none = { paths: [], open: 0, skipped: 0 }
+  const none = { paths: [], open: 0 }
   const text = (outcome: object) => sortedText({ ...none, ...outcome }).text
   assert.equal(text({ paths: ['A/One.md'] }), 'Sorted into One.')
   assert.equal(text({ paths: ['One.md', 'Two.md', 'Three.md'] }), 'Sorted into One, Two and Three.')
@@ -482,8 +482,11 @@ test('people hear where their thoughts are', () => {
   )
   assert.equal(
     text({ open: 1 }),
-    'The agent did not file anything. Your thoughts are still in the stream.',
+    'The agent did not sort anything. Your thoughts are still in the stream.',
   )
-  assert.equal(text({ paths: ['A.md'], skipped: 1 }), 'Sorted into A. 1 thought is only in the archive.')
+  assert.equal(
+    text({ paths: ['A.md'], missing: ['- ugh, long day.'] }),
+    'Sorted into A. Only in the archive: “ugh, long day”.',
+  )
   assert.equal(archivePath(new Date(2026, 0, 2)), 'Stream of thought/2026-01-02.md')
 })

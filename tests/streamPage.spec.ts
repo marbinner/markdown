@@ -246,7 +246,19 @@ test('the archive shows everything by day, and finds words', async ({ page }) =>
   await expect(archive(page).locator('.archive-entry').first()).toContainText('Not sorted yet')
   await expect(archive(page).locator('h3').first()).toHaveText('Today')
   await expect(archive(page).locator('h3').nth(1)).toHaveText('Yesterday')
-  await expect(archive(page).locator('blockquote').first()).toContainText('thought 0-1')
+  await expect(archive(page).locator('blockquote').first()).toHaveText('not sorted')
+  await expect(archive(page).locator('blockquote').nth(1)).toContainText('thought 0-1')
+  // Whoever wants to read can scroll without leaving the search field.
+  const place = () =>
+    archive(page)
+      .locator('.archive-list')
+      .evaluate((el) => el.scrollTop)
+  await page.keyboard.press('PageDown')
+  await expect.poll(place).toBeGreaterThan(100)
+  await page.keyboard.press('Tab')
+  expect(await place()).toBeGreaterThan(100)
+  await expect(archive(page).getByRole('searchbox')).not.toBeFocused()
+  await archive(page).getByRole('searchbox').focus()
   await expect(archive(page).locator('.katex').first()).toBeVisible()
   expect(await archive(page).locator('.archive-entry').count()).toBeLessThan(60)
   await archive(page).locator('.archive-entry').last().scrollIntoViewIfNeeded()
@@ -294,11 +306,11 @@ test('more thoughts can come while the agent is at work, and go next', async ({ 
     .poll(async () => (await notes(page))['Ideas.md'])
     .toBe('# Ideas\n\nAn idea.\n\nAnother idea.\n')
   // Nobody had the time to read the message of the first one, so this one speaks for both.
-  await expect(toast(page)).toHaveText('Sorted into Ideas. 1 thought is only in the archive.ShowUndo')
-  await toast(page).getByRole('button', { name: 'Undo' }).click()
   await expect(toast(page)).toHaveText(
-    'Undid changes to Ideas.md · Your thoughts are back in the stream',
+    'Sorted into Ideas. Only in the archive: “meet anna at nine”.ShowUndo',
   )
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toHaveText('Your thoughts are back in the stream. Undone in Ideas.')
   expect(await notes(page)).toMatchObject({ [stream]: 'an idea. meet anna at nine\n\nanother idea' })
   expect(Object.keys(await notes(page))).not.toContain('Ideas.md')
   expect(errors).toEqual([])
@@ -466,6 +478,13 @@ test('an empty archive says what it is for, and leads to the page', async ({ pag
   await page.keyboard.press('Control+j')
   await expect(archive(page)).toHaveCount(0)
   await expect(filename(page)).toHaveText(stream)
+  // The page may be open already, with Vim waiting for commands.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
+  await page.keyboard.type('vj')
+  await archive(page).getByRole('button', { name: 'Write something down' }).click()
+  await page.keyboard.type('hello world')
+  await expect(page.locator('.cm-line').first()).toHaveText('hello world')
   expect(errors).toEqual([])
 })
 
@@ -568,6 +587,69 @@ test('the page says that the agent works, and can stop it', async ({ page }) => 
   await archive(page).getByRole('link', { name: 'Talk · Opening' }).click()
   await expect(page.locator('.cm-activeLine')).toHaveText('- An idea about odd spheres.')
   await expect(news).toHaveCount(1)
+  // The light is nothing that a click could hit.
+  const { x, y, width } = (await news.boundingBox())!
+  await page.mouse.click(x + width - 6, y + 10)
+  await page.keyboard.type('a Really')
+  await expect(page.locator('.cm-activeLine')).toContainText('Really')
+  expect(errors).toEqual([])
+})
+
+test('the keyboard stays in the text, whatever button someone presses', async ({ page }) => {
+  let answer = (_calls: [string, object][]) => {}
+  const { errors } = await router(page, [new Promise<never>((resolve) => (answer = resolve as never))])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await expect(page.getByRole('textbox', { name: 'Stream of thought' })).toBeFocused()
+  await page.keyboard.type('an idea')
+  await pill(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await page.getByRole('button', { name: 'Stop' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(toast(page)).toContainText('The agent stopped.')
+  await expect(page.locator('.cm-content')).toBeFocused()
+  answer([])
+  expect(errors).toEqual([])
+})
+
+test('a look at the page during a sort changes nothing about it', async ({ page }) => {
+  let answer = (_calls: [string, object][]) => {}
+  const { requests, errors } = await router(page, [
+    new Promise<never>((resolve) => (answer = resolve as never)),
+  ])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea')
+  await page.keyboard.press('Control+j')
+  await expect(toast(page)).toHaveText('Sorting your thoughts into your notes…Stop')
+  await page.keyboard.press('Control+j')
+  await expect(filename(page)).toHaveText(stream)
+  await page.keyboard.press('Control+j')
+  await expect(filename(page)).toHaveText('Talk.md')
+  await expect(toast(page)).toHaveText('Sorting your thoughts into your notes…Stop')
+  answer([file([1], 'Ideas.md', 'An idea.')])
+  await expect(toast(page)).toHaveText('Sorted into Ideas.ShowUndo')
+  // Whoever looks where it went can still take it back.
+  await toast(page).getByRole('button', { name: 'Show' }).click()
+  await expect(archive(page)).toContainText('an idea')
+  await page.keyboard.press('Escape')
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toHaveText('Your thoughts are back in the stream. Undone in Ideas.')
+  expect(requests.length).toBe(1)
+  expect(errors).toEqual([])
+})
+
+test('whoever has no key hears where the thoughts are', async ({ page }) => {
+  const { errors } = await router(page, [])
+  await writeNote(page, 'Talk', talk)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea')
+  await page.keyboard.press('Control+j')
+  await expect(chat(page)).toContainText('Until then, they wait in the stream.')
+  await page.keyboard.press('Control+k')
+  await expect(chat(page)).toHaveCount(0)
+  await expect(toast(page)).toHaveText('Your thoughts are waiting in the stream.')
   expect(errors).toEqual([])
 })
 
@@ -585,7 +667,7 @@ test('after a reload in the middle of a sort, one click goes on', async ({ page 
   await expect.poll(async () => (await notes(page))[stream]).toBe('buy milk')
   await page.reload()
   await expect(toast(page)).toHaveText(
-    'The editor closed before everything was sorted. The rest is still in the stream.Go on',
+    'The editor closed before everything was sorted. What is left is still in the stream.Go on',
   )
   await toast(page).getByRole('button', { name: 'Go on' }).click()
   await expect(page.getByLabel('OpenRouter API key')).toBeVisible()
@@ -626,6 +708,14 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Use once' }).tap()
     await expect(toast(page)).toHaveText('Sorted into Ideas.ShowUndo')
     await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible()
+    // The message stands below what someone writes next, and above the buttons.
+    await content.tap()
+    await page.keyboard.type('another idea')
+    const [line, message, button] = await Promise.all(
+      [page.locator('.cm-line').first(), toast(page), pill(page)].map((one) => one.boundingBox()),
+    )
+    expect(line!.y + line!.height).toBeLessThan(message!.y)
+    expect(message!.y + message!.height).toBeLessThan(button!.y)
     expect(errors).toEqual([])
   })
 })

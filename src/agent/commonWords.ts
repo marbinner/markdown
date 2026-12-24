@@ -13,6 +13,8 @@ const common = new Set(
     these they thing things think this those though thought through to today together too try two uh um under until up us use
     very want wanted wants was way we well went were what when where whether which while who whole why will with without wont
     would yes yet you your
+    arent cant couldnt didnt doesnt dont hasnt havent hes ill im isnt ive shes shouldnt thats theres theyre theyve wasnt werent weve
+    whats whos wouldnt youre ago almost already finally later past soon
     aber alle allem allen aller alles als also am an ander andere anderen auch auf aus bei beim bin bis bisschen bitte bist da
     dabei dafür damit danach dann daran darauf das dass davon dazu dein dem den denn der des dich die dies diese diesem diesen
     dieser dieses dir doch dort du durch ein eine einem einen einer eines einfach einmal er erst es etwas euch euer für ganz

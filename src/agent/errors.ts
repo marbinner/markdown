@@ -3,7 +3,7 @@ const imageAdvice = 'Choose a model for images with /image-model in chat.'
 const advice: Record<string, string> = {
   401: 'Enter another key with /key.',
   402: 'Add credits at OpenRouter, or choose another model with /model.',
-  429: 'Wait a moment, then send it again.',
+  429: 'Wait a moment, then try again.',
 }
 
 /**
@@ -26,6 +26,10 @@ export function explain(error: string, command = '/model') {
     return error
   }
 }
+
+/** The same without the commands of chat, for people who have not opened it. */
+export const withoutCommands = (advice: string) =>
+  advice.replace(/ with \/key\b/, '').replace(/ with \/(?:image-)?model\b/, ' in chat')
 
 /** The agent reads one of these after the person said no. That is not a failure. */
 export const refused = (result: string) => /^The user (did not allow|declined)/.test(result)

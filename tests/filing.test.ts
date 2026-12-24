@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { dateOf } from '../src/agent/dates.ts'
+import { dateOf, vagueDays } from '../src/agent/dates.ts'
 import { addTo, akin, closeSections, sameName, sectionsOf } from '../src/agent/filing.ts'
 import { ranges, prepared } from '../src/agent/filingArgs.ts'
 import { covered, leftOut, numbersLeftOut, repeated, stems } from '../src/agent/filedText.ts'
@@ -25,6 +25,14 @@ test('dates, abbreviations and factorials end no sentence', () => {
     '明天见！',
     '好的',
   ])
+})
+
+test('a dictation does not come apart between a name and “and i”', () => {
+  const said =
+    'the error is h to the fifth over ninety times the fourth derivative so it is exact for cubics which is kind of magic ' +
+    'jonas and i want to do adaptive simpson against gauss with five points for the project and python is fine i asked and we ' +
+    'meet tomorrow after algebra to plan the plots'
+  assert.ok(thoughtsIn(said).every(({ text }) => !text.startsWith('and i ')))
 })
 
 test('a dictation without full stops comes apart into pieces of a sentence or two', () => {
@@ -118,6 +126,77 @@ test('where the latest is at the top, new dates go there', () => {
   assert.ok(dateOf('24. Dezember 2026')! > dateOf('2026-12-23')!)
 })
 
+test('days without a year count as well', () => {
+  const day = (text: string) => dateOf(text, 20261224)
+  for (const text of [
+    '3 June',
+    '- June 3: x',
+    '**3rd June**',
+    '3.6. x',
+    '2. 3 Jun – x',
+    '| 3. Juni | x |',
+  ])
+    assert.equal(day(text), 20260603, text)
+  assert.equal(day('- [ ] Mon, 28 Dec'), 20251228)
+  assert.equal(day('22. 10. 2026'), 20261022)
+  for (const text of ['2 Mars bars', '- 3 eggs', '45 May', '9.13. x', 'maybe 3', '3 x 12'])
+    assert.equal(day(text), undefined, text)
+  const now = new Date(2026, 5, 18)
+  const add = (log: string, text: string) => addTo(log, undefined, text, now).text
+  const log = '# Flat\n\n- 3 June: heating\n- 12 May: key\n- 28 Dec: moved in\n'
+  assert.equal(add(log, '- 18 June: boiler'), log.replace('- 3', '- 18 June: boiler\n- 3'))
+  assert.equal(add(log, '- 1 Jan: snow'), log.replace('- 28', '- 1 Jan: snow\n- 28'))
+  const later = '# Runs\n\n- 28 Dec: 3 km\n- 12 May: 4 km\n- 3 June: 5 km\n'
+  assert.equal(add(later, '- 18 June: 6 km'), later + '- 18 June: 6 km\n')
+  // The days of the next weeks are no days of last year.
+  const plan = '# Plan\n\n- 2026-06-17: a\n- 2026-06-10: b\n'
+  assert.equal(add(plan, '- 2 July: c'), plan.replace('- 2026-06-17', '- 2 July: c\n- 2026-06-17'))
+})
+
+test('days that nobody can place later are found', () => {
+  const found = (text: string) => vagueDays(text).join()
+  assert.equal(found('Plant tulips this weekend'), 'this weekend')
+  assert.equal(found('Elternabend ist am Mittwoch'), 'Mittwoch')
+  assert.equal(found('cancel before the end of the month'), 'end of the month')
+  assert.equal(found('send it before the 20th, and call'), 'the 20th')
+  for (const text of [
+    'on Friday 23 October',
+    'am Dienstag (29.9.)',
+    'every Monday',
+    'jeden Morgen',
+    'Mondays are bad',
+    'the last week of August',
+    'the 19th century',
+    '2026-10-13: tomorrow it goes on',
+    'She says “If it’s fine tomorrow, we go” and it rains',
+    '"Yes, of course, if it\'s fine tomorrow," said Mrs Ramsay',
+    '> tomorrow is another day',
+    'I am fifty-two now, and yesterday I heard myself say it to somebody else, in the same voice that you had back then in the kitchen, or is that too bitter',
+  ])
+    assert.equal(found(text), '', text)
+})
+
+test('new items go to the end of their list, also above a last remark', () => {
+  const ideas = '# Ideas\n\n- one\n- two\n\nAsk people from the year above.\n'
+  const add = (note: string, text: string) => addTo(note, undefined, text).text
+  assert.equal(add(ideas, '- three'), ideas.replace('- two', '- two\n- three'))
+  // A short line becomes an item, but a paragraph stays one.
+  assert.equal(add('# A\n\n- one\n- two\n', 'three'), '# A\n\n- one\n- two\n- three\n')
+  assert.equal(
+    add('# A\n\n- [ ] one\n- [ ] two\n', 'Paid it.'),
+    '# A\n\n- [ ] one\n- [ ] two\n- Paid it.\n',
+  )
+  const long = 'word '.repeat(50).trim()
+  assert.equal(add('# A\n\n- one\n- two\n', long), `# A\n\n- one\n- two\n\n${long}\n`)
+  assert.equal(add('# A\n\nSome text.\n', 'three'), '# A\n\nSome text.\n\nthree\n')
+  // This list has a name, so what is new may not belong to it.
+  const named = '# A\n\nProgramme:\n\n- one\n- two\n\nMore is to come.\n'
+  assert.equal(add(named, '- three'), named + '\n- three\n')
+  // So may a formula, a table or several paragraphs.
+  const notes = '# A\n\n- one\n- two\n\nLemma.\n\nProof.\n'
+  assert.equal(add(notes, '- three'), notes + '\n- three\n')
+})
+
 test('new rows go below a table without its first lines', () => {
   const note = '# T\n\n| day | km |\n|---|---|\n| Mon | 3 |\n'
   assert.equal(
@@ -130,6 +209,26 @@ test('new rows go below a table without its first lines', () => {
     note + '| Tue | 5 |\n\nGoal: 5\n\nMy knee hurt.\n',
   )
   assert.equal(lineBelow('# T\n\n## A\n\nx\n\n## B\n\ny\n', 'A'), 'NEW')
+})
+
+test('numbers, units and formulas count as filed when a note writes them in its own way', () => {
+  const lacks = (said: string, note: string) => {
+    const math = /[$\\]/.test(note)
+    return [...leftOut(said, stems(note), math), ...numbersLeftOut(said, note)].map(({ text }) => text)
+  }
+  assert.deepEqual(
+    lacks('exam moved from fourth of february to the ninth', 'Exam: 4 Feb to 9 Feb, moved'),
+    [],
+  )
+  assert.deepEqual(
+    lacks('fifth over ninety times the fourth derivative', '$-\\frac{h^5}{90} f^{(4)}(\\xi)$'),
+    [],
+  )
+  assert.deepEqual(lacks('412 ng/ul for P2-4 and 388 for P2-5', '- P2-4 412 ng/µl, P2-5 388 ng/µl'), [])
+  assert.deepEqual(lacks('its insured for 22 thousand not 20', 'Insured for 22,000, not 20,000'), [])
+  assert.deepEqual(lacks('on the 30th, and thats for Nell', '30 October, Nell'), [])
+  // What is really missing still shows.
+  assert.equal(lacks('insured for 45 thousand', 'Insured for 22,000').length, 1)
 })
 
 test('the editor sees which words no note has', () => {

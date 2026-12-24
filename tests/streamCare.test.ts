@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { undoRun, undoTitle, type Entry } from '../src/agent/notebook.ts'
-import { sortedText } from '../src/agent/sorted.ts'
+import { sortedText, undoneText } from '../src/agent/sorted.ts'
 import { sorting } from '../src/agent/stream.ts'
 import { combineDays, combineStreams, passagesIn, sessions } from '../src/notebook/archive.ts'
 import type { Note } from '../src/notebook/notebook.ts'
@@ -99,12 +99,12 @@ test('the agent and the user hear of a short thought that a long list forgot', a
     'Inbox.md',
     '- [ ] Print sheet\n- [ ] Buy yeast\n- [ ] Ask Tom about the keys',
   )
-  assert.match(answer, /No note says this yet: “- call the dentist”, “- pay the rent”/)
+  assert.match(answer, /words are in no note: “- call the dentist”, “- pay the rent”/)
   assert.equal(work.done(), false)
   await file([3], 'Inbox.md', '- [ ] Pay the rent')
   // Skipping the rest is fine, but the user should know.
   await skip([2])
-  assert.equal(work.partly(), 1)
+  assert.deepEqual(work.missing(), ['- call the dentist'])
   assert.match(read(archive)!, /> - call the dentist\n[^>]*Left out in part/)
   assert.equal(read(archive)!.match(/Left out/g)!.length, 1)
 })
@@ -114,10 +114,13 @@ test('a perfect reply needs no second one', async () => {
     'the talk starts with the hairy ball and also call the landlord about the window',
   )
   const { work, file } = start()
-  assert.match(await file([1], 'Talk.md', 'Start with the hairy ball.'), /No note says this yet/)
+  assert.match(
+    await file([1], 'Talk.md', 'Start with the hairy ball.'),
+    /Only these words are in no note/,
+  )
   await file([1], 'Inbox.md', '- [ ] Call the landlord about the window')
   assert.ok(work.done())
-  assert.equal(work.partly(), 0)
+  assert.deepEqual(work.missing(), [])
 })
 
 test('the same line can be right on another day, but not twice in one list', async () => {
@@ -169,7 +172,38 @@ test('the agent hears once that it skips something no note says', async () => {
   await assert.rejects(skip([1]), /No note says what 1 says/)
   assert.equal(read(streamPath), said)
   assert.equal(await skip([1]), 'All thoughts are sorted. You are done.')
-  assert.equal(work.skipped(), 1)
+  assert.deepEqual(work.missing(), [said])
+})
+
+test('the agent hears once that a day has no date', async () => {
+  const { start, read } = fixture('gym tomorrow. slept badly. ruth called today.', {
+    'Gym.md': '# Gym\n\nx\n',
+    'Sleep.md': '# Sleep\n\n- 20 Dec: 7 h\n- 21 Dec: 6 h\n',
+  })
+  const day = { path: 'Daily/2026-12-24.md', text: '# Thursday\n' }
+  const { file } = start({ fallback: day })
+  await assert.rejects(
+    file([1], 'Gym.md', 'Go tomorrow'),
+    /This says “tomorrow”.* from Thursday, December 24, 2026/,
+  )
+  await file([1], 'Gym.md', 'Go tomorrow (25 Dec)')
+  await assert.rejects(
+    file([2], 'Sleep.md', '- slept badly'),
+    /start with a date, such as “21 Dec: 6 h”/,
+  )
+  await file([2], 'Sleep.md', '- 23 Dec: slept badly')
+  assert.match(read('Sleep.md')!, /21 Dec: 6 h\n- 23 Dec: slept badly\n$/)
+  // The daily note has its date already.
+  assert.match(await file([3], day.path, 'Ruth called today.'), /All thoughts are sorted/)
+})
+
+test('what the place itself says is not missing', async () => {
+  const { start } = fixture('has to go in the protocol before i forget', {
+    'Protocol.md': '# Protocol\n\nx\n',
+  })
+  const { work, file } = start()
+  await file([1], 'Protocol.md', 'Spin at 4 degrees.')
+  assert.deepEqual(work.missing(), [])
 })
 
 test('the stream of another day says which day it is from', () => {
@@ -258,7 +292,7 @@ test('short errands are no filler', async () => {
   await file([1], 'Talk.md', 'Ask Weber about lemma two.')
   await assert.rejects(skip([2, 3, 4, 5]), /No note says what 2, 5 say/)
   await skip([2, 3, 4, 5])
-  assert.equal(work.skipped(), 2)
+  assert.deepEqual(work.missing(), ['Call mom.', 'milk'])
   assert.match(read(archive)!, /> Call mom\. Ok so\. Hmm, interesting\.\n>\n> milk\n\nLeft out/)
 })
 
@@ -334,14 +368,35 @@ test('a stream that one device sorts and another one goes on with keeps only wha
   assert.equal(combineStreams('a', 'a\n\nb\n\n', ''), 'b\n\n')
 })
 
+test('the message after an undo names the notes as the one before did', () => {
+  const day = 'Daily/2026-12-24.md'
+  const paths = [streamPath, archive, day, 'Work/Talk.md']
+  const back = 'Your thoughts are back in the stream.'
+  assert.equal(undoneText({ paths }, day), back + ' Undone in today’s note and Talk.')
+  assert.equal(
+    undoneText({ paths: [streamPath], kept: ['Work/Talk.md'] }),
+    back + ' Talk has changed since and stays as it is.',
+  )
+  assert.equal(
+    undoneText({ paths: [streamPath], kept: [day, 'A.md'] }, day),
+    back + ' Today’s note and A have changed since and stay as they are.',
+  )
+})
+
 test('the message at the end leaves nothing out', () => {
-  const text = (outcome: object) => sortedText({ paths: [], open: 0, skipped: 0, ...outcome }).text
+  const text = (outcome: object) => sortedText({ paths: [], open: 0, ...outcome }).text
+  const long = 'the landlord wants money for the broken kitchen window'
   assert.equal(
-    text({ paths: ['Work/Talk.md', 'Daily/2026-12-24.md'], daily: 'Daily/2026-12-24.md', partly: 1 }),
-    'Sorted into Talk and today’s note. A part of 1 thought is only in the archive.',
+    text({
+      paths: ['Work/Talk.md', 'Daily/2026-12-24.md'],
+      daily: 'Daily/2026-12-24.md',
+      missing: [long],
+    }),
+    'Sorted into Talk and today’s note. Only in the archive: “the landlord wants money for the broken …”.',
   )
   assert.equal(
-    text({ paths: ['A.md'], skipped: 2, open: 1 }),
-    'Sorted into A. 2 thoughts are only in the archive. 1 thought is still in the stream.',
+    text({ paths: ['A.md'], missing: ['keep it', '![x](picture-1) nice'], open: 1 }),
+    'Sorted into A. Only in the archive: “keep it” and “a picture nice”. 1 thought is still in the stream.',
   )
+  assert.equal(text({ missing: ['a', 'b', 'c', 'd'] }), 'Only in the archive: “a”, “b” and 2 more.')
 })

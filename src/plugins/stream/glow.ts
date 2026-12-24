@@ -69,12 +69,17 @@ export function lightUp(lines: readonly number[]) {
   if (!view || !doc) return
   const batch = ++batches
   const until = Date.now() + duration
-  const all = lines.flatMap((i) => {
-    if (i < 0 || i >= doc.lines) return []
+  const all: Lit[] = []
+  for (const i of lines.toSorted((a, b) => a - b)) {
+    if (i < 0 || i >= doc.lines) continue
     const { from, to, text } = doc.line(i + 1)
     // A line such as the one below the head of a table has nothing to show.
-    return /[\p{L}\d]/u.test(text) ? { from: from + text.search(/\S/), to, batch, until } : []
-  })
+    if (!/[\p{L}\d]/u.test(text)) continue
+    // Several lines can make one formula, which lights up once.
+    const above = all.at(-1)
+    if (above?.to === from - 1) above.to = to
+    else all.push({ from: from + text.search(/\S/), to, batch, until })
+  }
   if (!all.length) return
   view.dispatch({ effects: light.of(all) })
   setTimeout(() => {
@@ -101,6 +106,9 @@ export function glow(sorting: () => boolean): Extension {
     lights,
     ViewPlugin.define((view) => {
       current = view
+      // Words get another width when their font arrives.
+      const measure = () => view.state.field(lit).length && view.dispatch({})
+      document.fonts.addEventListener('loadingdone', measure)
       return {
         update({ transactions }) {
           if (!sorting()) return
@@ -109,6 +117,7 @@ export function glow(sorting: () => boolean): Extension {
           if (lines.length) queueMicrotask(() => lightUp(lines))
         },
         destroy() {
+          document.fonts.removeEventListener('loadingdone', measure)
           if (current === view) current = undefined
         },
       }

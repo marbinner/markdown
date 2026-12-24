@@ -48,11 +48,7 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
       el.className = className
       // The keyboard stays in the note.
       el.onmousedown = (event) => event.preventDefault()
-      el.onclick = (event) => {
-        run()
-        // The button goes away, and would take the focus with it.
-        if (!event.detail && el.hidden) view.focus()
-      }
+      el.onclick = run
       return el
     }
     const main = button('accent', sort)
@@ -80,19 +76,39 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
       // This runs for every key that someone types.
       if (next === state) return
       state = next
+      const says = busy() ? 'Sorting…' : ''
+      // Screen readers say it again each time that someone sets it.
+      if (work.textContent !== says) work.textContent = says
+      const focused = document.activeElement
       main.hidden = empty || busy()
-      work.textContent = busy() ? 'Sorting…' : ''
-      end.hidden = !busy() || !stop()
+      end.hidden = !busy()
+      // It has its place from the start, so that nothing jumps.
+      end.style.visibility = stop() ? '' : 'hidden'
+      // The focus would go away with its button, and typed words would go nowhere.
+      if (focused && focused !== other && row.contains(focused)) queueMicrotask(() => view.focus())
       // Next to another button, its name would take too much room.
       const small = !empty || busy()
       other.classList.toggle('small', small)
       other.replaceChildren(icon('Archive'), ...(small ? [] : ['Archive']))
       other.hidden = !editor.notes().some(({ path }) => isArchive(path))
     }
-    const unwatch = watch(draw)
+    const unwatch = watch(() => {
+      draw()
+      // The message at the end could hide the line that someone writes.
+      const line = view.hasFocus && view.coordsAtPos(view.state.selection.main.head)
+      const { top, bottom } = view.scrollDOM.getBoundingClientRect()
+      if (line && !busy() && line.bottom > top && line.top < bottom)
+        view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main) })
+    })
     draw()
     return { dom, update: draw, destroy: unwatch }
   }
+}
+
+/** How much room the buttons and a message above them take from the text. */
+function covered({ scrollDOM }: EditorView) {
+  const { top = Infinity } = document.querySelector('#toast:not(:empty)')?.getBoundingClientRect() ?? {}
+  return Math.max(64, scrollDOM.getBoundingClientRect().bottom - top + 8)
 }
 
 /** What is different about the page on which people write their stream of thought. */
@@ -114,8 +130,11 @@ export function streamPage(editor: PluginEditor, actions: Actions): Extension {
     }),
     // Nobody counts lines here, and all of it looks like a finished text.
     EditorView.editorAttributes.of(() => (here() ? { class: 'stream-page' } : null)),
-    // The line that someone writes stays above the buttons.
-    EditorView.scrollMargins.of(() => (here() ? { bottom: 64 } : null)),
+    // The line that someone writes stays above them.
+    EditorView.scrollMargins.of((view) => (here() ? { bottom: covered(view) } : null)),
+    Prec.high(
+      EditorView.contentAttributes.of(() => (here() ? { 'aria-label': 'Stream of thought' } : null)),
+    ),
     // The keyboard of a phone helps with sentences, and leaves formulas alone.
     EditorView.contentAttributes.compute(['doc', 'selection'], (state): Record<string, string> => {
       const { head } = state.selection.main
