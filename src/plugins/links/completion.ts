@@ -4,6 +4,7 @@ import type { Suggestion, Suggestions } from '../../editor/completion'
 import { formulaAt, inCode } from '../../editor/math'
 import { describeLabel, namesIn } from '../../notebook/labels'
 import { headings, relativePath, resolveLink } from '../../notebook/links'
+import { isArchive } from '../../notebook/stream'
 
 // What a label can hold but an address cannot.
 const address = (name: string) => name.replace(/[ ()]/g, (mark) => '%' + mark.charCodeAt(0).toString(16))
@@ -50,7 +51,8 @@ export const linkSuggestions =
       from: match.from + 2,
       options: editor
         .notes()
-        .filter(({ path }) => path !== here)
+        // Hardly anyone links to a day in the archive, and there are many.
+        .filter(({ path }) => path !== here && !isArchive(path))
         .map(({ path }) => ({ label: path, apply: relativePath(here, path), close: ')' })),
       validFor: /^[^()#\n]*$/,
     }

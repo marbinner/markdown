@@ -12,7 +12,7 @@ export const coreCommands = {
   'agent undo': {
     label: 'Undo what the agent did last',
     phrases:
-      'undo agent changes, revert agent edits, undo comments, undo feedback, take back feedback, take back comments, restore comments, undo AI changes',
+      'undo agent changes, revert agent edits, undo comments, undo feedback, take back feedback, take back comments, restore comments, undo AI changes, undo sort, undo sorting, unsort my thoughts, put my thoughts back into the stream',
   },
   open: {
     label: 'Find or create a note',

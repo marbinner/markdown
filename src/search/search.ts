@@ -1,4 +1,5 @@
 import { lineFeeds, type Note } from '../notebook/notebook.ts'
+import { isArchive } from '../notebook/stream.ts'
 import {
   find,
   fold,
@@ -60,6 +61,8 @@ export function noteIndex() {
   }
 }
 type Read = ReturnType<typeof noteIndex>
+// What the archive says is in other notes, too, and that is where people want to go.
+const last = (path: string) => (isArchive(path) ? 1 : 0)
 type Indexed = ReturnType<Read>
 
 // Show the text around each match and leave out what is between them.
@@ -190,7 +193,8 @@ function rank(note: Note, { phrase, words }: Terms, read?: () => Indexed) {
     if (find(path, phrase).fit > inside) score += 200
     else if (read && find(read().lower, phrase).fit > inside) score += 100
   }
-  return { note, names: ordered(names), row, loose, score: loose ? score - 1000 : score }
+  score -= (loose ? 1000 : 0) + 500 * last(note.path)
+  return { note, names: ordered(names), row, loose, score }
 }
 
 /** One result for each note. Earlier notes win ties. */
@@ -260,7 +264,7 @@ export function grep(notes: Note[], query: string, limit = 200, read = noteIndex
     }))
   })
   return ranked
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => last(a.note.path) - last(b.note.path) || b.score - a.score)
     .slice(0, limit)
     .map(({ note, path, row }) => ({
       path: note.path,

@@ -14,6 +14,7 @@ import { files } from './ui/files'
 import { availableName, noteName, visible } from './notebook/notebook'
 import { preview } from './editor/preview'
 import { openStore } from './notebook/store'
+import { streamPath } from './notebook/stream'
 import { protectStorage } from './notebook/unload'
 import { autosave } from './notebook/autosave'
 import { Sync } from './sync/sync'
@@ -138,6 +139,7 @@ export async function start() {
     putNote: (...args) => book.put(...args),
     command,
     transcribe: (job) => agent!.transcribe(job),
+    sort: (job) => agent!.sort(job),
   })
   const host = pluginHost({
     plugins,
@@ -176,6 +178,11 @@ export async function start() {
     commit: agentCommit,
     // The same function as long as it reads the same key.
     repositoryKey: () => (sync.problem ? undefined : sync.repositoryKey),
+    idle: () => sync.idle(15000),
+    async calm() {
+      const typing = () => view.composing && activePath() === streamPath
+      for (let i = 0; typing() && i < 30; i++) await new Promise((done) => setTimeout(done, 100))
+    },
   })
   dialog.addEventListener('close', () => {
     if (

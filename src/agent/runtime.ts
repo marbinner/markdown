@@ -43,6 +43,8 @@ const toolActivity = new Map([
   ['read', 'Reading note'],
   ['edit', 'Editing note'],
   ['write', 'Writing note'],
+  ['file_thoughts', 'Sorting thoughts'],
+  ['skip_thoughts', 'Sorting thoughts'],
   ['comment', 'Commenting'],
   ['revise_comment', 'Revising comments'],
   ['remove_comment', 'Revising comments'],
@@ -66,6 +68,16 @@ interface Session {
   status: (s: string) => void
   thinking: (text: string) => void
   update: (message?: Message) => void
+  /** Work with instructions and tools of its own, which is no part of the conversation. */
+  task?: Task
+}
+export type Task = {
+  /** Marks the changes, so that one undo takes them all back. */
+  run: string
+  prompt: string
+  tools: AgentTool[]
+  /** Nothing is left to do, so nobody has to wait for a last word. */
+  done: () => boolean
 }
 
 export function createRun({
@@ -78,15 +90,18 @@ export function createRun({
   ask,
   capture,
   apiKey,
-  record,
+  record: save,
   status,
   thinking,
   update,
+  task,
 }: Session) {
   const model = openRouter(limits, images)
-  const prompt = systemPrompt(book, instructions)
-  const run = crypto.randomUUID()
-  const { active, summary } = history(log)
+  const prompt = task?.prompt ?? systemPrompt(book, instructions)
+  const run = task?.run ?? crypto.randomUUID()
+  const { active, summary } = history(task ? [] : log)
+  const record = (e: Entry) =>
+    save(task && (e.kind === 'message' || e.kind === 'summary') ? { ...e, aside: true } : e)
   let current = summary
   const previous = summary?.count ?? 0
   const manual = new AbortController()
@@ -152,7 +167,7 @@ export function createRun({
   const agent = new Agent({
     initialState: {
       model,
-      tools: [...notebookTools(book, run, ask), ...editorTools],
+      tools: task?.tools ?? [...notebookTools(book, run, ask), ...editorTools],
       systemPrompt: prompt,
       messages: active,
     },
@@ -160,6 +175,7 @@ export function createRun({
     identity: { attribution: null },
     toolExecution: 'sequential',
     steeringMode: 'all',
+    finishTurn: () => (task?.done() ? { action: 'end' } : undefined),
     streamFn: (_model, context, opts) =>
       streamReply(model, context, {
         ...opts,
@@ -225,6 +241,7 @@ export function createRun({
   })
   return {
     id: run,
+    aside: !!task,
     /** Whether that model is at work and gets images. */
     reads: (id: string) => images && id === model.id,
     send: (message: UserMessage) => agent.prompt(message),

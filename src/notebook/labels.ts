@@ -1,5 +1,6 @@
 import { labelPattern, referencePattern } from '../render/equations.ts'
 import type { Note } from './notebook.ts'
+import { isArchive } from './stream.ts'
 
 // Which labels the notes define and refer to. Rendering finds that out exactly,
 // but takes too long for all notes at once. Reading the TeX commands does not.
@@ -64,10 +65,13 @@ export async function readAhead(notes: readonly Text[]) {
   for await (const note of unhurried(notes)) namesOf(note)
 }
 
+// The archive has the words of other notes once more, which must not count twice.
+const isOther = (path: string, note: Text) => note.path !== path && !isArchive(note.path)
+
 /** List the labels in the notes, except those of one note. */
 export function labelsOutside(path: string, notes: readonly Text[]): Label[] {
   return notes.flatMap((note) =>
-    note.path === path ? [] : Array.from(namesOf(note).labels, ([name, at]) => ({ name, at, note })),
+    !isOther(path, note) ? [] : Array.from(namesOf(note).labels, ([name, at]) => ({ name, at, note })),
   )
 }
 
@@ -80,7 +84,7 @@ export function notesWithLabels<T extends Text>(
   const wanted = new Set(names)
   const found = new Map<string, T[]>()
   for (const note of wanted.size ? notes : []) {
-    if (note.path === path) continue
+    if (!isOther(path, note)) continue
     for (const name of namesOf(note).labels.keys()) {
       if (!wanted.has(name)) continue
       const others = found.get(name)

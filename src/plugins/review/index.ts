@@ -1,6 +1,7 @@
 import type { Plugin } from '../../core/plugin'
 import type { PluginEditor } from '../../core/pluginEditor'
 import { folderOf } from '../../notebook/moves'
+import { isArchive } from '../../notebook/stream'
 import { reviewBook, type Book } from './book'
 import { choose, chooseCard, isChosen, isFolder, newPerDay, nextDay, queueOf } from './deck'
 import { brokenLines, entriesOf, file, isFile, type Changes } from './file'
@@ -53,7 +54,9 @@ function toggle(place: string, name: string) {
   if (!book) return
   const { cardsOf, current } = book
   const on = !inReview(place)
-  const found = editor.notes().flatMap((note) => (isIn(place, note.path) ? cardsOf(note) : []))
+  const found = editor
+    .notes()
+    .flatMap((note) => (isIn(place, note.path) && !isArchive(note.path) ? cardsOf(note) : []))
   const unnamed = found.reduce((sum, note) => sum + note.unnamed, 0)
   const left = unnamed ? ` ${count(unnamed, 'block')} without a name can’t be asked.` : ''
   if (on && !found.some(({ cards }) => cards.length))

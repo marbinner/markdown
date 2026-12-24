@@ -5,12 +5,15 @@ import { fillTemplate, formatDate } from '../templates/fill'
 const template = 'Templates/Daily.md'
 const isDaily = /^Daily\/\d{4}-\d\d-\d\d\.md$/
 
-function today(editor: PluginEditor) {
-  const now = new Date()
+/** Where today's note is, and how it starts if it is not there yet. */
+export function todaysNote(editor: PluginEditor, now = new Date()) {
   const path = `Daily/${formatDate(now)}.md`
   const own = editor.notes().find((note) => note.path === template)?.text
   const heading = '# ' + now.toLocaleDateString(undefined, { dateStyle: 'full' }) + '\n\n'
-  const { text, cursor } = fillTemplate(own || heading, { path, now })
+  return { path, ...fillTemplate(own || heading, { path, now }) }
+}
+function today(editor: PluginEditor) {
+  const { path, text, cursor } = todaysNote(editor)
   // Another device may have started today's note and not told this one yet.
   editor.create(path, text, { cursor, draft: true })
 }

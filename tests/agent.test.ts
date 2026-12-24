@@ -53,7 +53,7 @@ function fixture(reply?: (question: Question) => boolean) {
     {
       notes,
       async commit(e, ...changes) {
-        log.push(e)
+        log.push(...[e].flat())
         for (const n of changes) notes.set(n.path, n)
       },
     },

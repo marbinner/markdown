@@ -1,5 +1,5 @@
 import { $, dialog, message, notify } from '../ui/ui'
-import type { Host, Opening } from './chat'
+import type { Host, Opening, SortJob } from './chat'
 import type { PhotoJob } from './photoText'
 
 type EditorHost = Omit<Host, 'notes' | 'trace'>
@@ -52,6 +52,14 @@ export function connectAgent(host: EditorHost) {
       notify(message(e))
     }
   }
+  /** Let the agent sort the stream of thought into the notes, without the chat. */
+  async function sort(job: SortJob) {
+    try {
+      await (await load()).sort(job)
+    } catch (e) {
+      notify(message(e))
+    }
+  }
   /** Take back what the agent did last, without the chat. */
   async function undo() {
     try {
@@ -65,6 +73,7 @@ export function connectAgent(host: EditorHost) {
   return {
     open,
     comment,
+    sort,
     undo,
     close: () => panel?.close(),
     trace: openTrace,

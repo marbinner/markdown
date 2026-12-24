@@ -1,6 +1,8 @@
 import { visibleNotes, type Note } from '../notebook/notebook.ts'
 
 const folder = 'Prompts/'
+/** This one says how the agent sorts the stream of thought. It is no command, since it needs other tools. */
+export const sortingPath = folder + 'Stream of thought.md'
 const slot = /\{\{\s*selection\s*\}\}/gi
 
 export type Prompt = { path: string; command: string; label: string; text: string }
@@ -17,7 +19,7 @@ function describe(text: string) {
 
 /** The command that a note in the Prompts folder adds, named after its file. */
 export function commandOf(path: string) {
-  if (!path.startsWith(folder)) return undefined
+  if (!path.startsWith(folder) || path === sortingPath) return undefined
   return '/' + path.slice(folder.length, -'.md'.length).toLowerCase().replace(/\s+/g, '-')
 }
 

@@ -79,6 +79,12 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     text(event.text)
     if (event.error) row.append(el('pre', event.error, 'trace-error'))
     if (event.usage.length) extra('Usage', event.usage)
+  } else if (event.kind === 'filed') {
+    label.textContent = 'Moved thoughts into ' + event.archive
+    text(event.thoughts.join(', '))
+  } else if (event.kind === 'sorted') {
+    label.textContent = 'Sorted the stream of thought'
+    text(event.paths.join('\n'))
   } else {
     const m = event.message
     if (m.timestamp) head.append(el('time', new Date(m.timestamp).toLocaleTimeString()))

@@ -12,6 +12,7 @@ Write Markdown in the center of the window. In **live view**, the paragraph unde
 | Change the text size or the view | Notebook icon                               |                  |
 | Ask the notebook agent           | Keyboard icon, then **Agent chat**          | **Ctrl K**       |
 | Get feedback on a note           | The name of the note, then **Get feedback** | **Ctrl Shift M** |
+| Write down a stream of thought   | Notebook icon, then **Stream of thought**   | **Ctrl J**       |
 | Edit settings                    | Gear                                        | **Ctrl ,**       |
 | Back up to GitHub                | Person icon                                 |                  |
 
@@ -83,6 +84,7 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | Keys above the keyboard | Keys for math, lists, links, photos and undo while you write. On from the start on phones and tablets                                  |
 | Templates               | `:template` inserts a note from the Templates folder and fills in the date, title and selection                                        |
 | Daily notes             | `:daily` opens a note for today                                                                                                        |
+| Stream of thought       | **Ctrl J** opens a page for whatever comes to mind, and the agent sorts it into your notes                                             |
 | Review cards            | `:review` asks you the definitions and theorems of the notes you choose, just before you forget them                                   |
 | Diagram examples        | `:diagram` inserts a starter to edit                                                                                                   |
 | Word count              | The length of the note in the bottom bar                                                                                               |
@@ -119,6 +121,8 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Previous or next heading, with the outline open          | Alt ↑ or Alt ↓           |                                                      |
 | Agent, agent trace                                       | Ctrl K, Ctrl Shift Enter | Space a, `:trace`                                    |
 | Undo what the agent did last                             |                          | `:agent undo`                                        |
+| Write down a stream of thought, or go back and sort it   | Ctrl J                   | Space j or `:stream`                                 |
+| Everything you wrote into the stream                     |                          | Space vj or `:stream archive`                        |
 | Get feedback on this note or the selection               | Ctrl Shift M             | Space vf or `:feedback`                              |
 | Check this proof                                         |                          | Space vp or `:checkproof`                            |
 | Next or previous comment                                 |                          | `]c` or `[c`                                         |
@@ -371,6 +375,20 @@ While the agent works, the bar above the message box shows the current action an
 
 Each note the agent changes appears in chat as a short diff. Click the note name to open it at the change. If a formula the agent wrote does not render, the diff says why and the agent is told too.
 
+**Stream of thought**
+
+Press **Ctrl J**, or **Space j** with Vim, and write whatever comes to mind. Jump between topics, skip the grammar, talk to yourself. On a phone, tap the notebook icon in the bottom bar, choose **Stream of thought** and dictate with the microphone of your keyboard. An installed editor also offers the page when you press and hold its icon, if your device supports that.
+
+Press **Ctrl J** again and you are back where you were, or tap **Sort into my notes** on the page and stay there. In the background, the agent puts each thought into the note and section where it belongs, or starts a new note. Errands and things for today go into the daily note, or into `Inbox.md` if you have turned off daily notes. It fixes typos and turns “x squared” into a formula, but it is told to keep your words and to add nothing of its own, and it cannot change what a note says already. If you say that something is done, it writes that down without ticking the box.
+
+A message tells you where everything went. **Undo** there takes it all back, also if you have written on in these notes in the meantime. If you have changed the new lines themselves, that note stays as it is and the message names it. `:agent undo` does the same for the last thing the agent did.
+
+Nothing gets lost. What the agent has not sorted stays in the note `Stream of thought.md`, for example if you are offline. You can leave it there and sort it later with the button on the page. The agent never starts by itself. If it leaves out a part of what you said, the message tells you that this part is only in the archive.
+
+**The archive** has everything you ever wrote into the stream, in your own words. Press **Space vj**, use the button on the page or search for **stream archive**. The latest is at the top, you can search it, and a link below each passage leads to where it went. The archive is made of ordinary notes, one for each day in the folder `Stream of thought`, so it syncs and is backed up like everything else. Other searches list these notes last. Keep the names of this folder and of the note `Stream of thought.md`, since the editor finds them by these.
+
+To change how the agent sorts, choose **Change how the agent sorts my thoughts** with **Ctrl P**. This opens the note `Prompts/Stream of thought.md`, which starts with the original instructions. For example, “Recipes go into the folder Kitchen. Leave my slang as it is.” What `AGENTS.md` says about your notebook counts here, too.
+
 **Get feedback on a note**
 
 Press **Ctrl Shift M**, or **Space vf** with Vim. With the mouse or on a phone, click the name of the note in the bottom bar and choose **Get feedback**. The agent reads the note and puts short comments next to the text, each pointing at a highlighted passage. Chat stays closed, and you can go on writing. When it is done, a message says how many comments there are. **Show** opens the first new one, and **Summary** opens the answer in chat. Select text first to hear only about that.
@@ -403,7 +421,7 @@ References in an answer show the number and the note, as in your notes. Click on
 
 Use `/context` before sending to inspect the text around your cursor and recent changes. Each side of the cursor includes up to three surrounding lines and 480 characters. The agent gets up to three short before-and-after excerpts of edits to this note in the last ten minutes, including deleted text. When you send another message, the previous automatic excerpts drop out of the conversation sent to the model. Your explicit selections and original local trace remain. If a comment is open or the cursor is on one, and no text is selected, that goes along as well, and the line above the message box shows it.
 
-The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md`, `Prompts/Feedback.md` or `Prompts/Check proof.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Changes to the model or personal instructions take effect on the next run.
+The agent can look up this guide, read settings and edit notes. Questions can be answered without changes. Direct edit requests apply immediately. The agent asks first, and shows the change, before it writes `AGENTS.md`, `Prompts/Feedback.md`, `Prompts/Check proof.md` or `Prompts/Stream of thought.md`, empties a note, removes most of a long note or changes its own model or instructions. Note edits follow normal backup behavior. Changes to the model or personal instructions take effect on the next run.
 
 **Saved prompts**
 
@@ -434,7 +452,7 @@ A reply that is too long for the model goes on by itself in the next one, up to 
 
 Long chats are summarized to keep them affordable, at about 65,000 tokens or earlier for smaller models. The agent then works from the summary and can read your notes again. Your full conversation stays in this browser.
 
-OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. They also receive the images you add, made smaller and without their location data. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
+OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. They also receive the images you add, made smaller and without their location data. To sort a stream of thought, the agent gets its text, the notes that seem to fit, as a whole and up to 24,000 characters together, and the names and headings of others. With a small notebook, that can be all of it. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
 
 ## Integrations
 

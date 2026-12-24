@@ -9,7 +9,7 @@ import { visible, type Note } from './notebook'
 import { settings } from '../core/config'
 import type { Known } from '../sync/extras'
 import type { Encrypted, StoredSession } from '../sync/session'
-import type { Change, Entry, Undo } from '../agent/notebook'
+import type { Edit, Entry } from '../agent/notebook'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
@@ -128,7 +128,7 @@ export async function openStore() {
     failed: new Map<string, Note>(),
     /** The last texts of notes that were deleted or replaced while saving failed. */
     drafts: new Map<string, string>(),
-    failedEdit: undefined as Change | Undo | undefined,
+    failedEdit: undefined as Edit | undefined,
     get needsRetry() {
       return this.failed.size > 0 || !!this.failedEdit
     },
@@ -214,10 +214,10 @@ export async function openStore() {
       await this.commit(retry, ...batch.values())
       traceChannel?.postMessage('append')
     },
-    async commit(entry: Change | Undo | undefined, ...changes: Note[]) {
+    async commit(entry: Edit | undefined, ...changes: Note[]) {
       await this.write(entry, changes)
     },
-    async write(entry: Change | Undo | undefined, changes: Note[], recovery?: Recovery) {
+    async write(entry: Edit | undefined, changes: Note[], recovery?: Recovery) {
       // Update the in-memory notebook synchronously. A failed transaction
       // stays visible until every affected path has been successfully saved.
       for (const note of changes) {

@@ -5,6 +5,7 @@ import { fingers } from './viewport'
 import { saveSettings, settings } from '../core/config'
 import { folderOf, type Moves } from '../notebook/moves'
 import type { Note } from '../notebook/notebook'
+import { isArchive } from '../notebook/stream'
 
 // Folders come before notes. Numbers sort by value, so Week 2 is before Week 10.
 // The extension does not count, so Limits is before Limits of sets.
@@ -145,6 +146,8 @@ export function files(
     root.replaceChildren()
     mark()
     const folders = new Map<string, HTMLElement>()
+    // The archive of the stream grows by itself, and has a window of its own.
+    const few = notes.filter(({ path }) => !isArchive(path)).length <= manyNotes
     const tree = notes.map(({ path, conflict }) => ({ path, conflict, parts: path.split('/') }))
     tree.sort((a, b) => treeOrder(a.parts, b.parts))
     for (const { path: name, conflict, parts } of tree) {
@@ -159,7 +162,7 @@ export function files(
             label = document.createElement('span')
           label.textContent = part
           group.dataset.path = path
-          group.open = open[path] ?? (notes.length <= manyNotes || current().startsWith(path))
+          group.open = open[path] ?? ((few && !isArchive(path)) || current().startsWith(path))
           summary.title = path.slice(0, -1)
           summary.onclick = (e) => {
             e.preventDefault()

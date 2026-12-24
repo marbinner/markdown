@@ -13,7 +13,8 @@ import type { preview } from '../editor/preview'
 import { attachments } from './attachments'
 import { createTranscript } from './transcript'
 import { traceChannel, type Store } from '../notebook/store'
-import { visible } from '../notebook/notebook'
+import { lineFeeds, visible } from '../notebook/notebook'
+import { streamPath } from '../notebook/stream'
 import { undoRun, undoTitle, type Entry, type Notebook, type Remark } from './notebook'
 import { changedLines } from './changeCard'
 import { changedLine } from './diff'
@@ -26,9 +27,12 @@ import { fillPrompt, savedPrompts } from './prompts'
 import { follow } from './follow'
 import { explain } from './errors'
 import { questionBox, type Question } from './question'
-import type { createRun } from './runtime'
+import type { createRun, Task } from './runtime'
+import { sortedText } from './sorted'
+import type { Fallback } from './stream'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
+import { thoughtsIn } from './thoughts'
 import { chatPanels, panelNames, type Panel } from './panels'
 import { askedCheck, checkPrompt, type Check } from './checks'
 import { agentComments, commentHere, firstSaid, openRemark, tally } from './comments'
@@ -67,10 +71,25 @@ export type Host = Notebook & {
   references: ReturnType<typeof preview>['references']
   trace: () => void
   repositoryKey: () => RepoKey | undefined
+  /** Wait for a moment until no sync is under way. */
+  idle: () => Promise<void>
+  /** Wait for a moment until nobody is in the middle of a word in the stream of thought. */
+  calm: () => Promise<void>
 }
 
 /** How to open chat: with a panel, with text for the message box, or with a command to run. */
 export type Opening = { panel?: Panel; draft?: string; command?: string }
+
+export type SortJob = {
+  /** Where thoughts go that belong nowhere else. */
+  fallback?: Fallback
+  /** The day on which someone wrote them, if that is known. */
+  written?: Date
+  /** Show where they all went. */
+  show: () => void
+  /** Hears when the agent starts and stops, also if someone lets it try again. */
+  busy: (on: boolean) => void
+}
 
 export async function createChat(host: Host) {
   const { store } = host
@@ -312,12 +331,12 @@ export async function createChat(host: Host) {
         await host.commit(entry, ...notes)
       } catch (error) {
         if (store.failedEdit !== entry) throw error
-        recorded(entry)
+        for (const one of [entry].flat()) recorded(one)
         throw new Error(
           'You can see the changes, but they are not saved yet. Press Ctrl S to try again.',
         )
       }
-      recorded(entry)
+      for (const one of [entry].flat()) recorded(one)
     },
   }
   /** What someone asked for before there was a key. */
@@ -551,7 +570,8 @@ export async function createChat(host: Host) {
         if (field.value.trim() === text) await submit(true)
       })
     }
-    if (store.agentBusy && !run) return info('Wait until this is done, then send it again.')
+    if (store.agentBusy && (!run || run.aside))
+      return info('Wait until this is done, then send it again.')
     const pictures = command ? [] : images.take()
     const place = context()
     const asked = check && checkPrompt(book, place, check.check, check.remark)
@@ -614,7 +634,12 @@ export async function createChat(host: Host) {
   /** Let the agent answer, or summarize the conversation if there is nothing to answer. */
   async function answer(
     input: UserMessage | undefined,
-    { apiKey, forImages = false, check }: { apiKey: string; forImages?: boolean; check?: Check },
+    {
+      apiKey,
+      forImages = false,
+      check,
+      task,
+    }: { apiKey: string; forImages?: boolean; check?: Check; task?: Task },
   ) {
     // The conversation, guide and context preview work without loading
     // the model client or search engine. Stop can cancel a cold start.
@@ -641,6 +666,7 @@ export async function createChat(host: Host) {
       status,
       thinking: progress.thinking,
       update,
+      task,
     }))
     // Whoever asks for comments wants to see them.
     if (check && book.comments) showComments(current.id)
@@ -654,14 +680,19 @@ export async function createChat(host: Host) {
   const openChat = { label: 'Open chat', run: () => open() }
   const stopRun = { label: 'Stop', run: () => stop.click() }
   const atWork = 'The agent is still at work'
-  /** Tell someone without the chat what has come of a check. */
-  function report(run: string, asked: string, what: string) {
+  /** Why the last answer broke off, if it did. */
+  function trouble(): { stopped: true } | { error: string } | undefined {
     const last = log.findLast((e) => e.kind === 'message' && e.message.role === 'assistant')
     const reply =
       last?.kind === 'message' && last.message.role === 'assistant' ? last.message : undefined
-    if (activity === 'Stopping' || reply?.stopReason === 'aborted')
-      return notify('The agent stopped. ' + tally(log, run))
-    if (reply?.errorMessage) return notify('The agent stopped. ' + explain(reply.errorMessage), openChat)
+    if (activity === 'Stopping' || reply?.stopReason === 'aborted') return { stopped: true }
+    return reply?.errorMessage ? { error: explain(reply.errorMessage) } : undefined
+  }
+  /** Tell someone without the chat what has come of a check. */
+  function report(run: string, asked: string, what: string) {
+    const broken = trouble()
+    if (broken && 'stopped' in broken) return notify('The agent stopped. ' + tally(log, run))
+    if (broken) return notify('The agent stopped. ' + broken.error, openChat)
     const path = nameOf(asked)
     const text = tally(log, run) + (what === 'note' ? '' : ' on the ' + what)
     if (path !== host.position().path)
@@ -681,10 +712,22 @@ export async function createChat(host: Host) {
     if (path !== host.position().path) host.openNote(path)
     store.comments.open(path, id)
   }
-  /** Use the conversation without opening chat, unless something else does already. */
-  async function quietly(apiKey: string, work: () => Promise<void>) {
+  function tellFailure(reason: string) {
+    if (root.isConnected) return
+    if (activity === 'Stopping') notify('The agent stopped')
+    else notify(reason, openChat)
+  }
+  /**
+   * Use the agent without opening chat. If it does something else already, tell
+   * so, or `wait` until it is free.
+   */
+  async function quietly(
+    apiKey: string,
+    work: () => Promise<void>,
+    { failed = tellFailure, wait }: { failed?: (reason: string) => void; wait?: string } = {},
+  ) {
     const busy = () => notify(atWork, stopRun)
-    if (store.agentBusy) return busy()
+    if (store.agentBusy && !(wait && navigator.locks)) return busy()
     const start = () => {
       info()
       return alone(
@@ -695,28 +738,26 @@ export async function createChat(host: Host) {
         },
         (reason) => {
           info(reason)
-          if (root.isConnected) return
-          if (activity === 'Stopping') notify('The agent stopped')
-          else notify(reason, openChat)
+          failed(reason)
         },
       )
     }
     if (!navigator.locks) return start()
-    await navigator.locks.request(store.db.name + ':agent', { ifAvailable: true }, (lock) =>
-      lock ? start() : store.agentBusy ? busy() : notify('The agent is at work in another window'),
-    )
+    const name = store.db.name + ':agent'
+    const free = await navigator.locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (lock) await start()
+      return !!lock
+    })
+    if (free) return
+    if (!wait) return store.agentBusy ? busy() : notify('The agent is at work in another window')
+    notify(wait)
+    await navigator.locks.request(name, start)
   }
   let waitsForKey = false
-  /**
-   * Let the agent comment on a note while someone goes on with it. Chat only
-   * opens if it has to ask for something. `place` is where they asked for it.
-   */
-  async function comment(command: string, place = host.context()) {
-    const asked = askedCheck(command)
-    // Without the comments, the answer in chat says it all.
-    if (!asked || !book.comments) return open({ command })
+  /** The key, or nothing while chat asks for one. It goes on `again` by itself then. */
+  async function ownKey(why: string, again: () => void) {
     if (!keys.current()) {
-      if (waitsForKey) return
+      if (waitsForKey) return undefined
       waitsForKey = true
       const text = 'Getting your key from GitHub…'
       if (host.repositoryKey()) notify(text)
@@ -725,15 +766,28 @@ export async function createChat(host: Host) {
       waitsForKey = false
     }
     const apiKey = keys.current()
-    if (!apiKey) {
-      open()
-      info('The agent reads the note as soon as it has a key.')
-      wanted = () => {
-        close()
-        void comment(command, place)
-      }
-      return
+    if (apiKey) return apiKey
+    open()
+    info(why)
+    wanted = () => {
+      close()
+      again()
     }
+    return undefined
+  }
+  /**
+   * Let the agent comment on a note while someone goes on with it. Chat only
+   * opens if it has to ask for something. `place` is where they asked for it.
+   */
+  async function comment(command: string, place = host.context()) {
+    const asked = askedCheck(command)
+    // Without the comments, the answer in chat says it all.
+    if (!asked || !book.comments) return open({ command })
+    const apiKey = await ownKey(
+      'The agent reads the note as soon as it has a key.',
+      () => void comment(command, place),
+    )
+    if (!apiKey) return
     const ready = checkPrompt(book, place, asked.check, asked.remark)
     if (!ready) return notify('This note is still empty')
     await quietly(apiKey, async () => {
@@ -746,21 +800,129 @@ export async function createChat(host: Host) {
       else withdraw(told)
     })
   }
-  /** Take back the last run that edited or commented on notes. */
-  async function undoLast() {
-    const { entry, changes, remove, restore } = undoRun(log, host.notes, {
-      find: store.comments.find,
-      nameOf,
-    })
+  /** How many sorts wait for the agent. */
+  let queued = 0
+  /** What sorts have done that nobody has heard of, since the next one was waiting already. */
+  let untold: { run: string; paths: string[]; skipped: number; partly: number }[] = []
+  /** Move what people wrote in the stream of thought into the notes where it belongs. */
+  async function sort(job: SortJob) {
+    const apiKey = await ownKey(
+      'The agent sorts your thoughts as soon as it has a key. It gets their text, some whole notes, and the names and headings of others.',
+      () => void sort(job),
+    )
+    if (!apiKey) return
+    const again = { label: 'Try again', run: () => void sort(job) }
+    const newKey = {
+      label: 'Change key',
+      run() {
+        open()
+        access(true)
+        wanted = () => {
+          close()
+          again.run()
+        }
+      },
+    }
+    /** What helps after something went wrong. */
+    const help = (reason: string) =>
+      /\s\/key\b/.test(reason) ? [newKey] : /\s\/model\b/.test(reason) ? [openChat, again] : [again]
+    const inStream = () => thoughtsIn(lineFeeds(visible(host.notes.get(streamPath))?.text ?? '')).length
+    let started = false
+    const begin = () => {
+      if (!started) queued--
+      started = true
+    }
+    /** Say what has come of this sort and those before it, unless the next one is about to do so. */
+    const tell = (open: number, broken?: ReturnType<typeof trouble>, left = 0) => {
+      if (queued) return
+      const runs = untold.map(({ run }) => run)
+      const sum = (what: 'skipped' | 'partly') => untold.reduce((n, one) => n + one[what], 0)
+      const { text, some } = sortedText({
+        paths: [...new Set(untold.flatMap(({ paths }) => paths.map(nameOf)))],
+        daily: job.fallback?.path,
+        open,
+        skipped: sum('skipped'),
+        partly: sum('partly'),
+        ...broken,
+      })
+      untold = []
+      const failed = broken && 'error' in broken
+      notify(
+        text,
+        ...(failed ? help(broken.error) : left && !broken ? [again] : []),
+        some ? { label: 'Show', run: job.show } : undefined,
+        some && runs.length ? { label: 'Undo', run: () => undo(...runs) } : undefined,
+      )
+    }
+    const work = async () => {
+      begin()
+      const [{ sorting }, { sortingPrompt }] = await Promise.all([
+        import('./stream'),
+        import('./instructions'),
+      ])
+      const run = crypto.randomUUID()
+      const { recent } = store
+      const { fallback, written } = job
+      const all = sorting(book, { run, recent, fallback, written, calm: host.calm })
+      if (!all.thoughts) return untold.length ? tell(0) : undefined
+      const told = 'Sorting your thoughts into your notes…'
+      notify(told, stopRun)
+      transcript.bottom()
+      const prompt = sortingPrompt(book, settings.agent.instructions)
+      let broken: ReturnType<typeof trouble>
+      // A long stream takes several rounds. Some models also stop too early.
+      // After a failed save, the editor asks for another try by itself.
+      const done = () => all.done() || store.needsRetry
+      for (let left = all.open().length, idle = 0; left && !broken && idle < 2 && !store.needsRetry;) {
+        await answer(all.input(), { apiKey, task: { run, prompt, tools: all.tools, done } })
+        broken = trouble()
+        const next = all.open().length
+        idle = next < left ? 0 : idle + 1
+        left = next
+      }
+      withdraw(told)
+      const paths = all.places()
+      if (paths.length) await record({ kind: 'sorted', run, paths, archive: all.archive })
+      if (store.needsRetry) {
+        untold = []
+        return
+      }
+      const [skipped, partly, open] = [all.skipped(), all.partly(), all.open().length]
+      if (open < all.thoughts) untold.push({ run, paths, skipped, partly })
+      // Someone who has left the page may have written on in the meantime.
+      tell(host.position().path === streamPath ? open : inStream(), broken, open)
+    }
+    job.busy(true)
+    queued++
+    try {
+      await quietly(apiKey, work, {
+        wait: 'The agent is still at work. Your thoughts come next.',
+        failed: (error) => tell(inStream(), activity === 'Stopping' ? { stopped: true } : { error }),
+      })
+    } finally {
+      begin()
+      job.busy(false)
+    }
+  }
+  /** Take back a run that edited or commented on notes, which is the last one if nobody says which. */
+  async function undoLast(run?: string) {
+    // What it takes back may just be on its way to GitHub.
+    await host.idle()
+    const places = { find: store.comments.find, nameOf }
+    const { entry, changes, remove, restore } = undoRun(log, host.notes, places, run)
     await book.commit(entry, ...changes)
     await store.comments.remove(...remove)
     for (const { path, comment } of restore) await store.comments.add(path, comment)
     transcript.bottom()
     return entry
   }
-  const undo = () =>
+  /** Take back the last run, or some of them. */
+  const undo = (...runs: string[]) =>
     quietly('', async () => {
-      notify(undoTitle(await undoLast()))
+      const done: Awaited<ReturnType<typeof undoLast>>[] = []
+      for (const run of runs.length ? runs.toReversed() : [undefined]) done.push(await undoLast(run))
+      const every = (what: 'paths' | 'kept') => [...new Set(done.flatMap((one) => one[what] ?? []))]
+      notify(undoTitle({ ...done.at(-1)!, paths: every('paths'), kept: every('kept') }))
     })
 
   /** Write down in a note what photos say. This is no part of the conversation. */
@@ -856,7 +1018,8 @@ export async function createChat(host: Host) {
 
   function close() {
     password.value = ''
-    wanted = undefined
+    // Without a key, chat still says that it goes on as soon as there is one.
+    if (keys.current()) wanted = undefined
     clearPrompt.hidden = true
     hideCommands()
     transcript.close()
@@ -901,5 +1064,5 @@ export async function createChat(host: Host) {
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, refreshAccess, configure, transcribe, comment, undo }
+  return { open, close, refreshAccess, configure, transcribe, comment, sort, undo }
 }

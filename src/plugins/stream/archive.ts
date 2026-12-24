@@ -1,0 +1,262 @@
+import { touch } from '../../core/config'
+import type { PluginEditor } from '../../core/pluginEditor'
+import { passagesIn, sessions, type Session } from '../../notebook/archive'
+import { resolveLink } from '../../notebook/links'
+import { noteTitle } from '../../notebook/notebook'
+import { clock, isArchive, isoDay, streamPath } from '../../notebook/stream'
+import { fold } from '../../search/words'
+import { icon } from '../../ui/icons'
+import { follow } from '../links/follow'
+import './style.css'
+
+/** How many are drawn at once. More follow while someone scrolls. */
+const step = 12
+
+function dayName(date: Date) {
+  const now = new Date()
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  if (isoDay(date) === isoDay(now)) return 'Today'
+  if (isoDay(date) === isoDay(yesterday)) return 'Yesterday'
+  return date.toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  })
+}
+// The data of a picture has almost every short word in it.
+const plain = (text: string) => fold(text.replace(/\bdata:[^\s)]+/g, ''))
+/** What someone can search for, with the many ways to write a date. */
+function searchable({ text, day, date }: Session) {
+  if (!day) return plain(text)
+  const time = date ? [clock(date), shortTime(date)] : []
+  const full = day.toLocaleDateString(undefined, { dateStyle: 'full' })
+  return plain(text) + '\n' + fold([dayName(day), full, isoDay(day), ...time].join(' '))
+}
+const shortTime = (date: Date) => date.toLocaleTimeString(undefined, { timeStyle: 'short' })
+const wordsOf = (query: string) => fold(query).split(/\s+/).filter(Boolean)
+
+/** Where a text has a word. The 20 in 2026 is not the 20 that someone looks for. */
+function* placesOf(word: string, text: string) {
+  const short = /^\d\d?$/.test(word)
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length))
+    if (!short || !(/\d/.test(text[at - 1] ?? '') || /\d/.test(text[at + word.length] ?? ''))) yield at
+}
+const has = (text: string, word: string) => !placesOf(word, text).next().done
+
+const found = 'stream-found'
+/** Mark the words that someone looks for. Older browsers cannot do that. */
+function markWords(root: HTMLElement, words: string[]) {
+  if (!words.length || !globalThis.CSS?.highlights) return
+  const marks = CSS.highlights.get(found) ?? new Highlight()
+  CSS.highlights.set(found, marks)
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {
+    const node = texts.currentNode as Text
+    if (node.parentElement?.closest('.katex')) continue
+    const text = fold(node.data)
+    for (const word of words)
+      for (const at of placesOf(word, text)) {
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + word.length)
+        marks.add(range)
+      }
+  }
+}
+
+function element(tag: string, className: string, ...content: (string | Node)[]) {
+  const el = document.createElement(tag)
+  el.className = className
+  el.append(...content)
+  return el
+}
+/** A button above some words that leads to their note. */
+function opener(label: string, title: string, run: () => void) {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.className = 'archive-time'
+  el.title = title
+  el.append(label, icon('ArrowUpRight'))
+  el.setAttribute('aria-label', label === title ? label : `${label}, ${title.toLowerCase()}`)
+  el.onclick = run
+  return el
+}
+
+/** Where someone was when they followed a link, so that they can go on there. */
+let place: { query: string; path: string; line: number; below: number } | undefined
+
+type Options = {
+  /** Someone wants to see what has just been sorted, not what they looked for before. */
+  latest: boolean
+  watch(listener: () => void): () => void
+}
+/** Show everything that people wrote into the stream, in their own words, the latest first. */
+export function showArchive(editor: PluginEditor, { latest, watch }: Options) {
+  let names: Set<string>
+  let all: Session[]
+  let waiting: string | undefined
+  let texts: Map<Session, string>
+  function load() {
+    const notes = editor.notes()
+    names = new Set(notes.map(({ path }) => path))
+    all = sessions(notes.filter(({ path }) => isArchive(path)))
+    waiting = notes.find(({ path }) => path === streamPath)?.text.trim()
+    texts = new Map(all.map((session) => [session, searchable(session)]))
+  }
+  load()
+  const root = element('div', '')
+  root.id = 'stream-archive'
+  const field = document.createElement('input')
+  field.type = 'search'
+  field.placeholder = 'Search your thoughts'
+  field.setAttribute('aria-label', field.placeholder)
+  const list = element('div', 'archive-list')
+  const close = editor.dialog('Stream archive', root, () => {
+    more.disconnect()
+    unwatch()
+    globalThis.CSS?.highlights?.delete(found)
+  })
+  const end = element('div', 'archive-end')
+  let wanted: string[] = []
+  let fitting = all!
+  let left = fitting
+  /** The day that the last one drawn is from. */
+  let last: string | undefined
+
+  /** Draw words. The links in there count from the note at `path`. */
+  async function draw(path: string, text: string) {
+    const into = element('div', 'archive-words')
+    try {
+      const lines = { line: 0, endLine: text.split('\n').length }
+      into.append(await editor.draw({ path, text }, lines, { links: true }))
+    } catch {
+      into.append(text)
+    }
+    for (const link of into.querySelectorAll<HTMLElement>('a[data-href]')) {
+      const to = resolveLink(path, link.dataset.href!)
+      if (to && 'path' in to && !names.has(to.path))
+        link.replaceWith(link.textContent + ' (not there any more)')
+    }
+    markWords(into, wanted)
+    return into
+  }
+  /** Close the window, and know where that was if someone comes back. */
+  function leave(from?: Session) {
+    const { offsetTop = 0 } = (from && entries.get(from)) ?? {}
+    const below = list.scrollTop - offsetTop
+    place = from && { query: field.value, path: from.path, line: from.line, below }
+    close()
+  }
+  function followLinks(el: HTMLElement, path: string, from?: Session) {
+    el.addEventListener('click', ({ target }) => {
+      const link = target instanceof Element && target.closest<HTMLElement>('a[data-href]')
+      const to = link && resolveLink(path, link.dataset.href!)
+      if (!to) return
+      leave(from)
+      follow(editor, to)
+    })
+  }
+  const entries = new Map<Session, HTMLElement>()
+  const drawn = new Map<Session, Promise<unknown>>()
+  function entry(session: Session) {
+    const { path, line, date, text } = session
+    const el = element('div', 'archive-entry')
+    entries.set(session, el)
+    const open = 'Open this note'
+    el.append(
+      opener(date ? shortTime(date) : open, open, () => {
+        leave(session)
+        editor.open(path, line + 1)
+      }),
+    )
+    // Of a long session, someone who searches only wants the parts with these words.
+    const parts = wanted.length ? passagesIn(text) : []
+    const some = parts.filter((part) => wanted.some((word) => has(plain(part), word)))
+    const words = draw(path, some.length ? some.join('\n\n') : text)
+    drawn.set(
+      session,
+      words.then((words) => el.append(words)),
+    )
+    followLinks(el, path, session)
+    return el
+  }
+  function showMore() {
+    for (const session of left.slice(0, step)) {
+      const title = session.day ? dayName(session.day) : noteTitle(session.path)
+      if (title !== last) end.before(element('h3', '', title))
+      last = title
+      end.before(entry(session))
+    }
+    left = left.slice(step)
+    // It only tells of a change, and the end may still be in view.
+    more.unobserve(end)
+    if (left.length) more.observe(end)
+  }
+  const more = new IntersectionObserver(
+    (entries) => entries.some(({ isIntersecting }) => isIntersecting) && showMore(),
+    { root: list, rootMargin: '600px' },
+  )
+  /** What has not moved into the archive yet is at the top, so that nothing seems lost. */
+  function unsorted(text: string) {
+    const title = 'Open the stream of thought'
+    const el = element('div', 'archive-entry')
+    el.append(
+      opener('Not sorted yet', title, () => {
+        leave()
+        editor.open(streamPath)
+      }),
+    )
+    void draw(streamPath, text).then((words) => el.append(words))
+    followLinks(el, streamPath)
+    return el
+  }
+  function search() {
+    wanted = wordsOf(field.value)
+    globalThis.CSS?.highlights?.delete(found)
+    const fits = (text: string) => wanted.every((word) => has(text, word))
+    left = fitting = all.filter((session) => fits(texts.get(session)!))
+    last = undefined
+    const top = waiting && fits(plain(waiting)) ? [unsorted(waiting)] : []
+    const none = top.length || left.length ? [] : [element('p', '', nothing(wanted.length > 0))]
+    list.replaceChildren(...top, ...none, end)
+    list.scrollTop = 0
+    showMore()
+  }
+  const nothing = (searched: boolean) =>
+    searched
+      ? 'Nothing you wrote has all of these words.'
+      : 'Nothing is here yet. Whatever you write into the stream of thought stays here in your own words, after it has been sorted into your notes.'
+  /** Go on where someone has left. */
+  async function goBack({ path, line, below }: NonNullable<typeof place>) {
+    const session = fitting.find((one) => one.path === path && one.line === line)
+    if (!session) return
+    while (!drawn.has(session) && left.length) showMore()
+    await Promise.all(drawn.values())
+    list.scrollTop = entries.get(session)!.offsetTop + below
+  }
+  // The agent may be done while someone looks. Whoever reads further down is not disturbed.
+  const unwatch = watch(() => {
+    if (list.scrollTop > 40) return
+    load()
+    search()
+  })
+
+  // The key of the page works in here, too.
+  root.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'j' || event.repeat) return
+    leave()
+    if (editor.position().path !== streamPath) editor.run('stream')
+  })
+  field.oninput = search
+  if (all!.length || waiting!) root.append(field)
+  root.append(list)
+  const old = latest ? undefined : place
+  place = undefined
+  field.value = old?.query ?? ''
+  search()
+  if (old) void goBack(old)
+  if (touch()) return
+  field.focus()
+  field.select()
+}

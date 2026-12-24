@@ -63,6 +63,7 @@ import {
   Sigma,
   Type,
   Undo2,
+  Waves,
 } from 'lucide'
 const icons = {
   BookOpen,
@@ -127,6 +128,7 @@ const icons = {
   Sigma,
   Type,
   Undo2,
+  Waves,
 } satisfies Record<string, IconNode>
 export type Icon = keyof typeof icons
 export const icon = (name: Icon) => createElement(icons[name], { 'aria-hidden': 'true' })

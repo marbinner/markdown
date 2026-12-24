@@ -98,3 +98,9 @@ aside {
   font: 11px var(--mono);
   opacity: 0.75;
 }
+@media (max-width: 600px) {
+  /* Several buttons would leave the words a narrow column. */
+  #toast:has(button ~ button) {
+    flex-wrap: wrap;
+  }
+}

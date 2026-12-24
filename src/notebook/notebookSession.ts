@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import type { Change, Undo } from '../agent/notebook'
+import type { Edit } from '../agent/notebook'
 import type { autosave } from './autosave'
 import type { editor } from '../editor/editor'
 import type { files } from '../ui/files'
@@ -12,6 +12,7 @@ import { logProblem } from '../core/problems'
 import { navigation } from './navigation'
 import { places } from './places'
 import type { Store } from './store'
+import { streamPath } from './stream'
 import { review } from '../sync/review'
 import type { Sync } from '../sync/sync'
 import { protectStorage } from './unload'
@@ -207,21 +208,24 @@ export function notebookSession(store: Store) {
     }
     // Atomically persist the snapshot with each direct edit. Update the open
     // editor in-place so normal Vim undo, selection and scroll position survive.
-    async function agentCommit(entry: Change | Undo, ...changes: Note[]) {
-      if (entry.kind === 'undo' && sync.busy)
+    async function agentCommit(edit: Edit, ...changes: Note[]) {
+      const entries = [edit].flat()
+      if (entries.some(({ kind }) => kind === 'undo') && sync.busy)
         throw new Error('Wait for sync to finish and try /undo again.')
       if (store.needsRetry) throw new Error('The last save failed. Press Ctrl S to try again first.')
       const active = changes.find((n) => n.path === selected)
-      const action = store.commit(entry, ...changes)
+      const action = store.commit(edit, ...changes)
       if (active?.deleted) {
         local.cancel()
         load(latestNote())
       } else if (active) {
-        cm.replaceText(active.text)
+        // Thoughts that went into notes stay there, so an undo in the stream should not bring them back.
+        cm.replaceText(active.text, active.path === streamPath ? 'external' : 'agent')
       }
       for (const { path, text, deleted } of changes)
-        if (path !== selected && !deleted && entry.kind === 'change')
-          cm.replaceKept(path, entry.before?.text, text)
+        for (const entry of entries)
+          if (path !== selected && !deleted && entry.kind === 'change' && entry.path === path)
+            cm.replaceKept(path, entry.before?.text, text)
       tree.draw()
       sync.edit()
       status()

@@ -68,18 +68,20 @@ export function bindKeyboard(
       if (action === 'findtext' && !view.hasFocus) return
       // Switch between pickers without taking shortcuts from forms or the picker navigation keys.
       const switchPicker = action === 'commands' || action === 'open'
+      // In Chrome, this key would open the list of downloads.
+      if (action === 'stream') e.preventDefault()
       if (dialog.open && (!switchPicker || !dialog.querySelector('#picker'))) return
       const menu = $('#menu')
       if (menu.matches(':popover-open')) {
-        if (!switchPicker) return
+        if (!switchPicker && action !== 'stream') return
         menu.hidePopover()
       }
       e.preventDefault()
       e.stopPropagation()
-      if (action === 'agent') {
-        if (e.repeat) return
-        if (e.target instanceof Element && e.target.closest('#chat')) return closeChat()
-      }
+      // Someone who holds one of these keys would go back and forth.
+      if (e.repeat && (action === 'agent' || action === 'stream')) return
+      if (action === 'agent' && e.target instanceof Element && e.target.closest('#chat'))
+        return closeChat()
       command(action)
     },
     true,

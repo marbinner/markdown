@@ -5,7 +5,7 @@ import { listComments } from './comments.ts'
 import { editorPrompt } from './context.ts'
 import { withoutImages } from './images.ts'
 import type { Notebook } from './notebook.ts'
-import { commandOf, fillPrompt, savedPrompts } from './prompts.ts'
+import { commandOf, fillPrompt, savedPrompts, sortingPath } from './prompts.ts'
 import { passageAt, type Passage } from './proof.ts'
 import proofText from './prompts/Check proof.md?raw'
 import feedbackText from './prompts/Feedback.md?raw'
@@ -55,7 +55,8 @@ export function askedCheck(message: string) {
   return undefined
 }
 /** Whether a note says how the agent checks something. */
-export const isCheckNote = (path: string) => checks.some(({ command }) => command === commandOf(path))
+export const isCheckNote = (path: string) =>
+  path === sortingPath || checks.some(({ command }) => command === commandOf(path))
 
 /** The note that says how a check is done, or where that would be. */
 export function checkNote(notes: ReadonlyMap<string, Note>, { command, path, original }: Check) {

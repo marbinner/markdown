@@ -1,8 +1,9 @@
 import { editorEvents } from '../core/events'
 import { logProblem } from '../core/problems'
+import { combinerOf } from './archive'
 import { merge } from './merge'
 import { availableName, visible, type Note } from './notebook'
-import type { Change, Undo } from '../agent/notebook'
+import type { Edit } from '../agent/notebook'
 import type { openDatabase } from './store'
 import { expired, needsCopy, onGitHub, type Kept } from './retention'
 import { handedOff, lengthen, type Handoff } from './unload'
@@ -20,7 +21,7 @@ export type Recovery = {
   drafts?: [path: string, text: string][]
 }
 export type Pending = Recovery & {
-  entry?: Change | Undo
+  entry?: Edit
   notes: Note[]
   before: (Note | undefined)[]
 }
@@ -101,7 +102,7 @@ export function persistence(db: Database, notes: Map<string, Note>) {
   // so a read/compare/write cannot hold up the next unload-time save.
   const writer = crypto.getRandomValues(new Uint32Array(2)).join('-')
   let sequence = 0
-  async function writeBatch(entry: Change | Undo | undefined, changes: Note[], recovery?: Recovery) {
+  async function writeBatch(entry: Edit | undefined, changes: Note[], recovery?: Recovery) {
     const batch = changes.map((n) => ({ ...n }))
     const intent = {
       entry,
@@ -256,7 +257,7 @@ async function applyBatch(
       const paths = batch.map(({ path }) => path)
       return { savedNow: batch, published: paths, refreshAfter: paths, combined }
     }
-    if (entry) await tx.objectStore('chat').add(entry)
+    for (const one of [entry ?? []].flat()) await tx.objectStore('chat').add(one)
     for (const [i, change] of batch.entries()) {
       let note = { ...change }
       const { path } = note
@@ -272,7 +273,8 @@ async function applyBatch(
         const news = theirs !== undefined && theirs !== original && theirs !== note.text
         if (news && original !== undefined && !note.deleted) {
           // Sync in this window often changes only what it knows about GitHub.
-          const text = note.text === original ? theirs : merge(original, note.text, theirs)
+          const own = note.text === original ? theirs : combinerOf(path)?.(original, note.text, theirs)
+          const text = own ?? merge(original, note.text, theirs)
           if (text !== undefined) {
             combined.add(path)
             note = { ...note, text, dirty: true }

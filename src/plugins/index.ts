@@ -14,6 +14,7 @@ import { reading } from './reading'
 import { reviews } from './review'
 import { shorthands } from './shorthands'
 import { spellcheck } from './spellcheck'
+import { stream } from './stream'
 import { tasks } from './tasks'
 import { templates } from './templates'
 import { tex } from './tex'
@@ -40,6 +41,7 @@ export const plugins: Plugin[] = [
   photo,
   templates,
   daily,
+  stream,
   reviews,
   diagrams,
   wordCount,

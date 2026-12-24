@@ -78,13 +78,14 @@ function queued(m: Message) {
 
 type ChatEntry = Extract<
   Entry,
-  { kind: 'message' | 'summary' | 'undo' | 'change' | 'comment' | 'photo' }
+  { kind: 'message' | 'summary' | 'undo' | 'change' | 'comment' | 'photo' | 'sorted' }
 >
 function inChat(entry: Entry): entry is ChatEntry {
   return (
     entry.kind === 'summary' ||
     entry.kind === 'undo' ||
     entry.kind === 'change' ||
+    entry.kind === 'sorted' ||
     entry.kind === 'comment' ||
     entry.kind === 'photo' ||
     (entry.kind === 'message' && entry.message.role !== 'system')
@@ -97,6 +98,8 @@ function searchText(entry: ChatEntry) {
       return entry.text + ' ' + (entry.thinking ?? '')
     case 'undo':
       return [...entry.paths, ...(entry.kept ?? [])].join(' ')
+    case 'sorted':
+      return entry.paths.join(' ')
     case 'change':
       return [entry.path, ...changedLines(entry).map(({ text }) => text)].join('\n')
     case 'comment':
@@ -275,6 +278,8 @@ export function createTranscript(
         row.append(element('div', 'Left as is because of later changes: ' + entry.kept.join(', ')))
       return row
     }
+    if (entry.kind === 'sorted')
+      return element('div', 'Sorted into ' + entry.paths.join(', '), 'chat-event')
     if (entry.kind === 'change' || entry.kind === 'comment') return drawChange(entry)
     if (entry.kind === 'photo') {
       const row = element('div', '', 'chat-photo')

@@ -26,7 +26,7 @@ function noteText({ path, text }: Note): NoteText {
 }
 
 type Host = {
-  cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete'>
+  cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete' | 'invite' | 'writeOn' | 'goOn'>
   session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack' | 'addPlace'>
   store: Pick<Store, 'notes' | 'recent' | 'comments'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
@@ -35,6 +35,7 @@ type Host = {
   putNote: (path: string, text: string) => void
   command: (name: string, arg?: string) => void
   transcribe: ReturnType<typeof connectAgent>['transcribe']
+  sort: ReturnType<typeof connectAgent>['sort']
 }
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
@@ -49,6 +50,7 @@ export function pluginEditors({
   putNote,
   command,
   transcribe,
+  sort,
 }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
@@ -159,6 +161,14 @@ export function pluginEditors({
        */
       defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
+      /** Whether someone can change the open note, and not only read it. */
+      canWrite: () => !view.state.readOnly,
+      /** Let someone write below the end of the open note right away. */
+      writeOn: cm.writeOn,
+      /** Let someone write at the cursor again, as before they left the note. */
+      goOn: cm.goOn,
+      /** What this note says while it is empty and someone can write in it. */
+      invite: (path: string, text: string) => scope(cm.invite(path, text)),
       /** What text that is inserted at the cursor replaces. */
       target: () => target(view.state.selection.main),
       /** Insert text as one undoable edit. The cursor goes to an offset in it, or to its end. */
@@ -238,6 +248,11 @@ export function pluginEditors({
        * edit. Rejects with a reason for the person who waits.
        */
       transcribe,
+      /**
+       * Let the agent put what the stream of thought says into the notes where
+       * it belongs. It tells people about it, and one undo takes it all back.
+       */
+      sort,
 
       // Show
       notify,

@@ -250,8 +250,9 @@ export class Sync {
       clearTimeout(patience)
     }
   }
-  private async idle() {
-    while (this.busy) await wait(50)
+  /** Wait until nothing is on its way. */
+  async idle(patience = Infinity) {
+    for (let time = 0; this.busy && time < patience; time += 50) await wait(50)
   }
   async init() {
     if (this.dirty && !this.record.copied) this.record.edited()

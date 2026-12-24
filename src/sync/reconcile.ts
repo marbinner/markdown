@@ -1,4 +1,5 @@
-import { combiners, merge } from '../notebook/merge.ts'
+import { combinerOf } from '../notebook/archive.ts'
+import { merge } from '../notebook/merge.ts'
 import { availableName, type Note } from '../notebook/notebook.ts'
 
 // Bring the notebook and the repository together. Timing, retries and sign-in
@@ -331,7 +332,7 @@ export async function reconcile(
         edited(local) &&
         (!sha || (local.base ? local.text !== text : differ(local.text, text)))
       ) {
-        const own = sha ? combiners.get(path)?.(original, local.text, text) : undefined
+        const own = sha ? combinerOf(path)?.(original, local.text, text) : undefined
         const combined = own ?? (original === undefined ? undefined : merge(original, local.text, text))
         if (combined !== undefined) {
           const dirty = combined !== text

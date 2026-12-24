@@ -130,6 +130,7 @@ export function history(log: Entry[]) {
   const messages: Message[] = []
   let summary: Summary | undefined
   for (const e of log) {
+    if ((e.kind === 'message' || e.kind === 'summary') && e.aside) continue
     if (e.kind === 'summary') summary = e
     if (e.kind === 'undo') {
       const undid = 'User undid agent changes to ' + JSON.stringify(e.paths) + '. Read before editing.'
@@ -139,6 +140,12 @@ export function history(log: Entry[]) {
       if (events.some(Boolean))
         messages.push(user(['[Editor event]', ...events].filter(Boolean).join(' ')))
     }
+    if (e.kind === 'sorted')
+      messages.push(
+        user(
+          `[Editor event] The user’s stream of thought was sorted into ${JSON.stringify(e.paths)}. The original words are in ${JSON.stringify(e.archive)}. Read before editing.`,
+        ),
+      )
     if (e.kind !== 'message') continue
     const m = e.message
     if (

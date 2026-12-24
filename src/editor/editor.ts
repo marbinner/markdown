@@ -96,6 +96,8 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   let pluginExtensions: Extension = []
   let enabled = settings.vim
   const invitation = document.createElement('span')
+  /** What some empty notes say instead, by path. */
+  const invitations = new Map<string, string>()
   const wrap = () => (!settings.wrap ? [] : EditorView.lineWrapping)
   function numbers() {
     if (settings.lineNumbers === 'off') return []
@@ -215,10 +217,16 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     actions.cursor(state.selection.main.head, pos.line, pos.column)
     if (!opened) editorEvents.publish({ type: 'selection.changed', ...pos })
   }
+  function invite() {
+    invitation.textContent =
+      mode === 'normal'
+        ? 'Press i to write…'
+        : (invitations.get(actions.path()) ?? 'Write your note here…')
+  }
   function setMode(next: string) {
     if (mode === next) return
     mode = next
-    invitation.textContent = next === 'normal' ? 'Press i to write…' : 'Write your note here…'
+    invite()
     actions.mode(next)
     editorEvents.publish({ type: 'mode.changed', path: actions.path(), mode })
   }
@@ -226,6 +234,7 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     setMode(enabled ? 'normal' : 'text')
     const cm = getCM(view)
     if (cm) plainMessages(cm)
+    invite()
     cm?.on('vim-mode-change', ({ mode, subMode }: { mode: string; subMode?: string }) =>
       setMode(subMode === 'blockwise' ? 'visual block' : mode),
     )
@@ -277,6 +286,12 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
   const buffers = new Map<string, Buffer>()
   function remember(path: string) {
     buffers.delete(path)
+    // An open command line would come back empty, and take no keys.
+    const cm = getCM(view)
+    if (cm?.state.dialog) {
+      cm.state.dialog = null
+      CodeMirror.signal(cm, 'dialog')
+    }
     buffers.set(path, { state: view.state, scroll: view.scrollSnapshot() })
     if (buffers.size > 16) buffers.delete(buffers.keys().next().value!)
   }
@@ -308,10 +323,44 @@ export function editor(parent: HTMLElement, note: Note, actions: Actions) {
     const { state, changes } = buffer.state.update(replacing(before, lineFeeds(text), 'agent'))
     buffers.set(path, { state, scroll: buffer.scroll.map(changes) ?? buffer.scroll })
   }
+  /** Let someone write below the end of the note right away, with a blank line between. */
+  function writeOn() {
+    const { doc, readOnly } = view.state
+    if (readOnly) return
+    const cm = getCM(view)
+    if (cm?.state.vim?.visualMode) Vim.handleKey(cm, '<Esc>', 'user')
+    const text = doc.toString()
+    const [end] = /\s*$/.exec(text)!
+    const insert = text.trim() ? '\n'.repeat(Math.max(0, 3 - end.split('\n').length)) : ''
+    view.dispatch({
+      changes: { from: doc.length, insert },
+      selection: { anchor: doc.length + insert.length },
+      annotations: isolateHistory.of('full'),
+      scrollIntoView: true,
+    })
+    if (cm?.state.vim && !cm.state.vim.insertMode) Vim.handleKey(cm, 'A', 'user')
+    view.focus()
+  }
+  /** Let someone write at the cursor again, as before they left the note. */
+  function goOn() {
+    const cm = getCM(view)
+    if (cm?.state.vim && !cm.state.vim.insertMode) Vim.handleKey(cm, 'i', 'user')
+  }
   return {
     view,
     position,
     remember,
+    writeOn,
+    goOn,
+    /** Say something else in a note while it is empty. */
+    invite(path: string, text: string) {
+      invitations.set(path, text)
+      invite()
+      return () => {
+        invitations.delete(path)
+        invite()
+      }
+    },
     replaceText,
     replaceKept,
     complete: suggestions.add,

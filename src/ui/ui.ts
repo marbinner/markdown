@@ -19,7 +19,14 @@ function hideToast() {
 /** Someone who has moved to the button with the keyboard is about to press it. */
 function expire() {
   if (toast.contains(document.activeElement)) toastTimer = window.setTimeout(expire, 1000)
+  // A window hides the message, so it waits until someone can press its button.
+  else if (dialog.open && toast.querySelector('button'))
+    dialog.addEventListener('close', stay, { once: true })
   else hideToast()
+}
+function stay() {
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(expire, 8000)
 }
 type Action = { label: string; hint?: string; run: () => unknown }
 /** Show a message. An action such as Undo gets a button, and more time to press it. */

@@ -4,6 +4,7 @@ import { searchInBackground } from './searchClient'
 import { findFiles, noteIndex, grep, type Hit } from './search'
 import { highlights } from './words'
 import { combiners } from '../notebook/merge'
+import { isArchive } from '../notebook/stream'
 import { noteName, visible, visibleNotes, type Note } from '../notebook/notebook'
 import { settings, touch } from '../core/config'
 import { commandSearch, type PaletteAction } from '../core/commands'
@@ -211,7 +212,8 @@ export function picker(mode: Mode, opts: Options, restore?: PickerSelection) {
     const notes = visibleNotes(opts.notes)
     // Recent notes win ties, then short names. The open note comes last, and then
     // what a plugin keeps, such as a list that repeats the titles of other notes.
-    const kept = (note: Note) => Number(!!q && combiners.has(note.path))
+    // The archive repeats what became a part of others.
+    const kept = ({ path }: Note) => (isArchive(path) ? 2 : Number(!!q && combiners.has(path)))
     const length = (note: Note) => (q && !content ? note.path.length : 0)
     notes.sort((a, b) => kept(a) - kept(b) || rank(a.path) - rank(b.path) || length(a) - length(b))
     function finish(matches?: Hit[]) {

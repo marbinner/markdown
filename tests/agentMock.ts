@@ -86,8 +86,11 @@ export async function router(
     })
   })
   await page.goto('./')
-  await expect(page.locator('.cm-content')).toBeFocused()
-  return { requests, errors }
+  await expect(page.locator('.live-block, .cm-content:focus').first()).toBeVisible()
+  // On a phone, the note waits for a tap, so that no keyboard covers it.
+  const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  if (!touch) await expect(page.locator('.cm-content')).toBeFocused()
+  return { requests, errors, touch }
 }
 export async function open(page: Page) {
   await page.keyboard.type(' a')

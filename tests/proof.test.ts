@@ -45,7 +45,7 @@ function fixture(text = note) {
   const book: Notebook = {
     notes,
     async commit(entry, ...changes) {
-      log.push(entry)
+      log.push(...[entry].flat())
       for (const change of changes) notes.set(change.path, change)
     },
     comments: {
