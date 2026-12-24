@@ -3,7 +3,6 @@ import type { PluginEditor } from '../../core/pluginEditor'
 import { touch } from '../../core/config'
 import { streamPath } from '../../notebook/stream'
 import { todaysNote } from '../daily'
-import { placesOf } from './filed'
 import { glow, lightUp } from './glow'
 import { lastWritten, streamPage } from './page'
 import './style.css'
@@ -114,9 +113,12 @@ function leave(editor: PluginEditor) {
 
 /** Whoever opens a note for the first time after a sort sees what is new in there. */
 function point(editor: PluginEditor) {
-  editor.on('note.opened', ({ path }) => {
+  editor.on('note.opened', async ({ path }) => {
     const news = unseen.get(path)
-    if (unseen.delete(path)) lightUp(placesOf(news!, editor.text()))
+    if (!news) return
+    unseen.delete(path)
+    const { placesOf } = await import('./filed')
+    if (editor.position().path === path) lightUp(placesOf(news, editor.text()))
   })
 }
 /** Tell people who leave the page in another way that their thoughts are still there. */
