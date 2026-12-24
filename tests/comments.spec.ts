@@ -92,14 +92,17 @@ test('comments stand beside the text, next to an underlined passage', async ({ p
   const equation = '.cm-content .katex-display .katex-base:last-child'
   await expect.poll(() => apart(page, 'right', equation, 1)).toBeLessThan(3)
   // The cards do not cover the text or each other.
-  const right = await content(page).evaluate((el) => el.getBoundingClientRect().right)
-  let bottom = 0
-  for (const each of await cards(page).all()) {
-    const box = (await each.boundingBox())!
-    expect(box.x).toBeGreaterThan(right)
-    expect(box.y).toBeGreaterThanOrEqual(bottom)
-    bottom = box.y + box.height
-  }
+  // They may still be on their way to their places.
+  await expect(async () => {
+    const right = await content(page).evaluate((el) => el.getBoundingClientRect().right)
+    let bottom = 0
+    for (const each of await cards(page).all()) {
+      const box = (await each.boundingBox())!
+      expect(box.x).toBeGreaterThan(right)
+      expect(box.y).toBeGreaterThanOrEqual(bottom)
+      bottom = box.y + box.height
+    }
+  }).toPass({ timeout: 5000 })
   // The same on the source.
   await page.keyboard.type('G')
   await page.keyboard.type('k')
