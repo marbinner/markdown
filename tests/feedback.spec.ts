@@ -128,6 +128,35 @@ test('the next round knows the comments and changes, removes and adds some', asy
   expect(errors).toEqual([])
 })
 
+test('a comment stays dismissed if the page closes right away', async ({ page }) => {
+  await commented(page, path, note, [
+    { quote: 'Everyone knows', kind: 'suggestion', text: 'Say why instead.' },
+    { quote: 'it changes a little', kind: 'question', text: 'Do you have a source?' },
+  ])
+  await expect(cards(page)).toHaveCount(2)
+  // Something else is being saved, so the comment has to wait until the page is gone.
+  await page.evaluate(async () => {
+    const [{ name }] = await indexedDB.databases()
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open(name!)
+      request.onsuccess = () => resolve(request.result)
+    })
+    const store = db.transaction('meta', 'readwrite').objectStore('meta')
+    await new Promise<void>((resolve) => {
+      const go = () => {
+        store.count().onsuccess = go
+        resolve()
+      }
+      go()
+    })
+  })
+  await card(page, 'Say why instead.').getByRole('button', { name: 'Dismiss' }).click()
+  await expect(cards(page)).toHaveCount(1)
+  await page.reload()
+  await expect(card(page, 'Do you have a source?')).toBeVisible()
+  await expect(cards(page)).toHaveCount(1)
+})
+
 test('one click hides all comments and brings them back', async ({ page }) => {
   await commented(page, path, note, [
     { quote: 'Everyone knows', kind: 'suggestion', text: 'Say why instead.' },

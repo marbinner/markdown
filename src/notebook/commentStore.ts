@@ -5,6 +5,7 @@ import { commentAt, commentKinds, follow, isComment, place, type Comment } from 
 import type { Moves } from './moves'
 import { lineFeeds, visible, type Note } from './notebook'
 import type { openDatabase } from './store'
+import { keep, kept } from './unload'
 
 type Database = Awaited<ReturnType<typeof openDatabase>>
 type Edit = (list: Comment[]) => Comment[]
@@ -36,6 +37,17 @@ function dismiss(list: Comment[], ids: readonly string[], now: number) {
   )
   const kept = latest(all)
   return all.filter((comment) => !comment.dismissed || kept.includes(comment))
+}
+
+/** What an edit has done to the comments on a note. */
+type Difference = { path: string; news: Comment[]; removed: string[] }
+function difference(path: string, before: Comment[], after: Comment[]): Difference {
+  const removed = before.filter(({ id }) => !after.some((comment) => comment.id === id))
+  return {
+    path,
+    news: after.filter((comment) => !before.includes(comment)),
+    removed: removed.map(({ id }) => id),
+  }
 }
 
 /** The comments on every note. They end with their note. */
@@ -97,11 +109,26 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
   /** Those who only need to know that something has changed in this window. */
   const observers = new Set<() => void>()
   async function change(path: string, edit: Edit) {
-    set(path, edit(all(path)))
+    const before = all(path)
+    set(path, edit(before))
+    // Saving takes two steps, and the page can close between them.
+    const saved = keep(db.name, difference(path, before, all(path)))
     tell(path)
     for (const observer of observers) observer()
     await save(path, edit)
+    saved()
     channel?.postMessage(path)
+  }
+  /** Save what an earlier page could not. */
+  async function finish() {
+    for (const { value, done } of kept(db.name)) {
+      const { path, news, removed } = value as Difference
+      const list = parse(news)
+      const ids = [...removed, ...list.map(({ id }) => id)]
+      await save(path, (saved) => [...without(saved, ids), ...list])
+      done()
+      channel?.postMessage(path)
+    }
   }
   /** Comments from another window, which may be ahead of the text in this one. */
   async function refresh(path: string) {
@@ -117,6 +144,7 @@ export async function commentStore(db: Database, notes: ReadonlyMap<string, Note
   /** The agent may still say the same about other words, so it has to know what was dismissed. */
   const gone = ({ lost, dismissed }: Comment) => lost && !dismissed
   async function load() {
+    await finish()
     const keys = await db.getAllKeys('meta', IDBKeyRange.bound(prefix, prefix + '\uffff'))
     for (const key of keys) {
       const path = key.slice(prefix.length)

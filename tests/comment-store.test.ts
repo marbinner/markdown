@@ -37,13 +37,15 @@ function browser() {
     delete: async (key: string) => void saved.delete(key),
   }
   let cut = false
+  let stuck = false
   const db = {
     name: 'test',
     get: (_name: string, key: string) => store.get(key),
     getAllKeys: async () => [...saved.keys()],
     transaction() {
       if (cut) throw new DOMException('The database connection is closing', 'InvalidStateError')
-      return { store, done: Promise.resolve() }
+      const get = () => new Promise<never>(() => {})
+      return { store: stuck ? { ...store, get } : store, done: Promise.resolve() }
     },
     async sure(run: () => Promise<unknown>) {
       await run().catch(() => {
@@ -53,10 +55,12 @@ function browser() {
     },
   }
   async function open(text: string, deleted = false) {
+    stuck = false
     const notes = new Map<string, Note>([[path, { path, text, cursor: 0, deleted }]])
     return { notes, comments: await commentStore(db as never, notes) }
   }
-  return { saved, open, cutOff: () => void (cut = true) }
+  // What a page does before it closes may never get to the database.
+  return { saved, open, cutOff: () => void (cut = true), stall: () => void (stuck = true) }
 }
 const remark = (text: string) => {
   const from = text.indexOf(quote)
@@ -246,4 +250,42 @@ test('comments follow a new name after the page was cut off from its storage', a
   cutOff()
   await comments.remove(comments.of('New.md')[0].id)
   assert.equal(saved.size, 0)
+})
+
+test('a comment that someone dismissed stays away, also if the page closes before that is saved', async () => {
+  const values = new Map<string, string>()
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => void values.set(key, value),
+    removeItem: (key: string) => void values.delete(key),
+  }
+  // `Object.keys` lists what a real one has stored.
+  const localStorage = new Proxy(storage, {
+    ownKeys: () => [...values.keys()],
+    getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }),
+  })
+  Object.assign(globalThis, { localStorage })
+  const { open, saved, stall } = browser()
+  const { comments } = await open(text)
+  const [one, two] = ['Then', quote].map((quote) => {
+    const from = text.indexOf(quote)
+    return newComment(text, { from, to: from + quote.length }, { kind: 'remark', text: 'Why?' })
+  })
+  await comments.add(path, one, two)
+  assert.equal(values.size, 0)
+  const before = structuredClone([...saved])
+  stall()
+  void comments.dismiss(one.id)
+  void comments.remove(two.id)
+  assert.deepEqual([...saved], before)
+  assert.equal(values.size, 2)
+
+  const next = await open(text)
+  assert.deepEqual(next.comments.of(path), [])
+  assert.deepEqual(
+    next.comments.dismissed(path).map(({ id }) => id),
+    [one.id],
+  )
+  assert.equal(values.size, 0)
+  Reflect.deleteProperty(globalThis, 'localStorage')
 })

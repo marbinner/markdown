@@ -105,6 +105,40 @@ export function handedOff(name: string) {
   return found
 }
 
+const small = (name: string) => name + ':small:'
+let count = 0
+/** Leave a small change to the next page, too, until the database has it. Returns what to call then. */
+export function keep(name: string, value: unknown) {
+  // The order counts if there are several.
+  const key = `${small(name)}${Date.now()}-${String(count++).padStart(6, '0')}`
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // IndexedDB usually still finishes on its own.
+  }
+  return () => {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // Storage is blocked, so nothing is there.
+    }
+  }
+}
+/** The small changes that an earlier page could not save. */
+export function kept(name: string) {
+  const found: { value: unknown; done: () => void }[] = []
+  try {
+    const keys = Object.keys(localStorage).filter((key) => key.startsWith(small(name)))
+    for (const key of keys.sort()) {
+      const text = localStorage.getItem(key)
+      if (text) found.push({ value: JSON.parse(text), done: () => localStorage.removeItem(key) })
+    }
+  } catch {
+    // Storage is blocked, so an earlier page could not leave anything here.
+  }
+  return found
+}
+
 // Ask once per page, after the first edit. Browsers may otherwise clear local
 // notes when disk space runs low. Firefox asks the user, others decide quietly.
 let asked = false
@@ -115,5 +149,5 @@ export function protectStorage() {
 }
 
 export function discardHandoffs(name: string) {
-  for (const { done } of handedOff(name)) done()
+  for (const { done } of [...handedOff(name), ...kept(name)]) done()
 }
