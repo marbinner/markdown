@@ -707,6 +707,24 @@ test('the page says that the agent works, and can stop it', async ({ page }) => 
   expect(errors).toEqual([])
 })
 
+test('after a look at what went where, Undo is still there and keys work', async ({ page }) => {
+  const { errors } = await router(page, [[file([1], 'Ideas.md', 'An idea.')]])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea')
+  await page.keyboard.press('Control+j')
+  await expect(toast(page)).toHaveText('Sorted into Ideas.ShowUndo')
+  await toast(page).getByRole('button', { name: 'Show' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(archive(page)).toContainText('an idea')
+  await page.keyboard.press('Escape')
+  await expect(archive(page)).toHaveCount(0)
+  await expect(page.locator('.cm-content')).toBeFocused()
+  await toast(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(toast(page)).toHaveText('Your thoughts are back in the stream. Undone in Ideas.')
+  expect(errors).toEqual([])
+})
+
 test('the keyboard stays in the text, whatever button someone presses', async ({ page }) => {
   let answer = (_calls: [string, object][]) => {}
   const { errors } = await router(page, [new Promise<never>((resolve) => (answer = resolve as never))])

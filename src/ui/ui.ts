@@ -49,6 +49,8 @@ export function notify(message: string, ...actions: (Action | undefined)[]) {
     button.onmousedown = (e) => e.preventDefault()
     button.onclick = () => {
       if (!action.keep) hideToast()
+      // A window gives the focus back to the button, where Vim's keys do nothing.
+      else if (toast.contains(document.activeElement)) $('.cm-content').focus()
       action.run()
     }
     toast.append(button)

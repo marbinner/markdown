@@ -193,8 +193,13 @@ dialog:has(#stream-archive) {
   padding-bottom: 0;
   overflow: hidden;
 }
+dialog[open]:has(#stream-archive) {
+  display: flex;
+  flex-direction: column;
+}
 #body:has(> #stream-archive) {
-  height: calc(100% - 60px);
+  flex: 1;
+  min-height: 0;
 }
 /* Without any thoughts, there is no need for so much room. */
 dialog:has(#stream-archive .archive-none) {
@@ -267,9 +272,9 @@ dialog:has(#stream-archive .archive-none) {
 #stream-archive .live-block {
   --prose: calc(var(--size, 15px) * 0.89 * var(--letters));
   /* The days are what divides this list. */
-  --h1: 1.3em;
-  --h2: 1.15em;
-  --h3: 1.05em;
+  --h1: 1.1em;
+  --h2: 1.05em;
+  --h3: 1em;
   overflow-wrap: anywhere;
 }
 #stream-archive a:focus-visible {

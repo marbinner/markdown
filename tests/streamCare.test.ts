@@ -453,7 +453,12 @@ test('a stream that one device sorts and another one goes on with keeps only wha
   // A sentence that has changed stays as a whole.
   assert.equal(both(three, last, three.replace('the', 'the wet')), 'fold the wet dough\n\n' + last)
   // The last words can be the new ones, too.
-  assert.equal(both('call Ana', '', 'call Ben call Ana'), 'call Ben ')
+  assert.equal(both('call Ana', '', 'call Ben. call Ana'), 'call Ben. ')
+  // Alone, what stands in front of a thought could mean the opposite.
+  assert.equal(
+    both('call Ana\n\neggs', 'eggs', 'don’t call Ana again\n\neggs'),
+    'don’t call Ana again\n\neggs',
+  )
 })
 
 test('the message after an undo names the notes as the one before did', () => {

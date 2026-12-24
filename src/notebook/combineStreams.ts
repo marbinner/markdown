@@ -14,6 +14,25 @@ function fit(old: string[], at: number) {
   return /[.!?…。！？]/.test(above ?? '') ? 1 : 0
 }
 
+/** Two texts have a space in common almost everywhere. That does not make one of what stands around it. */
+function joined(old: string[], edits: Edit[]) {
+  const all: Edit[] = []
+  for (const edit of edits) {
+    const last = all.at(-1)
+    const between = last && old.slice(last.to, edit.from)
+    const removes = (one: Edit) => one.from < one.to
+    if (
+      last &&
+      between!.every((part) => part !== '\n' && isSpace(part)) &&
+      removes(last) &&
+      removes(edit)
+    )
+      all[all.length - 1] = { ...last, to: edit.to, parts: [...last.parts, ...between!, ...edit.parts] }
+    else all.push(edit)
+  }
+  return all
+}
+
 /**
  * In “call Ana, call Ben”, the first or the last two words can be the new ones,
  * or those that have gone. Take the ones that fit best.
@@ -39,14 +58,21 @@ function settled(old: string[], edits: Edit[]) {
   })
 }
 
-/** Whoever changes the middle of a sentence that the other one has `removed` gets it back as a whole. */
-function restore(old: string[], { from, to }: Edit, removed: Set<number>) {
+/**
+ * Whoever changes the middle of a sentence that the other one has `removed`
+ * gets it back as a whole, and so does someone who writes in front of it, as
+ * in “don’t call the bank”.
+ */
+function restore(old: string[], edit: Edit, removed: Set<number>) {
+  let { from, to } = edit
+  const isInFront = removed.has(to) && old[to] !== '\n' && /[^\s.!?…。！？][^\S\n]*$/.test(textOf(edit))
   const isInside =
     from < to
       ? old.some((_, i) => i >= from && i < to && removed.has(i))
       : removed.has(from - 1) && removed.has(from) && !fit(old, from)
-  if (!isInside) return []
+  if (!isInside && !isInFront) return []
   const all: number[] = []
+  if (isInFront) all.push(to++)
   while (removed.has(from - 1) && !fit(old, from)) all.push(--from)
   while (removed.has(to) && !fit(old, to)) all.push(to++)
   for (const i of all) removed.delete(i)
@@ -112,7 +138,7 @@ export function combineStreams(original: string | undefined, mine: string, their
   const found = editsOf(old, partsOf(mine), partsOf(theirs))
   if (!found) return undefined
   const versions = found.map((edits) => {
-    const all = settled(old, edits)
+    const all = settled(old, joined(old, edits))
     const gone = all.flatMap(({ from, to }) => old.slice(from, to).map((_, i) => from + i))
     return { edits: all, gone: new Set(gone), back: new Set<number>() }
   })
@@ -147,6 +173,8 @@ export function combineStreams(original: string | undefined, mine: string, their
     // One blank line is enough there.
     if (seam >= 0 && !text.slice(seam).trim())
       while (/(?:^|\n\n)$/.test(text) && words.startsWith('\n')) words = words.slice(1)
+    // Two words from different versions never make one.
+    if (/[\p{L}\p{M}\p{N}]$/u.test(text) && /^[\p{L}\p{M}\p{N}]/u.test(words)) text += ' '
     text += words
     since = []
     last = by
