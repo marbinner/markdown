@@ -7,6 +7,8 @@ import { clock, isArchive, isoDay, streamPath } from '../../notebook/stream'
 import { fold } from '../../search/words'
 import { icon } from '../../ui/icons'
 import { follow } from '../links/follow'
+import { linesAbout } from './filed'
+import { lightUp } from './glow'
 import './style.css'
 
 /** How many are drawn at once. More follow while someone scrolls. */
@@ -90,9 +92,13 @@ type Options = {
   /** Someone wants to see what has just been sorted, not what they looked for before. */
   latest: boolean
   watch(listener: () => void): () => void
+  /** The lines that notes got since the page has loaded. */
+  added: ReadonlyMap<string, ReadonlySet<string>>
+  /** Hears that someone looks at what is new in a note. */
+  seen(path: string): void
 }
 /** Show everything that people wrote into the stream, in their own words, the latest first. */
-export function showArchive(editor: PluginEditor, { latest, watch }: Options) {
+export function showArchive(editor: PluginEditor, { latest, watch, added, seen }: Options) {
   let names: Set<string>
   let all: Session[]
   let waiting: string | undefined
@@ -154,7 +160,15 @@ export function showArchive(editor: PluginEditor, { latest, watch }: Options) {
       const to = link && resolveLink(path, link.dataset.href!)
       if (!to) return
       leave(from)
-      follow(editor, to)
+      const thought = link.closest('p')?.previousElementSibling
+      if (!('path' in to) || !thought?.matches('blockquote')) return follow(editor, to)
+      // Go to what the note says about it now, and not only to its heading.
+      const { text = '' } = editor.notes().find((note) => note.path === to.path) ?? {}
+      const lines = linesAbout(thought.textContent, text, to.heading, added.get(to.path))
+      if (!lines.length) return follow(editor, to)
+      seen(to.path)
+      editor.open(to.path, lines[0] + 1)
+      lightUp(lines)
     })
   }
   const entries = new Map<Session, HTMLElement>()

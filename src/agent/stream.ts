@@ -581,6 +581,8 @@ export function sorting(
     places: () => [
       ...new Set(all.flatMap((n) => fates.get(n)?.places.map(({ path }) => nameNow(path)) ?? [])),
     ],
+    /** The lines that each note got, without the signs in front of them. */
+    lines: () => new Map([...added].map(([path, lines]) => [nameNow(path), new Set(lines.keys())])),
     /** How many thoughts are only in the archive, without those that hardly say a word. */
     skipped: () => [...dropped].filter((n) => !fates.get(n)?.places.length).length,
     /** Of how many a part is only in the archive, although the agent did not mean to leave it out. */

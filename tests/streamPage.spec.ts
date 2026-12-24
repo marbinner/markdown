@@ -6,6 +6,8 @@ const toast = (page: Page) => page.locator('#toast')
 const chat = (page: Page) => page.locator('#chat')
 const filename = (page: Page) => page.locator('#filename')
 const pill = (page: Page) => page.getByRole('button', { name: /^Sort into my notes/ })
+/** What the page says while the agent works. */
+const work = (page: Page) => page.locator('.stream-work')
 const archive = (page: Page) => page.locator('#stream-archive')
 type Requests = Awaited<ReturnType<typeof router>>['requests']
 const sent = (requests: Requests, at = -1) =>
@@ -88,7 +90,7 @@ test('one key opens the page, and the same key goes back and has it sorted', asy
   expect(all[`Daily/${today}.md`]).toMatch(/^# .*\n\n- \[ \] Buy milk\n$/)
   expect(all[stream]).toBe('')
   expect(all[`Stream of thought/${today}.md`]).toContain(
-    '> start with the picture of the hairy ball. what if someone asks about odd dimensions\n\n→ [Talk · Opening](../Talk.md#opening), [Talk · Questions](../Talk.md#questions)\n\n> buy milk\n',
+    '> start with the picture of the hairy ball. what if someone asks about odd dimensions\n\n→ [Talk · Opening](../Talk.md#opening), [Questions](../Talk.md#questions)\n\n> buy milk\n',
   )
   const brief = sent(requests, 0)
   expect(brief).toContain('[1] start with the picture of the hairy ball. [2] what if')
@@ -111,10 +113,10 @@ test('one key opens the page, and the same key goes back and has it sorted', asy
   await expect(archive(page).locator('blockquote').first()).toHaveText(
     'start with the picture of the hairy ball. what if someone asks about odd dimensions',
   )
-  await archive(page).getByRole('link', { name: 'Talk · Questions' }).click()
+  await archive(page).getByRole('link', { name: 'Questions', exact: true }).click()
   await expect(archive(page)).toHaveCount(0)
   await expect(filename(page)).toHaveText('Talk.md')
-  await expect(page.locator('#position')).toContainText('Ln 8')
+  await expect(page.locator('.cm-activeLine')).toHaveText('What if someone asks about odd dimensions?')
 
   // One undo puts it all back.
   await page.keyboard.type(':agent undo')
@@ -276,7 +278,8 @@ test('more thoughts can come while the agent is at work, and go next', async ({ 
   await expect(toast(page)).toContainText('Sorting your thoughts')
   await page.keyboard.press('Control+j')
   await page.keyboard.type('another idea')
-  await expect(page.getByRole('button', { name: 'Sorting…' })).toBeDisabled()
+  await expect(work(page)).toHaveText('Sorting…')
+  await expect(pill(page)).toHaveCount(0)
   await page.keyboard.press('Control+j')
   await expect(filename(page)).toHaveText('Talk.md')
   await expect(toast(page)).toContainText('Your thoughts come next.')
@@ -335,7 +338,8 @@ test('whoever writes on during a sort, also in another window, loses nothing', a
   await page.keyboard.press('Control+s')
   await page.waitForTimeout(300)
   await pill(page).click()
-  await expect(toast(page)).toContainText('Sorting your thoughts')
+  // What comes after this waits for the next time.
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
   await page.keyboard.press('Enter')
   await page.keyboard.type('new wo')
   answers[0]([file([1], 'Ideas.md', 'First idea here.')])
@@ -485,6 +489,85 @@ test('the archive that is open while the agent works shows what comes of it', as
   await toast(page).getByRole('button', { name: 'Show' }).click()
   await expect(archive(page).getByRole('searchbox')).toHaveValue('')
   await expect(words.first()).toContainText('a brand new idea')
+  expect(errors).toEqual([])
+})
+
+test('the page says that the agent works, and can stop it', async ({ page }) => {
+  let answer = (_calls: [string, object][]) => {}
+  const { errors } = await router(page, [
+    [file([1], 'Talk.md', '- An idea about odd spheres.', 'Opening')],
+    new Promise<never>((resolve) => (answer = resolve as never)),
+  ])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea about odd spheres')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('buy milk')
+  await expect(work(page)).toHaveText('')
+  await pill(page).click()
+  await expect(work(page)).toHaveText('Sorting…')
+  // The message would say the same.
+  await expect(toast(page)).toBeEmpty()
+  await expect(page.locator('.cm-line').first()).toHaveText('buy milk')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(toast(page)).toHaveText(
+    'The agent stopped. Sorted into Talk. 1 thought is still in the stream.ShowUndo',
+  )
+  await expect(work(page)).toHaveText('')
+  await expect(pill(page)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden()
+  answer([])
+  // What is new in the note lights up once.
+  await page.keyboard.press('Escape')
+  await page.keyboard.type(':e Talk')
+  await page.keyboard.press('Enter')
+  const news = page.locator('.stream-new')
+  await expect(news).toHaveCount(1)
+  const text = page.locator('li', { hasText: 'An idea about odd spheres.' })
+  await expect
+    .poll(async () => {
+      const [line, light] = await Promise.all([text.boundingBox(), news.boundingBox()])
+      return line && light && Math.abs(line.y - light.y) < 8
+    })
+    .toBe(true)
+  await expect(news).toHaveCount(0)
+  await page.keyboard.type(':e Gaussian integral')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type(':e Talk')
+  await page.keyboard.press('Enter')
+  await expect(filename(page)).toHaveText('Talk.md')
+  await expect(news).toHaveCount(0)
+  // The archive leads to the line itself.
+  await page.keyboard.press('Space')
+  await page.keyboard.type('vj')
+  await archive(page).getByRole('link', { name: 'Talk · Opening' }).click()
+  await expect(page.locator('.cm-activeLine')).toHaveText('- An idea about odd spheres.')
+  await expect(news).toHaveCount(1)
+  expect(errors).toEqual([])
+})
+
+test('after a reload in the middle of a sort, one click goes on', async ({ page }) => {
+  const { errors } = await router(page, [
+    [file([1], 'Ideas.md', 'An idea about odd spheres.')],
+    new Promise<never>(() => {}),
+  ])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea about odd spheres')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('buy milk')
+  await page.keyboard.press('Control+j')
+  await expect.poll(async () => (await notes(page))[stream]).toBe('buy milk')
+  await page.reload()
+  await expect(toast(page)).toHaveText(
+    'The editor closed before everything was sorted. The rest is still in the stream.Go on',
+  )
+  await toast(page).getByRole('button', { name: 'Go on' }).click()
+  await expect(page.getByLabel('OpenRouter API key')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.live-block').first()).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(toast(page)).toBeEmpty()
   expect(errors).toEqual([])
 })
 

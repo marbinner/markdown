@@ -199,7 +199,7 @@ test('thoughts go into notes, and their own words into the archive', async () =>
   assert.equal(
     read(archive)!.replace(/^.*\n/, ''),
     '\n## 14:32\n\n> start the talk with the picture. buy milk tmrw\n\n' +
-      '→ [Talk · Opening](../Work/Talk.md#opening), [Daily/2026-12-24 · To do](../Daily/2026-12-24.md#to-do)\n\n' +
+      '→ [Talk · Opening](../Work/Talk.md#opening), [Daily note · To do](../Daily/2026-12-24.md#to-do)\n\n' +
       '> ok so\n\nLeft out: filler\n',
   )
   assert.deepEqual(work.places(), ['Work/Talk.md', 'Daily/2026-12-24.md'])

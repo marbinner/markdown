@@ -1,6 +1,6 @@
 import type { Message, UserMessage } from '@earendil-works/pi-ai'
 import { icon } from '../ui/icons'
-import { $, notify, message, withdraw } from '../ui/ui'
+import { $, clearMessage, notify, message, withdraw } from '../ui/ui'
 import { settings, touch } from '../core/config'
 import { logProblem } from '../core/problems'
 import { showGuide } from '../ui/guide'
@@ -87,8 +87,12 @@ export type SortJob = {
   written?: Date
   /** Show where they all went. */
   show: () => void
-  /** Hears when the agent starts and stops, also if someone lets it try again. */
+  /** Hears when thoughts begin to wait for the agent and when it is done, also if someone lets it try again. */
   busy: (on: boolean) => void
+  /** The agent begins with them. Whoever sees that on the page needs no message. */
+  begin: (stop: () => void) => void
+  /** Hears which lines each note got, without the signs in front of them. */
+  filed: (lines: ReadonlyMap<string, ReadonlySet<string>>) => void
 }
 
 export async function createChat(host: Host) {
@@ -827,6 +831,7 @@ export async function createChat(host: Host) {
     const help = (reason: string) =>
       /\s\/key\b/.test(reason) ? [newKey] : /\s\/model\b/.test(reason) ? [openChat, again] : [again]
     const inStream = () => thoughtsIn(lineFeeds(visible(host.notes.get(streamPath))?.text ?? '')).length
+    const onPage = () => host.position().path === streamPath
     let started = false
     const begin = () => {
       if (!started) queued--
@@ -866,7 +871,9 @@ export async function createChat(host: Host) {
       const all = sorting(book, { run, recent, fallback, written, calm: host.calm })
       if (!all.thoughts) return untold.length ? tell(0) : undefined
       const told = 'Sorting your thoughts into your notes…'
-      notify(told, stopRun)
+      job.begin(stopRun.run)
+      if (onPage()) clearMessage()
+      else notify(told, stopRun)
       transcript.bottom()
       const prompt = sortingPrompt(book, settings.agent.instructions)
       let broken: ReturnType<typeof trouble>
@@ -883,6 +890,7 @@ export async function createChat(host: Host) {
       withdraw(told)
       const paths = all.places()
       if (paths.length) await record({ kind: 'sorted', run, paths, archive: all.archive })
+      job.filed(all.lines())
       if (store.needsRetry) {
         untold = []
         return
@@ -890,7 +898,7 @@ export async function createChat(host: Host) {
       const [skipped, partly, open] = [all.skipped(), all.partly(), all.open().length]
       if (open < all.thoughts) untold.push({ run, paths, skipped, partly })
       // Someone who has left the page may have written on in the meantime.
-      tell(host.position().path === streamPath ? open : inStream(), broken, open)
+      tell(onPage() ? open : inStream(), broken, open)
     }
     job.busy(true)
     queued++

@@ -28,11 +28,42 @@
   background: var(--accent);
   color: var(--bg);
 }
-.stream-buttons .accent:disabled {
-  opacity: 1;
-}
-.stream-buttons .accent:not([hidden]) + button {
+.stream-buttons .small {
   padding-inline: 10px;
+}
+/* One pill that says what the agent does, with a button that ends it. */
+.stream-work {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-inline: 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  background: var(--bg);
+}
+.stream-work:empty {
+  position: absolute;
+  opacity: 0;
+}
+.stream-work::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.stream-work:has(+ button:not([hidden])) {
+  padding-right: 58px;
+}
+.stream-buttons .stream-stop {
+  margin-left: -58px;
+  padding-inline: 4px 16px;
+  border-color: transparent;
+  box-shadow: none;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
 }
 /* The list of files and the messages stand above or beside the buttons. */
 #editor .cm-panels:has(> .stream-buttons) {
@@ -49,6 +80,59 @@
     margin-bottom: 84px;
   }
 }
+/* Below an open chat, a phone has no room for them. */
+@media (max-width: 740px) {
+  main:has(#chat) .stream-buttons {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stream-buttons :is(button:not(.stream-stop), .stream-work:not(:empty)) {
+    animation: stream-in 0.2s ease-out;
+  }
+  .stream-work::before {
+    animation: stream-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes stream-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes stream-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+/* All of the page looks like a finished text, and nothing counts its lines. */
+.stream-page .cm-gutters {
+  visibility: hidden;
+}
+#editor .stream-page .cm-line {
+  --prose: calc(var(--size, 15px) * var(--letters));
+  font: 400 var(--prose) / var(--leading) var(--prose-font);
+  letter-spacing: normal;
+}
+[data-font='latex'] .stream-page .cm-line {
+  -webkit-text-stroke-width: 0.01em;
+}
+#editor .stream-page .cm-activeLine {
+  background: none;
+}
+/* Lines that the agent has just written into a note. */
+.stream-new {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  opacity: 0;
+  animation: stream-new 2.8s ease-out;
+}
+@keyframes stream-new {
+  0%,
+  45% {
+    opacity: 1;
+  }
+}
 /* In a low window, the last line needs more room to stay above the buttons. */
 #editor .cm-editor:has(.stream-buttons) .cm-content {
   padding-bottom: max(15vh, 72px);
@@ -58,6 +142,9 @@
     border-color: ButtonText;
     background: ButtonFace;
     color: ButtonText;
+  }
+  .stream-work::before {
+    background: CanvasText;
   }
 }
 
@@ -161,7 +248,11 @@ dialog:has(#stream-archive) {
 #stream-archive .live-block > blockquote + p {
   margin: 4px 0 14px;
   color: var(--muted);
-  font-size: 12.5px;
+  font:
+    12.5px/1.5 Inter,
+    system-ui,
+    sans-serif;
+  -webkit-text-stroke-width: 0;
 }
 #stream-archive .live-block > blockquote + p:last-child {
   margin-bottom: 0;

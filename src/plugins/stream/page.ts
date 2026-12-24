@@ -31,57 +31,67 @@ function noteTime() {
 type Actions = {
   sort: () => void
   archive: () => void
-  /** The agent is at work on what this page says. */
+  /** The agent is at work on what this page says, or about to be. */
   busy: () => boolean
+  /** Ends that, as soon as it has begun. */
+  stop: () => (() => void) | undefined
   /** Hears when that changes. */
   watch: (listener: () => void) => () => void
 }
 
-function button(className: string, run: (event: MouseEvent) => void) {
-  const el = document.createElement('button')
-  el.type = 'button'
-  el.className = className
-  // The keyboard stays in the note.
-  el.onmousedown = (event) => event.preventDefault()
-  el.onclick = run
-  return el
-}
-
 /** What someone can do with the stream, over the end of the page. */
-function buttons(editor: PluginEditor, { sort, archive, busy, watch }: Actions) {
+function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Actions) {
   return (view: EditorView): Panel => {
-    const dom = document.createElement('div')
-    dom.className = 'stream-buttons over-text'
-    const main = button('accent', (event) => {
-      sort()
-      // The button is off for as long as the agent works, and would keep the focus from the note.
-      if (!event.detail) view.focus()
-    })
+    function button(className: string, run: () => void) {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.className = className
+      // The keyboard stays in the note.
+      el.onmousedown = (event) => event.preventDefault()
+      el.onclick = (event) => {
+        run()
+        // The button goes away, and would take the focus with it.
+        if (!event.detail && el.hidden) view.focus()
+      }
+      return el
+    }
+    const main = button('accent', sort)
+    main.append('Sort into my notes')
+    main.title = touch() ? '' : 'Ctrl J does this, too, and takes you back to your note'
+    // It is there all the time, so that screen readers say what it says.
+    const work = document.createElement('span')
+    work.className = 'stream-work'
+    work.role = 'status'
+    const end = button('stream-stop', () => stop()?.())
+    end.append('Stop')
     const other = button('stream-archive', archive)
     other.title = 'Everything you wrote into the stream, in your own words'
     other.setAttribute('aria-label', 'Archive')
     const row = document.createElement('div')
-    row.append(main, other)
+    row.append(main, work, end, other)
+    const dom = document.createElement('div')
+    dom.className = 'stream-buttons over-text'
     dom.append(row)
     let state = ''
     function draw() {
       const { doc } = view.state
       const empty = doc.length < 200 && !doc.toString().trim()
-      const next = `${empty} ${busy()}`
+      const next = `${empty} ${busy()} ${!!stop()}`
       // This runs for every key that someone types.
       if (next === state) return
       state = next
-      main.hidden = empty && !busy()
-      main.disabled = busy()
-      main.replaceChildren(busy() ? 'Sorting…' : 'Sort into my notes')
-      main.title = touch() ? '' : 'Ctrl J does this, too, and takes you back to your note'
-      // Next to the other button, its name would take too much room.
-      other.replaceChildren(icon('Archive'), ...(main.hidden ? ['Archive'] : []))
+      main.hidden = empty || busy()
+      work.textContent = busy() ? 'Sorting…' : ''
+      end.hidden = !busy() || !stop()
+      // Next to another button, its name would take too much room.
+      const small = !empty || busy()
+      other.classList.toggle('small', small)
+      other.replaceChildren(icon('Archive'), ...(small ? [] : ['Archive']))
       other.hidden = !editor.notes().some(({ path }) => isArchive(path))
     }
-    const stop = watch(draw)
+    const unwatch = watch(draw)
     draw()
-    return { dom, update: draw, destroy: stop }
+    return { dom, update: draw, destroy: unwatch }
   }
 }
 
@@ -102,6 +112,8 @@ export function streamPage(editor: PluginEditor, actions: Actions): Extension {
     EditorView.updateListener.of(({ transactions }) => {
       if (here() && transactions.some((one) => one.docChanged && one.isUserEvent('input'))) noteTime()
     }),
+    // Nobody counts lines here, and all of it looks like a finished text.
+    EditorView.editorAttributes.of(() => (here() ? { class: 'stream-page' } : null)),
     // The line that someone writes stays above the buttons.
     EditorView.scrollMargins.of(() => (here() ? { bottom: 64 } : null)),
     // The keyboard of a phone helps with sentences, and leaves formulas alone.

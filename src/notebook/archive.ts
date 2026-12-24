@@ -64,12 +64,18 @@ export function passagesOf(
   return found
 }
 
-/** A link to where some words went, as seen from the archive. */
-function linkTo(from: string, { path, heading }: Destination) {
+/** What the archive calls a note. */
+function nameOf(from: string, path: string) {
   const title = noteTitle(path)
+  if (!/^\d{4}-\d\d-\d\d$/.test(title)) return title
   // A date alone could also be the archive itself.
-  const name = /^\d{4}-\d\d-\d\d$/.test(title) ? path.replace(/\.md$/i, '') : title
-  const text = [name, heading?.title].filter(Boolean).join(' · ')
+  const folder = path.split('/').at(-2)
+  return folder && title === noteTitle(from) ? folder + ' note' : path.replace(/\.md$/i, '')
+}
+/** A link to where some words went, as seen from the archive. */
+function linkTo(from: string, { path, heading }: Destination, above?: Destination) {
+  const name = path !== above?.path && nameOf(from, path)
+  const text = [name, heading?.title].filter(Boolean).join(' · ') || nameOf(from, path)
   // Brackets inside of a link confuse some readers of Markdown.
   const plain = text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -97,7 +103,7 @@ function quote(words: string, path: string) {
 /** What the archive says about one time that thoughts were sorted. */
 export function writeSession(time: Date, passages: readonly Passage[], path = archivePath(time)) {
   const parts = passages.map(({ words, places, leftOut, reason }) => {
-    const links = [...new Set(places.map((place) => linkTo(path, place)))].join(', ')
+    const links = places.map((place, i) => linkTo(path, place, places[i - 1])).join(', ')
     const why = (links ? 'Left out in part' : 'Left out') + (reason ? ': ' + reason : '')
     const went = [links && '→ ' + links, (leftOut || !links) && why].filter(Boolean)
     return quote(words, path) + '\n\n' + went.join(' · ')

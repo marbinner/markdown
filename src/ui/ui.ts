@@ -51,6 +51,11 @@ export function notify(message: string, ...actions: (Action | undefined)[]) {
   const time = toast.querySelector('button') ? 12000 : 4300
   toastTimer = window.setTimeout(expire, Math.max(time, message.length * 70))
 }
+/** Take away whatever message there is, since something new begins. */
+export function clearMessage() {
+  clearTimeout(toastTimer)
+  hideToast()
+}
 /** Take a message away that is no longer true, unless another one has come since. */
 export function withdraw(message: string) {
   if (toast.firstChild?.textContent === message) hideToast()

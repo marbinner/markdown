@@ -3,6 +3,8 @@ import type { PluginEditor } from '../../core/pluginEditor'
 import { touch } from '../../core/config'
 import { streamPath } from '../../notebook/stream'
 import { todaysNote } from '../daily'
+import { placesOf } from './filed'
+import { glow, lightUp } from './glow'
 import { lastWritten, streamPage } from './page'
 import './style.css'
 
@@ -13,6 +15,12 @@ const invitation = () =>
 const listeners = new Set<() => void>()
 /** How many sorts are under way or wait for the agent. */
 let sorting = 0
+/** Ends the sort that the agent is at work on. */
+let stop: (() => void) | undefined
+/** The lines that notes got since the page has loaded, without the signs in front of them. */
+const added = new Map<string, Set<string>>()
+/** Those that nobody has looked at since. */
+const unseen = new Map<string, ReadonlySet<string>>()
 /** Someone leaves the page with the key, so nobody has to remind them. */
 let leaving = false
 /** Someone read or wrote in a note, and wants to go on with that afterwards. */
@@ -26,20 +34,54 @@ const words = (editor: PluginEditor) =>
 
 async function sort(editor: PluginEditor) {
   if (!words(editor)) return editor.notify('There is nothing in the stream of thought to sort.')
+  let mine: typeof stop
   await editor.sort({
     fallback: editor.settings.plugins.daily ? todaysNote(editor) : undefined,
     written: lastWritten(),
     show: () => void archive(editor, true),
     busy(on) {
       sorting += on ? 1 : -1
-      for (const listener of listeners) listener()
+      // The next one may have begun already.
+      if (!on && stop === mine) stop = undefined
+      remember(sorting > 0)
+      changed()
+    },
+    begin(end) {
+      mine = stop = end
+      changed()
+    },
+    filed(lines) {
+      for (const [path, news] of lines) {
+        added.set(path, new Set([...(added.get(path) ?? []), ...news]))
+        if (path !== editor.position().path) unseen.set(path, news)
+      }
     },
   })
 }
 /** Open the archive where someone has left it, or show the `latest` thoughts. */
 async function archive(editor: PluginEditor, latest = false) {
   const { showArchive } = await import('./archive')
-  showArchive(editor, { latest, watch })
+  showArchive(editor, { latest, watch, added, seen: (path) => void unseen.delete(path) })
+}
+function changed() {
+  for (const listener of listeners) listener()
+}
+const running = 'folio:sorting'
+/** Remember for this window that the agent is at work, in case that ends with a reload. */
+function remember(on: boolean) {
+  try {
+    if (on) sessionStorage.setItem(running, 'on')
+    else sessionStorage.removeItem(running)
+  } catch {
+    // Nobody hears of it then, and the thoughts are in the stream all the same.
+  }
+}
+function wasRunning() {
+  try {
+    return sessionStorage.getItem(running) === 'on'
+  } catch {
+    return false
+  }
 }
 /** Hear when a sort begins or ends. */
 function watch(listener: () => void) {
@@ -70,6 +112,13 @@ function leave(editor: PluginEditor) {
   if (some) void sort(editor)
 }
 
+/** Whoever opens a note for the first time after a sort sees what is new in there. */
+function point(editor: PluginEditor) {
+  editor.on('note.opened', ({ path }) => {
+    const news = unseen.get(path)
+    if (unseen.delete(path)) lightUp(placesOf(news!, editor.text()))
+  })
+}
 /** Tell people who leave the page in another way that their thoughts are still there. */
 function remind(editor: PluginEditor) {
   let old: string | undefined
@@ -88,6 +137,17 @@ function remind(editor: PluginEditor) {
       label: 'Sort them',
       run: () => sort(editor),
     })
+  })
+}
+
+/** A reload ends whatever the agent does. */
+function goOn(editor: PluginEditor) {
+  if (!wasRunning()) return
+  remember(false)
+  if (!words(editor)) return
+  editor.notify('The editor closed before everything was sorted. The rest is still in the stream.', {
+    label: 'Go on',
+    run: () => sort(editor),
   })
 }
 
@@ -142,16 +202,21 @@ export const stream: Plugin = {
       run: edit,
     },
   },
-  extensions: (editor) =>
+  extensions: (editor) => [
     streamPage(editor, {
       sort: () => void sort(editor),
       archive: () => void archive(editor),
       busy: () => sorting > 0,
+      stop: () => stop,
       watch,
     }),
+    glow(() => sorting > 0),
+  ],
   start(editor) {
     editor.invite(streamPath, invitation())
     remind(editor)
+    point(editor)
+    setTimeout(() => goOn(editor))
     // The icon of an installed editor can open this page right away.
     const url = new URL(location.href)
     if (!url.searchParams.has('stream')) return

@@ -15,6 +15,7 @@ A keyboard-first Markdown editor for mathematical notes. It runs in the browser,
 - **Reading view.** The finished text of a note, safe from accidental edits. On a phone or tablet, writing gets a row of keys for math.
 - **Sync** through a private GitHub repository. Edits from two devices are combined, and you decide where they clash.
 - **An agent** that answers questions about your notes, edits them on request and, at the press of a key, reviews a note or a proof with comments in the margin, with your own OpenRouter key. It can also turn a photo of handwriting into text and LaTeX.
+- **A stream of thought.** Press **Ctrl J**, write or dictate whatever comes to mind, and press it again. The agent puts each thought into the note where it belongs, and an archive keeps your own words.
 - **Review cards** made from the definitions and theorems you already have, to repeat just before you forget them.
 - **Plugins.** Most features are small plugins that you can turn off.
 
