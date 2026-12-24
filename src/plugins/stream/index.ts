@@ -39,13 +39,15 @@ async function sort(editor: PluginEditor) {
   let mine: typeof stop
   await editor.sort({
     fallback: editor.settings.plugins.daily ? todaysNote(editor) : undefined,
-    written: lastWritten(),
+    written: lastWritten(arrived),
     show: () => void archive(editor, true),
     busy(on) {
       sorting += on ? 1 : -1
       // The next one may have begun already.
       if (!on && stop === mine) stop = undefined
-      remember(sorting > 0)
+      // A reload ends the sort a moment before the page goes away.
+      if (!sorting && words(editor)) setTimeout(() => remember(sorting > 0), 500)
+      else remember(sorting > 0)
       changed()
     },
     begin(end) {
@@ -55,7 +57,8 @@ async function sort(editor: PluginEditor) {
     filed(lines) {
       for (const [path, news] of lines) {
         added.set(path, new Set([...(added.get(path) ?? []), ...news]))
-        if (path !== editor.position().path) unseen.set(path, news)
+        if (path !== editor.position().path)
+          unseen.set(path, new Set([...(unseen.get(path) ?? []), ...news]))
       }
     },
   })

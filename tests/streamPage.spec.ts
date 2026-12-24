@@ -316,6 +316,89 @@ test('more thoughts can come while the agent is at work, and go next', async ({ 
   expect(errors).toEqual([])
 })
 
+test('Stop also ends what waits for the agent', async ({ page }) => {
+  const { requests, errors } = await router(page, [new Promise<never>(() => {}), []])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('an idea')
+  await page.keyboard.press('Control+j')
+  await expect.poll(() => requests.length).toBe(1)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('another idea')
+  await page.keyboard.press('Control+j')
+  await expect(toast(page)).toContainText('Your thoughts come next.')
+  await page.keyboard.press('Control+j')
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(toast(page)).toHaveText(/^The agent stopped\. Your thoughts are still in the stream\./)
+  await expect(pill(page)).toBeVisible()
+  expect(requests).toHaveLength(1)
+  expect((await notes(page))[stream].trim()).toBe('an idea\n\nanother idea')
+  expect(errors).toEqual([])
+})
+
+test('everything that is new since the last look lights up', async ({ page }) => {
+  const { errors } = await router(page, [
+    [file([1], 'Ideas.md', '- An idea.')],
+    [file([1], 'Ideas.md', '- Another idea.')],
+  ])
+  await ready(page)
+  for (const text of ['an idea', 'another idea']) {
+    await page.keyboard.press('Control+j')
+    await page.keyboard.type(text)
+    await page.keyboard.press('Control+j')
+    await expect.poll(async () => (await notes(page))[stream]).toBe('')
+    await expect(toast(page)).toContainText('Sorted into Ideas.')
+  }
+  await page.keyboard.type(':e Ideas')
+  await page.keyboard.press('Enter')
+  // Two lines next to each other share a light, or have one each.
+  await expect
+    .poll(async () => {
+      const lights = await page
+        .locator('.stream-new')
+        .evaluateAll((all) => all.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0))
+      const line = await page.locator('li').first().boundingBox()
+      return lights / line!.height
+    })
+    .toBeGreaterThan(1.5)
+  expect(errors).toEqual([])
+})
+
+test('only what someone wrote here counts from the day on which they did', async ({ page }) => {
+  const { requests, errors } = await router(page, ['No.', 'No.', 'No.', 'No.'])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('call the bank tomorrow')
+  const saved = () =>
+    page.evaluate(() => Object.keys(localStorage).find((key) => /stream-written/.test(key)))
+  await expect.poll(saved).toBeTruthy()
+  const key = (await saved())!
+  /** It was five days ago. */
+  const earlier = (lines: string[]) =>
+    page.evaluate(
+      ([key, lines]) => {
+        const time = Date.now() - 5 * 24 * 60 * 60 * 1000
+        localStorage.setItem(key as string, JSON.stringify({ time, lines }))
+      },
+      [key, lines] as const,
+    )
+  await expect
+    .poll(() => page.evaluate((key) => localStorage.getItem(key), key))
+    .toContain('call the bank tomorrow')
+  await earlier(['call the bank tomorrow'])
+  await page.keyboard.press('Control+j')
+  await expect(toast(page)).toContainText('did not sort anything')
+  expect(sent(requests, 0)).toContain('I wrote this on')
+  // These words came from another device in the meantime.
+  await earlier(['something else'])
+  const before = requests.length
+  await page.keyboard.press('Control+j')
+  await page.keyboard.press('Control+j')
+  await expect.poll(() => requests.length).toBeGreaterThan(before)
+  expect(sent(requests)).not.toContain('I wrote this on')
+  expect(errors).toEqual([])
+})
+
 test('whoever sorts from the page stays there, and an undo in the editor brings nothing back twice', async ({
   page,
 }) => {
@@ -366,6 +449,35 @@ test('whoever writes on during a sort, also in another window, loses nothing', a
   const all = await notes(page)
   expect(all['Ideas.md']).toBe('# Ideas\n\nFirst idea here.\n\nSecond idea here.\n')
   expect(Object.keys(all).filter((path) => path.includes('conflict'))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+test('whoever writes on behind a thought in another window keeps just that', async ({ page }) => {
+  const answers: ((calls: [string, object][]) => void)[] = []
+  const later = () => new Promise<never>((resolve) => answers.push(resolve as never))
+  const { errors } = await router(page, [later(), later()])
+  await ready(page)
+  await page.keyboard.press('Control+j')
+  await page.keyboard.type('use more water')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('bake with steam')
+  await page.keyboard.press('Control+s')
+  const other = await page.context().newPage()
+  await other.goto('./?stream')
+  await expect(other.locator('#mode')).toHaveText('INSERT')
+  await other.keyboard.press('Escape')
+  await other.keyboard.type('ggjA')
+  await expect(other.locator('.cm-activeLine')).toHaveText('bake with steam')
+  await pill(page).click()
+  await expect.poll(() => answers.length).toBe(2)
+  await other.keyboard.type(' and I should tell An')
+  await expect.poll(async () => (await notes(page))[stream]).toContain('tell An')
+  answers[0]([file([1], 'Bread.md', '- More water'), file([2], 'Bread.md', '- Bake with steam')])
+  await expect(other.locator('.cm-line').first()).toHaveText('and I should tell An')
+  await other.keyboard.type('na about it')
+  await expect
+    .poll(async () => (await notes(page))[stream].trim())
+    .toBe('and I should tell Anna about it')
   expect(errors).toEqual([])
 })
 

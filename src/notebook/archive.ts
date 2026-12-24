@@ -1,3 +1,4 @@
+import { combineStreams } from './combineStreams.ts'
 import { findLinks, relativePath } from './links.ts'
 import { combiners } from './merge.ts'
 import { lineFeeds, noteTitle, type Note } from './notebook.ts'
@@ -162,7 +163,9 @@ export function putSession(text: string, time: Date, session: string, last?: str
 /** Take a session out again. Nothing means that the note has no words any more. */
 export function withoutSession(text: string, mark: string) {
   const { top, all } = sectionsOf(lineFeeds(text))
-  const rest = all.filter((section) => sessionMark(section.text) !== mark)
+  // Someone can write the same twice in one minute.
+  const own = all.findLast((section) => sessionMark(section.text) === mark)
+  const rest = all.filter((section) => section !== own)
   return rest.length || /^(?!# ).*\S/m.test(top.text) ? joined(top.text, rest) : undefined
 }
 
@@ -233,42 +236,6 @@ export function combineDays(original: string | undefined, mine: string, theirs: 
     top || own.top.text,
     timed.map(({ section }) => section),
   )
-}
-
-/**
- * Combine two versions of the stream. What one device has sorted is gone, and
- * what either one has added stays.
- */
-export function combineStreams(original: string | undefined, mine: string, theirs: string) {
-  const lines = (text = '') => lineFeeds(text).split('\n')
-  const without = (text: string, others: string[]) => {
-    const left = others.filter((line) => line.trim())
-    return lines(text).filter((line) => {
-      const at = left.indexOf(line)
-      if (at >= 0) left.splice(at, 1)
-      return at < 0
-    })
-  }
-  const kept = without(theirs, without(original ?? '', lines(mine)))
-  const news = without(mine, original === undefined ? lines(theirs) : lines(original))
-  // The other one may know the start of a line that someone has written on since.
-  const more = news.filter((line) => {
-    const isStart = (other: string) =>
-      other.trim() &&
-      line.trim() &&
-      !lines(original).includes(other) &&
-      (line.startsWith(other) || other.startsWith(line))
-    const at = kept.findIndex(isStart)
-    if (at >= 0 && line.length > kept[at].length) kept[at] = line
-    return at < 0
-  })
-  const stays = kept
-    .join('\n')
-    .replace(/^(?:[ \t]*\n)+/, '')
-    .trimEnd()
-  const text = [stays, more.join('\n').trim()].filter((part) => part.trim()).join('\n\n')
-  // Someone may be about to write on, also on a line of its own.
-  return text && text + /\s*$/.exec(lineFeeds(mine))![0]
 }
 
 /** How to combine two versions of a note, if comparing lines is not enough. */

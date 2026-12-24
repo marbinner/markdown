@@ -183,8 +183,10 @@ type Entry = { text: string; line: number }
  */
 function laterEntry(entries: Entry[], own: string, now: Date) {
   const today = dayNumber(now)
+  const inMonths = (n: number) =>
+    dayNumber(new Date(now.getFullYear(), now.getMonth() + n, now.getDate()))
   // Without a year, it can also be a day in the next few months.
-  const soon = dayNumber(new Date(now.getFullYear(), now.getMonth() + 6, now.getDate()))
+  const soon = inMonths(6)
   const date = dateOf(own, soon)
   if (!date) return undefined
   const dated = (latest: number) =>
@@ -199,7 +201,8 @@ function laterEntry(entries: Entry[], own: string, now: Date) {
   if (falls > steps(past).filter((step) => step > 0).length)
     return past.find((row) => row.date <= date)?.line
   // A new entry of a log is about the past, and one of a plan about days to come.
-  const rows = date > today ? dated(soon) : past
+  const isPlan = date === today && dated(inMonths(3)).every((row) => row.date >= today)
+  const rows = date > today || isPlan ? dated(soon) : past
   const rises = rows.length > 1 && steps(rows).every((step) => step >= 0)
   if (!rises || 2 * rows.length <= entries.length || /^\d+[.)]\s/.test(own)) return undefined
   return rows.find((row) => row.date > date)?.line
@@ -211,8 +214,8 @@ function byPlace(entries: Entry[], own: string[], now: Date) {
   for (const line of own) {
     const at = laterEntry(entries, line, now)
     const last = parts.at(-1)
-    // Whatever stands below an item belongs to it.
-    if (last && (/^(?:\s|$)/.test(line) || last.at === at)) last.lines.push(line)
+    // Whatever stands below an entry without a date of its own belongs to it.
+    if (last && (/^(?:\s|$)/.test(line) || !isDated(line) || last.at === at)) last.lines.push(line)
     else parts.push({ at, lines: [line] })
   }
   return parts.map(({ lines }) => lines.join('\n').trimEnd())

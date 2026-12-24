@@ -1,31 +1,37 @@
 import { diff } from '@codemirror/merge'
 import { lineFeeds } from './notebook.ts'
 
-// Lines `from` to `to` of the original became `lines`.
-type Edit = { from: number; to: number; lines: string[] }
+/** Parts `from` to `to` of the original, such as lines or words, became `parts`. */
+export type Edit = { from: number; to: number; parts: string[] }
 
 const same = (a: Edit, b: Edit) =>
-  a.from === b.from && a.to === b.to && a.lines.join('\n') === b.lines.join('\n')
+  a.from === b.from && a.to === b.to && a.parts.join('\n') === b.parts.join('\n')
+
+/** What each version changes in the original. Returns nothing if there is too much to compare. */
+export function editsOf(base: string[], ...versions: string[][]): Edit[][] | undefined {
+  // Compare whole parts by giving each distinct one a character of its own.
+  // Stay below the surrogate pairs, which only mean something together.
+  const codes = new Map<string, string>()
+  for (const part of [base, ...versions].flat())
+    if (!codes.has(part)) codes.set(part, String.fromCharCode(codes.size))
+  if (codes.size > 0xd800) return undefined
+  const encode = (parts: string[]) => parts.map((part) => codes.get(part)).join('')
+  return versions.map((parts) =>
+    // The limit keeps two huge and very different versions from taking forever.
+    diff(encode(base), encode(parts), { scanLimit: 5000 }).map(({ fromA, toA, fromB, toB }) => ({
+      from: fromA,
+      to: toA,
+      parts: parts.slice(fromB, toB),
+    })),
+  )
+}
 
 // Combine two versions of one text. Returns nothing when both changed the same
 // line or lines next to each other, since only a person can tell what to keep.
 export function merge(original: string, mine: string, theirs: string) {
   const [base, ...versions] = [original, mine, theirs].map((text) => lineFeeds(text).split('\n'))
-  // Compare whole lines by giving each distinct one a character of its own.
-  // Stay below the surrogate pairs, which only mean something together.
-  const codes = new Map<string, string>()
-  for (const line of [base, ...versions].flat())
-    if (!codes.has(line)) codes.set(line, String.fromCharCode(codes.size))
-  if (codes.size > 0xd800) return undefined
-  const encode = (lines: string[]) => lines.map((line) => codes.get(line)).join('')
-  const edits = versions.flatMap((lines) =>
-    // The limit keeps two huge and very different versions from taking forever.
-    diff(encode(base), encode(lines), { scanLimit: 5000 }).map(({ fromA, toA, fromB, toB }): Edit => ({
-      from: fromA,
-      to: toA,
-      lines: lines.slice(fromB, toB),
-    })),
-  )
+  const edits = editsOf(base, ...versions)?.flat()
+  if (!edits) return undefined
   edits.sort((a, b) => a.from - b.from || a.to - b.to)
   const result: string[] = []
   let last: Edit | undefined
@@ -35,7 +41,7 @@ export function merge(original: string, mine: string, theirs: string) {
       if (same(last, edit)) continue
       return undefined
     }
-    result.push(...base.slice(last?.to ?? 0, edit.from), ...edit.lines)
+    result.push(...base.slice(last?.to ?? 0, edit.from), ...edit.parts)
     last = edit
   }
   return [...result, ...base.slice(last?.to ?? 0)].join('\n')

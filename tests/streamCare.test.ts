@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { undoRun, undoTitle, type Entry } from '../src/agent/notebook.ts'
 import { sortedText, undoneText } from '../src/agent/sorted.ts'
 import { sorting } from '../src/agent/stream.ts'
-import { combineDays, combineStreams, passagesIn, sessions } from '../src/notebook/archive.ts'
+import { combineDays, passagesIn, sessions } from '../src/notebook/archive.ts'
+import { combineStreams } from '../src/notebook/combineStreams.ts'
 import type { Note } from '../src/notebook/notebook.ts'
 import { streamPath } from '../src/notebook/stream.ts'
 
@@ -217,6 +218,36 @@ test('words that only say who is meant are not missing', async () => {
   assert.doesNotMatch(read(archive)!, /Left out/)
 })
 
+test('people hear of a thought that is made of words of the note', async () => {
+  const { start, read } = fixture('stairs are loud. window in jonahs room first, then the stairs', {
+    'House.md': '# House\n\n- [ ] stairs, the third one\n- [ ] window in Jonah’s room, first floor\n',
+  })
+  const { work, file } = start()
+  await file([1, 2], 'House.md', '- They are loud')
+  assert.deepEqual(work.missing(), ['window in jonahs room first, then the stairs'])
+  assert.match(read(archive)!, /Left out in part/)
+})
+
+test('the name of a note is no new heading in it', async () => {
+  const table = '# Marking\n\n| What | How many |\n|---|---|\n| Test 7b | 24 |\n'
+  const { start, read } = fixture('got the 9c essays, 22', {
+    'Marking.md': table.replace('# Marking\n\n', ''),
+  })
+  await start().file([1], 'Marking.md', '| Essays 9c | 22 |', 'Marking')
+  assert.equal(read('Marking.md'), table.replace('# Marking\n\n', '') + '| Essays 9c | 22 |\n')
+})
+
+test('a line does not start with “so” where nobody knows why', async () => {
+  const { start } = fixture('dilys reads the postcards. so the news is round the village', {
+    'People.md': '# People\n\n- Dilys\n',
+    'Outline.md': '# Outline\n\nx\n',
+  })
+  const { file } = start()
+  await file([1], 'People.md', '- Dilys reads the postcards')
+  await assert.rejects(file([2], 'Outline.md', '- So the news is round the village'), /starts with “So”/)
+  await file([2], 'Outline.md', '- Dilys reads the postcards, so the news is round the village')
+})
+
 test('a list that starts with months gets one as well', async () => {
   const { start } = fixture('worktop costs 240 more. "see you tomorrow" she said', {
     'Budget.md': '# Budget\n\n- April: roof 900\n- August: kitchen 3,000\n',
@@ -224,7 +255,8 @@ test('a list that starts with months gets one as well', async () => {
   })
   const { file } = start()
   await assert.rejects(file([1], 'Budget.md', '- worktop: 240 more'), /such as “August: kitchen 3,000”/)
-  await file([1], 'Budget.md', '- Dec: worktop 240 more')
+  // What comes along with a date needs none of its own.
+  await file([1], 'Budget.md', '- Dec: worktop\n- it costs 240 more')
   // A quote stays as it is.
   await file([2], 'Mum.md', 'She said “see you tomorrow”.')
 })
@@ -255,6 +287,17 @@ test('an undo takes back one sort, and says what it could not take back', async 
   assert.equal(read('B.md'), 'b\n\nThree much better ideas.\n')
   assert.match(read(streamPath)!, /two ideas\.\n\nthree ideas\./)
   assert.equal(read(archive), undefined)
+})
+
+test('an undo leaves the same words of a minute ago in the archive', async () => {
+  const { start, read, undo, put } = fixture('call the bank', { 'A.md': 'a\n' })
+  await start({ run: 'first' }).file([1], 'A.md', '- [ ] Call the bank')
+  const day = read(archive)
+  put(streamPath, 'call the bank')
+  await start({ run: 'second' }).file([1], 'A.md', '- [ ] Call the bank, too')
+  undo()
+  assert.equal(read(archive), day)
+  assert.equal(read(streamPath), 'call the bank')
 })
 
 test('an undo finds a note that got another name', async () => {
@@ -389,6 +432,28 @@ test('a stream that one device sorts and another one goes on with keeps only wha
   assert.equal(combineStreams('a', 'a\n\nbuy mi', 'x\n\nbuy milk\n\ny'), 'x\n\nbuy milk\n\ny')
   // Whoever has just started a new line writes on there.
   assert.equal(combineStreams('a', 'a\n\nb\n\n', ''), 'b\n\n')
+  // It makes no difference who has sorted.
+  const both = (original: string, sorted: string, longer: string) => {
+    const text = combineStreams(original, sorted, longer)
+    assert.equal(combineStreams(original, longer, sorted), text)
+    return text
+  }
+  const three = 'use more water\n\nfold the dough\n\nbake with steam'
+  const [, last] = three.split('\n\nfold the dough\n\n')
+  // Whoever writes on behind or in front of something sorted keeps only the new words.
+  assert.equal(both(three, '', three + ' and tell Anna'), 'and tell Anna')
+  assert.equal(both(three, last, three.replace('water', 'water and tell ')), 'and tell \n\n' + last)
+  assert.equal(both(three, '', 'and I should \n' + three), 'and I should ')
+  assert.equal(both(three + ' and te', 'and te', three + ' and tell Anna'), 'and tell Anna')
+  assert.equal(
+    both(three, 'use more water', three + ', and tell Anna'),
+    'use more water\n\nand tell Anna',
+  )
+  assert.equal(both(three, last, three.replace('dough', 'dough\n\nnew')), 'new\n\n' + last)
+  // A sentence that has changed stays as a whole.
+  assert.equal(both(three, last, three.replace('the', 'the wet')), 'fold the wet dough\n\n' + last)
+  // The last words can be the new ones, too.
+  assert.equal(both('call Ana', '', 'call Ben call Ana'), 'call Ben ')
 })
 
 test('the message after an undo names the notes as the one before did', () => {

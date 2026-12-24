@@ -34,6 +34,15 @@ const lit = StateField.define<readonly Lit[]>({
 
 /** How much further the light goes than the letters, in pixels. */
 const edge = 4
+/** A light that is drawn anew goes on fading where it was. */
+class Light extends RectangleMarker {
+  until = 0
+  override draw() {
+    const el = super.draw()
+    el.style.animationDelay = this.until - duration - Date.now() + 'ms'
+    return el
+  }
+}
 const lights = layer({
   above: true,
   class: 'stream-glow',
@@ -44,18 +53,19 @@ const lights = layer({
     if (!all.length) return []
     const { left, top } = view.scrollDOM.getBoundingClientRect()
     const { scrollLeft, scrollTop } = view.scrollDOM
-    return all.flatMap(({ from, to, batch }) =>
-      linesOf(view, from, to).map(
-        (line) =>
-          new RectangleMarker(
-            // Another name for each batch keeps the light of the others as it is.
-            'stream-new stream-new-' + batch,
-            line.left - left + scrollLeft - edge,
-            line.top - top + scrollTop,
-            line.right - line.left + 2 * edge,
-            line.bottom - line.top,
-          ),
-      ),
+    return all.flatMap(({ from, to, batch, until }) =>
+      linesOf(view, from, to).map((line) => {
+        const mark = new Light(
+          // Another name for each batch keeps the light of the others as it is.
+          'stream-new stream-new-' + batch,
+          line.left - left + scrollLeft - edge,
+          line.top - top + scrollTop,
+          line.right - line.left + 2 * edge,
+          line.bottom - line.top,
+        )
+        mark.until = until
+        return mark
+      }),
     )
   },
 })

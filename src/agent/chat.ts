@@ -809,6 +809,8 @@ export async function createChat(host: Host) {
   }
   /** How many sorts wait for the agent. */
   let queued = 0
+  /** How many there have been, and up to which of them someone has ended them. */
+  let [sorts, ended] = [0, 0]
   /** What sorts have done that nobody has heard of, since the next one was waiting already. */
   let untold: { run: string; paths: string[]; missing: string[] }[] = []
   /** Move what people wrote in the stream of thought into the notes where it belongs. */
@@ -836,6 +838,7 @@ export async function createChat(host: Host) {
     const help = (reason: string) =>
       /\s\/key\b/.test(reason) ? [newKey] : /\s\/model\b/.test(reason) ? [openChat, again] : [again]
     const inStream = () => thoughtsIn(lineFeeds(visible(host.notes.get(streamPath))?.text ?? '')).length
+    const mine = ++sorts
     let started = false
     const begin = () => {
       if (!started) queued--
@@ -863,6 +866,8 @@ export async function createChat(host: Host) {
     }
     const work = async () => {
       begin()
+      // Whoever stops one does not want the next one to go on with the same thoughts.
+      if (mine <= ended) return tell(inStream(), { stopped: true })
       const [{ sorting }, { sortingPrompt }] = await Promise.all([
         import('./stream'),
         import('./instructions'),
@@ -871,7 +876,8 @@ export async function createChat(host: Host) {
       const { recent } = store
       const { fallback, written } = job
       const all = sorting(book, { run, recent, fallback, written, calm: host.calm })
-      if (!all.thoughts) return untold.length ? tell(0) : undefined
+      if (!all.thoughts)
+        return untold.length ? tell(0) : notify('Everything in the stream is sorted already.')
       const told = 'Sorting your thoughts into your notes…'
       job.begin(stopRun.run)
       if (onPage()) clearMessage()
@@ -889,6 +895,7 @@ export async function createChat(host: Host) {
         idle = next < left ? 0 : idle + 1
         left = next
       }
+      if (broken && 'stopped' in broken) ended = sorts
       withdraw(told)
       const paths = all.places()
       if (paths.length) await record({ kind: 'sorted', run, paths, archive: all.archive })
@@ -907,7 +914,11 @@ export async function createChat(host: Host) {
     try {
       await quietly(apiKey, work, {
         wait: 'The agent is still at work. Your thoughts come next.',
-        failed: (error) => tell(inStream(), activity === 'Stopping' ? { stopped: true } : { error }),
+        failed(error) {
+          const stopped = activity === 'Stopping'
+          if (stopped) ended = sorts
+          tell(inStream(), stopped ? { stopped } : { error })
+        },
       })
     } finally {
       begin()

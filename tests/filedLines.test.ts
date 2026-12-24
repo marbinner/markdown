@@ -33,6 +33,15 @@ test('a link in the archive leads to the lines that say the same', () => {
   assert.deepEqual(linesAbout('what does the proof need compactness for', note, 'open'), [13])
 })
 
+test('a link does not stop at the name of the note, or at what was done before', () => {
+  const bread = '# Bread\n\nFlour, water, salt.\n\n- 24 December: much better with 70 % water\n'
+  assert.deepEqual(linesAbout('bread was much better with 70 percent water', bread), [4])
+  const shopping = '# Shopping\n\n- [x] Buy oat milk\n- [x] Buy bread\n- [ ] Buy oat milk\n'
+  assert.deepEqual(linesAbout('buy oat milk', shopping), [4])
+  assert.deepEqual(placesOf(new Set(['Buy oat milk']), shopping), [4])
+  assert.deepEqual(linesAbout('buy bread', shopping), [3])
+})
+
 test('it knows better if the agent has just written them', () => {
   const added = new Set(['The sign function is not continuous at $0$.', 'Gone.'])
   assert.deepEqual(

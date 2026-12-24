@@ -14,17 +14,21 @@ import './style.css'
 /** How many are drawn at once. More follow while someone scrolls. */
 const step = 12
 
+// Making one of these takes far longer than using it.
+const written = (options: Intl.DateTimeFormatOptions) => {
+  const format = new Intl.DateTimeFormat(undefined, options)
+  return (date: Date) => format.format(date)
+}
+const named = { weekday: 'long', day: 'numeric', month: 'long' } as const
+const [thisYear, otherYear] = [written(named), written({ ...named, year: 'numeric' })]
+const [fullDate, shortTime] = [written({ dateStyle: 'full' }), written({ timeStyle: 'short' })]
+
 function dayName(date: Date) {
   const now = new Date()
   const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   if (isoDay(date) === isoDay(now)) return 'Today'
   if (isoDay(date) === isoDay(yesterday)) return 'Yesterday'
-  return date.toLocaleDateString(undefined, {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
-  })
+  return (date.getFullYear() === now.getFullYear() ? thisYear : otherYear)(date)
 }
 // The data of a picture has almost every short word in it.
 const plain = (text: string) => fold(text.replace(/\bdata:[^\s)]+/g, ''))
@@ -32,10 +36,8 @@ const plain = (text: string) => fold(text.replace(/\bdata:[^\s)]+/g, ''))
 function searchable({ text, day, date }: Session) {
   if (!day) return plain(text)
   const time = date ? [clock(date), shortTime(date)] : []
-  const full = day.toLocaleDateString(undefined, { dateStyle: 'full' })
-  return plain(text) + '\n' + fold([dayName(day), full, isoDay(day), ...time].join(' '))
+  return plain(text) + '\n' + fold([dayName(day), fullDate(day), isoDay(day), ...time].join(' '))
 }
-const shortTime = (date: Date) => date.toLocaleTimeString(undefined, { timeStyle: 'short' })
 const wordsOf = (query: string) => fold(query).split(/\s+/).filter(Boolean)
 
 /** Where a text has a word. The 20 in 2026 is not the 20 that someone looks for. */

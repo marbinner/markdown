@@ -2,6 +2,13 @@ import { plainLines, stems } from '../../agent/filedText.ts'
 import { lineFeeds } from '../../notebook/notebook.ts'
 import { targetLine } from '../../notebook/links.ts'
 
+const isHeading = (line: string) => /^ {0,3}#+\s/.test(line)
+/** The agent never ticks a box, so a ticked item is from another time. */
+function open(lines: string[], found: number[]) {
+  const all = found.filter((i) => !/^\s*[-*+]\s+\[[xX]\]/.test(lines[i]))
+  return all.length ? all : found
+}
+
 /** Where the section under a heading starts and ends, or the whole note. Lines count from 0. */
 function sectionAt(lines: string[], text: string, heading?: string) {
   const line = heading ? targetLine(text, heading) : undefined
@@ -29,7 +36,8 @@ export function linesAbout(
   const known = stems(thought)
   const { from, to } = sectionAt(lines, text, heading)
   const own = lines.flatMap((line, i) => {
-    if (i < from || i >= to || !line.trim()) return []
+    // The name of a note can well be a word of the thought.
+    if (i < from || i >= to || !line.trim() || isHeading(line)) return []
     const isNew = !!added?.has(plainLines(line)[0])
     const words = [...stems(line)]
     const common = words.filter((word) => known.has(word)).length
@@ -38,13 +46,20 @@ export function linesAbout(
   const fresh = own.filter(({ isNew }) => isNew)
   const all = fresh.length ? fresh : own
   const sure = all.filter(({ common, share }) => common && share >= 0.75)
-  if (sure.length) return sure.map(({ i }) => i)
+  if (sure.length)
+    return open(
+      lines,
+      sure.map(({ i }) => i),
+    )
   const [best] = all.toSorted((a, b) => b.common * b.share - a.common * a.share)
   if (best?.common > 1 && best.share >= 0.5) return [best.i]
   return fresh.map(({ i }) => i)
 }
 /** Where these lines are now, without the signs in front of them. */
-export const placesOf = (lines: ReadonlySet<string>, note: string) =>
-  lineFeeds(note)
-    .split('\n')
-    .flatMap((line, i) => (lines.has(plainLines(line)[0]) ? i : []))
+export function placesOf(news: ReadonlySet<string>, note: string) {
+  const lines = lineFeeds(note).split('\n')
+  return open(
+    lines,
+    lines.flatMap((line, i) => (news.has(plainLines(line)[0]) ? i : [])),
+  )
+}

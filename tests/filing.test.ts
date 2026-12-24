@@ -144,15 +144,16 @@ test('a list of coming days stays in order', () => {
   assert.equal(add(plan, '- 9 Jan: x'), plan + '- 9 Jan: x\n')
   // Several at once find their places as well.
   assert.equal(
-    add(plan, '- 15 Oct: x\n  more\n- 16 Oct: y\n- 1 Dec: z'),
-    '# Plan\n\n- 15 Oct: x\n  more\n- 16 Oct: y\n- 20 Oct: a\n- 5 Nov: b\n- 1 Dec: z\n- 8 Jan: c\n',
+    add(plan, '- 15 Oct: x\n  more\n- she said so\n- 16–17 Oct: y\n- 1 Dec: z'),
+    '# Plan\n\n- 15 Oct: x\n  more\n- she said so\n- 16–17 Oct: y\n- 20 Oct: a\n- 5 Nov: b\n- 1 Dec: z\n- 8 Jan: c\n',
   )
   const table = '# On call\n\n| Week | Who |\n|---|---|\n| 19 Oct | Ana |\n| 21 Dec | Ben |\n'
   assert.equal(
     add(table, '| 16 Nov | Yuna |\n| 28 Dec | Kofi |'),
     table.replace('| 21', '| 16 Nov | Yuna |\n| 21') + '| 28 Dec | Kofi |\n',
   )
-  // Today is the end of a log, also if its last entry is from spring.
+  // Something for today comes first in a plan, and at the end of a log, also if its last entry is from spring.
+  assert.equal(add(plan, '- 14 Oct: x'), plan.replace('- 20', '- 14 Oct: x\n- 20'))
   const log = '# Savings\n\n- 20 Feb: 100\n- 10 March: 200\n'
   assert.equal(add(log, '- 14 Oct: 300'), log + '- 14 Oct: 300\n')
   assert.equal(add(log, '- 1 March: 50'), log.replace('- 10', '- 1 March: 50\n- 10'))
@@ -208,6 +209,7 @@ test('days without a year count as well', () => {
 test('days that nobody can place later are found', () => {
   const found = (text: string) => vagueDays(text).join()
   assert.equal(found('Plant tulips this weekend'), 'this weekend')
+  assert.equal(found('- [ ] be home on the 12th when they measure'), 'the 12th')
   assert.equal(found('- [ ] Morgen der Hausverwaltung schreiben'), 'Morgen')
   assert.equal(found('Elternabend ist am Mittwoch'), 'Mittwoch')
   assert.equal(found('cancel before the end of the month'), 'end of the month')
@@ -216,6 +218,8 @@ test('days that nobody can place later are found', () => {
     'on Friday 23 October',
     'am Dienstag (29.9.)',
     'every Monday',
+    'Friday: always do a quiz',
+    'it is on the 12th floor',
     'jeden Morgen',
     'Mondays are bad',
     'the last week of August',

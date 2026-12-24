@@ -67,10 +67,15 @@ function undated(section: string, own: string) {
   const mine = entries(own)
   // A short line becomes an entry as well.
   const all = mine.length ? mine : own.includes('\n') || !/^[\p{L}\d“"]/u.test(own) ? [] : [own]
-  if (all.every(isDated)) return undefined
+  // What comes along with a dated entry belongs to it.
+  if (!all.length || all.some(isDated)) return undefined
   const [example] = plainLines(dated.at(-1)!)
   return example.length > 40 ? example.slice(0, 40) + '…' : example
 }
+
+/** Such as “So I need another room”. */
+const dangling =
+  /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[ \]\s+)?(so|then|dann)(?![\p{L}\d])(?!\s+(?:far|good|many|much|that|viel))/iu
 
 type Options = {
   /** Marks the changes, so that one undo takes them all back. */
@@ -160,7 +165,12 @@ export function sorting(
       const mine = stems(all)
       const formulas = /[$\\]/.test(all)
       const words = [...stems(said)]
-      const isThere = words.every((word) => terms.has(word))
+      /** Whether the note says it in one line, or at all if this only says who someone means. */
+      const isThere = () =>
+        (/\bi mean\b|\bich mein/i.test(said) ? [around] : around.split('\n')).some((text) => {
+          const own = stems(text)
+          return words.every((word) => own.has(word))
+        })
       // Among many thoughts, it is easy to forget a short one.
       const forgotten =
         // “Has to go in the protocol” is done once it stands there.
@@ -172,7 +182,7 @@ export function sorting(
         n,
         forgotten
           ? // The agent hears of it, but people can find these words in the note.
-            [{ text: said, score: isThere ? 0 : words.length }]
+            [{ text: said, score: isThere() ? 0 : words.length }]
           : [
               ...leftOut(said, new Set([...terms, ...mine]), formulas),
               ...numbersLeftOut(said, around + '\n' + all),
@@ -469,6 +479,9 @@ export function sorting(
           if (!section && !isTitle) section = title
         }
       }
+      // The name of a note is no new heading in it.
+      if (note && section && sameName(section, noteTitle(path)) && !sectionText(before, section))
+        section = undefined
       // Someone can do the same on another day.
       const day = section && dateOf(section.split(' > ').at(-1)!) !== undefined
       const twice = note ? repeated(day ? sectionText(before, section!) : before, own) : []
@@ -484,6 +497,9 @@ export function sorting(
       const vague = today ? [] : [...new Set(vagueDays(own))]
       const dated = undated(section ? sectionText(before, section) : before, own)
       const stray = strayTex(own)
+      // What came before this can be in the same place.
+      const goesOn = fates.get(numbers[0] - 1)?.places.some((place) => place.path === path)
+      const [, start] = (!goesOn && dangling.exec(own)) || []
       once(
         path + numbers.join(),
         names.length > 0 &&
@@ -498,8 +514,10 @@ export function sorting(
           `This stands outside of a formula: “${stray}”. Put it between $ and $, or into backticks if you mean the command itself.`,
         vague.length > 0 &&
           `This says ${vague.map((day) => `“${day}”`).join(' and ')}, and nobody knows later which day that was. Write the date, or file the same text again if it is a quote or no real day. This stream is from ${fullDay(since ?? now)}.`,
+        start &&
+          `This starts with “${start}”, and nobody sees there what came before. Say what it goes back to, or file the same text again.`,
         dated &&
-          `The entries here start with a date, such as “${dated}”. Start with one as well. What belongs to the same day is one entry. If this is no such entry, choose another place, or file the same text again.`,
+          `The entries here start with a date, such as “${dated}”. Start with the day that this is about, if the thought tells it. What belongs to the same day is one entry. If it does not, or if this is no such entry, file the same text again or choose another place.`,
       )
       if (copied.length) {
         // An agent that does not listen should not double an item of the same list.

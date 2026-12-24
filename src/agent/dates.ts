@@ -21,6 +21,8 @@ export function dateOf(text: string, latest = 99991231): number | undefined {
   const start = text
     .replace(/^[\s#>*_(|-]*(?:\[[ xX]\]\s*)?[\s*_[(]*/, '')
     .replace(/^(\p{L}+)(?:[.,]+\s*|\s+(?=\d))/u, (whole, word) => (monthOf(word) ? whole : ''))
+    // “17–18 October” starts on the first of these days.
+    .replace(/^(\d{1,2})\.?\s?(?:[–/-]|and|und|to|bis)\s?\d{1,2}(?=\.?\s\p{L})/u, '$1')
   // “2. 6 Oct” is the second item of a list.
   const [, item] = /^\d+[.)]\s+(\d{4}-.*|\d{1,2}\.?\s+\p{L}.*)/u.exec(start) ?? []
   const inside = item && dateOf(item, latest)
@@ -54,7 +56,7 @@ const relative = new RegExp(
   `(?<![\\p{L}])(?:today|yesterday|tomorrow|tonight|heute|gestern|morgen|vorgestern|übermorgen|${weekday}` +
     '|(?:this|next|last) (?:week|weekend|month)(?! of\\b)|the weekend|end of the (?:week|month)' +
     '|(?:diese[sn]?|nächste[sn]?|letzte[sn]?) (?:woche|wochenende|monat)|(?:am|ende) (?:wochenende|des monats|der woche))(?!\\p{L})' +
-    '|(?<=\\b(?:by|before|until|till|from|after|on) )the \\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:[.,;:!?)]|$))',
+    '|(?<=\\b(?:by|before|until|till|from|after|on) )the \\d{1,2}(?:st|nd|rd|th)(?=\\s*(?:[.,;:!?)]|$|(?:at|when|if|because|not)(?!\\p{L})))',
   'giu',
 )
 const someDate = new RegExp(
@@ -62,6 +64,7 @@ const someDate = new RegExp(
     `|\\d{1,2}(?:\\.|st|nd|rd|th)?\\s(?:of )?${names}(?!\\p{L})|(?<!\\p{L})${names}\\.?\\s\\d{1,2}(?!\\d)`,
   'iu',
 )
+const always = /(?<!\p{L})(?:always|immer)(?!\p{L})/iu
 const quoted = /["“„«][^"“”„«»]*["“”»]|(?<!\p{L})['‘‚][^'‘’‚]*['‘’](?!\p{L})|^\s*>.*/gmu
 /** Days such as “tomorrow” that nobody can place later, since the line gives no date. Quotes and longer prose stay as they are. */
 export function vagueDays(text: string) {
@@ -74,7 +77,8 @@ export function vagueDays(text: string) {
       return [...line.matchAll(relative)].flatMap(({ 0: words, index }) =>
         // “Jeden Morgen” is the time before noon, but a line can also start with “Morgen”.
         (words === 'Morgen' && /\p{L}\s+$/u.test(line.slice(0, index))) ||
-        /(?:every|each|jede[nrs]?)\s$/i.test(line.slice(0, index))
+        /(?:every|each|jede[nrs]?)\s$/i.test(line.slice(0, index)) ||
+        always.test(line)
           ? []
           : words,
       )

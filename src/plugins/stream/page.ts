@@ -7,25 +7,30 @@ import { isArchive, streamPath } from '../../notebook/stream'
 import { icon } from '../../ui/icons'
 
 const key = () => 'folio:' + import.meta.env.BASE_URL + 'stream-written'
-/** When someone last wrote on this page on this device. It matters for words such as “tomorrow”. */
-export function lastWritten() {
+const starts = (text: string) => text.split('\n').flatMap((line) => line.trim().slice(0, 40) || [])
+/**
+ * When someone wrote this on this device, which matters for words such as
+ * “tomorrow”. Nobody knows it for what came from another device.
+ */
+export function lastWritten(text: string) {
   try {
-    const saved = Number(localStorage.getItem(key()))
-    return saved ? new Date(saved) : undefined
+    const { time, lines } = JSON.parse(localStorage.getItem(key()) ?? '{}')
+    return starts(text).some((line) => lines?.includes(line)) ? new Date(time) : undefined
   } catch {
     return undefined
   }
 }
-let noted = 0
-function noteTime() {
-  // Often enough to know the day.
-  if (Date.now() - noted < 60000) return
-  noted = Date.now()
-  try {
-    localStorage.setItem(key(), String(noted))
-  } catch {
-    // The agent then goes by today.
-  }
+let noting: ReturnType<typeof setTimeout> | undefined
+function noteTime(text: () => string) {
+  clearTimeout(noting)
+  noting = setTimeout(() => {
+    try {
+      const lines = starts(text()).slice(-200)
+      localStorage.setItem(key(), JSON.stringify({ time: Date.now(), lines }))
+    } catch {
+      // The agent then goes by today.
+    }
+  }, 300)
 }
 
 type Actions = {
@@ -125,8 +130,9 @@ export function streamPage(editor: PluginEditor, actions: Actions): Extension {
         provide: (field) => showPanel.from(field),
       }),
     ),
-    EditorView.updateListener.of(({ transactions }) => {
-      if (here() && transactions.some((one) => one.docChanged && one.isUserEvent('input'))) noteTime()
+    EditorView.updateListener.of(({ transactions, state }) => {
+      if (here() && transactions.some((one) => one.docChanged && one.isUserEvent('input')))
+        noteTime(() => state.doc.toString())
     }),
     // Nobody counts lines here, and all of it looks like a finished text.
     EditorView.editorAttributes.of(() => (here() ? { class: 'stream-page' } : null)),
