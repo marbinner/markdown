@@ -20,8 +20,9 @@ test('notes from an earlier day come back, and nothing newer is lost', async ({ 
     'Old name.md': 'Same',
     'Draft.md': 'One\nTwo\nThree',
   })
-  const now = Date.now()
-  github.now = () => now - day / 24
+  // An hour ago can still be yesterday.
+  const today = Math.max(Date.now() - day / 24, new Date().setHours(0, 0, 0, 0))
+  github.now = () => today
   github.remove('Proof.md')
   github.set('Lemma.md', 'Zorn ruined')
   github.change((files) => {
