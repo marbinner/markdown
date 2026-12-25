@@ -26,7 +26,7 @@ export const isBug = (error: unknown) =>
   !isOffline(error) &&
   !isMissing(error)
 // Each browser has its own words for a request that failed.
-const isOffline = (error: unknown) =>
+export const isOffline = (error: unknown) =>
   /^(Failed to fetch|NetworkError when|Load failed)/.test(parts(error).message ?? '')
 // A part of the app that loads when it is needed first.
 const isMissing = (error: unknown) =>

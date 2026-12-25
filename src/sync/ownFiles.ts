@@ -6,7 +6,9 @@ type Kind = 'touch' | 'desktop'
 // These depend on the screen and the keyboard. A new device starts with those
 // of the last one of its kind and then keeps its own.
 const personal = new Set(
-  `vim wrap lineNumbers fontSize editorWidth alignment plugins.touch-keys plugins.spellcheck`.split(' '),
+  `vim wrap lineNumbers fontSize editorWidth alignment plugins.touch-keys plugins.message-bar plugins.spellcheck`.split(
+    ' ',
+  ),
 )
 // Which panels show changes all the time and is not worth keeping.
 const passing = new Set(['layout', 'sidebar', 'outline', 'comments'])

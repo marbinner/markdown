@@ -102,6 +102,8 @@ export type PhotoText = {
   error?: string
   usage: Usage[]
 }
+/** A model has written down a voice message. This is no part of the conversation either. */
+export type VoiceText = { kind: 'voice'; path: string; model: string; text: string; usage: Usage[] }
 export type Entry =
   /** One that is `aside` is no part of the conversation. */
   | { kind: 'message'; message: Message; aside?: true }
@@ -111,6 +113,7 @@ export type Entry =
   | Undo
   | Summary
   | PhotoText
+  | VoiceText
   | Sorted
   | RequestEntry
   | { kind: 'failedSummary'; usage: Usage }

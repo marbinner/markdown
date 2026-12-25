@@ -8,6 +8,7 @@ import { NoteError, NotesMissing, reconcile, upload, uploads, type Issues } from
 import { explain, isBug, logProblem } from '../core/problems'
 import type { Note } from '../notebook/notebook'
 import type { Store } from '../notebook/store'
+import { Voices } from './voices'
 
 /** Something that is probably a mistake, unless the user says otherwise. */
 export class Unsure extends Error {
@@ -65,6 +66,7 @@ export class Sync {
   private store: Store
   private hooks: Hooks
   private extras: Extras
+  readonly voices: Voices
   private lastCheck = 0
   private lastTry = 0
   private lastTick = 0
@@ -96,6 +98,7 @@ export class Sync {
       get: (path) => store.db.get('meta', `extra:${path}`) as Promise<Known | undefined>,
       set: (path, known) => store.db.put('meta', known, `extra:${path}`),
     })
+    this.voices = new Voices(store.recordings)
     if (typeof BroadcastChannel === 'function') {
       this.channel = new BroadcastChannel(store.db.name + ':account')
       this.channel.onmessage = ({ data }) => {
@@ -144,10 +147,12 @@ export class Sync {
     }
     if (this.active || !this.api || Math.max(this.retry, this.pausedUntil) > now) return
     const waiting = uploads(this.store.notes, this.blocked())
-    if ((waiting.length || this.extrasChanged) && !this.firstEdit) this.edit()
+    const voices = this.voices.waiting.length > 0
+    const others = this.extrasChanged || voices
+    if ((waiting.length || others) && !this.firstEdit) this.edit()
     const due = now - this.lastEdit >= 10000 || now - this.firstEdit >= 60000
-    if (waiting.length || this.extrasChanged) {
-      if (due && (this.extrasChanged || waiting.some((n) => !this.recent(n.path)))) void this.run()
+    if (waiting.length || others) {
+      if (due && (others || waiting.some((n) => !this.recent(n.path)))) void this.run()
     } else if (document.visibilityState === 'visible' && now - this.lastCheck >= lookAgain)
       void this.run()
   }
@@ -202,7 +207,7 @@ export class Sync {
   // One reason per note that cannot sync, for the status bar and account dialog.
   get issues(): Issues {
     if (!this.api) return new Map()
-    const issues = new Map(this.unreadable)
+    const issues = new Map([...this.unreadable, ...this.voices.issues])
     for (const path of this.blocked()) {
       const reason = this.held.get(path)?.reason
       if (reason) issues.set(path, reason)
@@ -362,6 +367,7 @@ export class Sync {
       ...notes.map(({ base, sent, since, replaces, ...note }) => ({ ...note, dirty: !note.deleted })),
     )
     await this.extras.forget(!this.bound)
+    await this.voices.forget().catch((error) => logProblem('Voice messages could not be read', error))
     this.written.clear()
   }
   private resetSession() {
@@ -431,6 +437,11 @@ export class Sync {
       copies: !!this.first,
     }).finally(() => (this.coming = 0))
     await this.extras.reconcile(api)
+    // Trouble with their storage must not keep notes from GitHub.
+    const known = await this.voices.reconcile(api).then(
+      () => true,
+      (error) => logProblem('Voice messages could not be read', error),
+    )
     this.unreadable = issues
     this.missing = []
     this.agreed.clear()
@@ -441,6 +452,8 @@ export class Sync {
           (merged.length === 1 ? merged[0] : merged.length + ' notes'),
       )
     await this.send(api, force)
+    if (known) await this.voices.send(api)
+    if (!this.dirty && !this.voices.pending.length) this.record.confirm()
     await this.follow(api)
     for (const [path, reason] of this.issues)
       if (before.get(path) !== reason) this.say('Could not sync ' + path + '. ' + reason)
@@ -467,7 +480,10 @@ export class Sync {
       if (preferred) this.held.delete(preferred)
       else this.held.clear()
     }
-    if (force && !preferred) this.extras.release()
+    if (force && !preferred) {
+      this.extras.release()
+      this.voices.release()
+    }
     for (let attempt = 0; attempt < 10; attempt++) {
       const skip = this.blocked()
       if (!force && !this.hurry) for (const path of notes.keys()) if (this.recent(path)) skip.add(path)
@@ -522,7 +538,6 @@ export class Sync {
     // The next change waits again, also one from the time of this step.
     if (uploads(notes, this.blocked()).every((n) => this.recent(n.path)))
       this.firstEdit = this.extrasChanged ? Date.now() : 0
-    if (!this.dirty) this.record.confirm()
   }
   private async syncWithAuth(api: GitHub, force: boolean) {
     const { session } = api
@@ -601,6 +616,13 @@ export class Sync {
       throw error
     }
   }
+  /** What a voice message sounds like that is not on this device. */
+  sound(path: string) {
+    return this.use(async (api) => {
+      const sha = await api.findSound(path)
+      return sha && { sha, sound: await api.sound(sha) }
+    })
+  }
   // Another device may save at the same moment. Look again right away, a
   // little later each time, so that the two do not keep meeting.
   private async patiently(work: () => Promise<void>) {
@@ -615,7 +637,7 @@ export class Sync {
   }
   /** The page may be about to go away, so send what is ready right now. */
   leave() {
-    if (!this.dirty && !this.extrasChanged) return
+    if (!this.dirty && !this.extrasChanged && !this.voices.waiting.length) return
     this.hurry = true
     if (this.busy) this.requested ??= 'quietly'
     else void this.run()
@@ -673,7 +695,7 @@ export class Sync {
     // A first backup or an import takes several steps. GitHub wants a second
     // between them. Go on only while they help.
     const before = this.queued
-    this.queued = this.sendable().length || Infinity
+    this.queued = this.sendable().length + this.voices.waiting.length || Infinity
     if (this.problem || !this.api || this.pausedUntil > Date.now()) return
     if (this.queued === Infinity) this.greet()
     if (this.queued >= before) return
@@ -732,6 +754,8 @@ export class Sync {
     }
     this.missing = []
     await this.hooks.changed(...kept).catch(() => {})
+    // Without their files on GitHub, the voice messages would seem deleted.
+    await this.voices.forget().catch((error) => logProblem('Voice messages could not be read', error))
     await this.run(true)
   }
   async removeMissing() {

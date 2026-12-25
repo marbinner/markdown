@@ -32,7 +32,7 @@ import { sortedText, undoneText } from './sorted'
 import type { Fallback } from './stream'
 import { credentials, type RepoKey } from './access'
 import { slashMenu } from './slash'
-import { thoughtsIn } from './thoughts'
+import { countThoughts } from './thoughts'
 import { chatPanels, panelNames, type Panel } from './panels'
 import { askedCheck, checkPrompt, type Check } from './checks'
 import { agentComments, commentHere, firstSaid, openRemark, tally } from './comments'
@@ -83,8 +83,8 @@ export type Opening = { panel?: Panel; draft?: string; command?: string }
 export type SortJob = {
   /** Where thoughts go that belong nowhere else. */
   fallback?: Fallback
-  /** The day on which someone wrote them, if that is known. */
-  written?: Date
+  /** When someone wrote a line of the stream, if that is known. */
+  written?: (line: string) => Date | undefined
   /** Show where they all went. */
   show: () => void
   /** Hears when thoughts begin to wait for the agent and when it is done, also if someone lets it try again. */
@@ -93,6 +93,10 @@ export type SortJob = {
   begin: (stop: () => void) => void
   /** Hears which lines each note got, without the signs in front of them. */
   filed: (lines: ReadonlyMap<string, ReadonlySet<string>>) => void
+  /** Nobody waits for it, so it only says what is worth knowing. */
+  calm?: boolean
+  /** Hears how it went, also if someone lets it try again. */
+  ended?: (how: 'done' | 'stopped' | 'failed') => void
 }
 
 export async function createChat(host: Host) {
@@ -390,6 +394,7 @@ export async function createChat(host: Host) {
     } finally {
       store.agentBusy = false
     }
+    editorEvents.publish({ type: 'key.added' })
     goOn()
   }
   function showHelp() {
@@ -731,7 +736,7 @@ export async function createChat(host: Host) {
     { failed = tellFailure, wait }: { failed?: (reason: string) => void; wait?: string } = {},
   ) {
     const busy = () => notify(atWork, stopRun)
-    if (store.agentBusy && !(wait && navigator.locks)) return busy()
+    if (store.agentBusy && !(wait !== undefined && navigator.locks)) return busy()
     const start = () => {
       info()
       return alone(
@@ -753,8 +758,9 @@ export async function createChat(host: Host) {
       return !!lock
     })
     if (free) return
-    if (!wait) return store.agentBusy ? busy() : notify('The agent is at work in another window')
-    notify(wait)
+    if (wait === undefined)
+      return store.agentBusy ? busy() : notify('The agent is at work in another window')
+    if (wait) notify(wait)
     await navigator.locks.request(name, start)
   }
   let waitsForKey = false
@@ -837,9 +843,10 @@ export async function createChat(host: Host) {
     /** What helps after something went wrong. */
     const help = (reason: string) =>
       /\s\/key\b/.test(reason) ? [newKey] : /\s\/model\b/.test(reason) ? [openChat, again] : [again]
-    const inStream = () => thoughtsIn(lineFeeds(visible(host.notes.get(streamPath))?.text ?? '')).length
+    const inStream = () => countThoughts(lineFeeds(visible(host.notes.get(streamPath))?.text ?? ''))
     const mine = ++sorts
     let started = false
+    let how: Parameters<NonNullable<SortJob['ended']>>[0] = 'done'
     const begin = () => {
       if (!started) queued--
       started = true
@@ -867,7 +874,10 @@ export async function createChat(host: Host) {
     const work = async () => {
       begin()
       // Whoever stops one does not want the next one to go on with the same thoughts.
-      if (mine <= ended) return tell(inStream(), { stopped: true })
+      if (mine <= ended) {
+        how = 'stopped'
+        return tell(inStream(), { stopped: true })
+      }
       const [{ sorting }, { sortingPrompt }] = await Promise.all([
         import('./stream'),
         import('./instructions'),
@@ -876,8 +886,14 @@ export async function createChat(host: Host) {
       const { recent } = store
       const { fallback, written } = job
       const all = sorting(book, { run, recent, fallback, written, calm: host.calm })
-      if (!all.thoughts)
-        return untold.length ? tell(0) : notify('Everything in the stream is sorted already.')
+      if (!all.thoughts) {
+        const kept = await all.keepVoices()
+        if (untold.length) return tell(0)
+        if (job.calm) return
+        return notify(
+          kept ? 'The recording is in the archive.' : 'Everything in the stream is sorted already.',
+        )
+      }
       const told = 'Sorting your thoughts into your notes…'
       job.begin(stopRun.run)
       if (onPage()) clearMessage()
@@ -895,12 +911,14 @@ export async function createChat(host: Host) {
         idle = next < left ? 0 : idle + 1
         left = next
       }
-      if (broken && 'stopped' in broken) ended = sorts
+      if (broken) how = 'stopped' in broken ? 'stopped' : 'failed'
+      if (how === 'stopped') ended = sorts
       withdraw(told)
       const paths = all.places()
       if (paths.length) await record({ kind: 'sorted', run, paths, archive: all.archive })
       job.filed(all.lines())
       if (store.needsRetry) {
+        how = 'failed'
         untold = []
         return
       }
@@ -913,9 +931,10 @@ export async function createChat(host: Host) {
     queued++
     try {
       await quietly(apiKey, work, {
-        wait: 'The agent is still at work. Your thoughts come next.',
+        wait: job.calm ? '' : 'The agent is still at work. Your thoughts come next.',
         failed(error) {
           const stopped = activity === 'Stopping'
+          how = stopped ? 'stopped' : 'failed'
           if (stopped) ended = sorts
           tell(inStream(), stopped ? { stopped } : { error })
         },
@@ -923,6 +942,7 @@ export async function createChat(host: Host) {
     } finally {
       begin()
       job.busy(false)
+      job.ended?.(how)
     }
   }
   /** Take back a run that edited or commented on notes, which is the last one if nobody says which. */
@@ -946,6 +966,24 @@ export async function createChat(host: Host) {
       const all = { ...done.at(-1)!, paths: every('paths'), kept: every('kept') }
       notify(all.paths.includes(streamPath) ? undoneText(all, daily) : undoTitle(all))
     })
+
+  /** Whether there is a key. */
+  async function hasKey() {
+    if (!keys.current()) await keys.refresh()
+    return !!keys.current()
+  }
+  /** Ask for a key. The event `key.added` tells when there is one. */
+  const askForKey = (why: string) => ownKey(why, () => {})
+  /** Write down what a voice message says. The agent can be at work on something else. */
+  async function hear(path: string, sound: ArrayBuffer, signal?: AbortSignal) {
+    if (!(await hasKey())) throw new Error('Enter your OpenRouter key in chat, then try again.')
+    const { writeDown } = await import('./speech')
+    const { voiceModel: model } = settings.agent
+    const spoken = await writeDown({ path, sound, apiKey: keys.current(), model, signal })
+    const { usage, ...words } = spoken
+    await record({ kind: 'voice', path, ...words, usage: usage ? [usage] : [] })
+    return spoken.text
+  }
 
   /** Write down in a note what photos say. This is no part of the conversation. */
   async function transcribe(job: PhotoJob) {
@@ -1088,5 +1126,17 @@ export async function createChat(host: Host) {
     get('#chat-title').title = settings.agent.model + ' · /help'
     transcript.configure()
   }
-  return { open, close, refreshAccess, configure, transcribe, comment, sort, undo }
+  return {
+    open,
+    close,
+    refreshAccess,
+    configure,
+    transcribe,
+    comment,
+    sort,
+    undo,
+    hasKey,
+    askForKey,
+    hear,
+  }
 }

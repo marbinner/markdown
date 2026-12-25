@@ -79,6 +79,11 @@ function traceRow(event: Entry, number: number, requests: Requests) {
     text(event.text)
     if (event.error) row.append(el('pre', event.error, 'trace-error'))
     if (event.usage.length) extra('Usage', event.usage)
+  } else if (event.kind === 'voice') {
+    label.textContent = 'Wrote down a voice message · ' + event.model
+    text(event.text || 'Nobody says anything in it.')
+    extra('Recording', event.path)
+    if (event.usage.length) extra('Usage', event.usage)
   } else if (event.kind === 'filed') {
     label.textContent = 'Moved thoughts into ' + event.archive
     text(event.thoughts.join(', '))

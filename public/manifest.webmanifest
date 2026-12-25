@@ -1,21 +1,125 @@
 {
+  "id": "/markdown/",
   "name": "Markdown editor",
   "short_name": "Markdown",
+  "description": "Your notes with live mathematics. They stay on your device, also without internet, and you can back them up to GitHub.",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "education", "utilities"],
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#f9fafb",
+  "theme_color": "#f9fafb",
   "icons": [
-    {"src":"document-192.png","sizes":"192x192","type":"image/png"},
-    {"src":"document-512.png","sizes":"512x512","type":"image/png"}
+    {
+      "src": "app/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "app/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "app/maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "app/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "app/monochrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "app/voice.webp",
+      "sizes": "800x1600",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Say it, and it goes into the right note"
+    },
+    {
+      "src": "app/maths.webp",
+      "sizes": "800x1600",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Maths looks finished while you write"
+    },
+    {
+      "src": "app/week.webp",
+      "sizes": "800x1600",
+      "type": "image/webp",
+      "form_factor": "narrow",
+      "label": "Lists, tables and everyday notes"
+    }
   ],
   "shortcuts": [
+    {
+      "name": "Record a thought",
+      "short_name": "Record",
+      "url": "./?voice",
+      "icons": [
+        {
+          "src": "app/record.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any maskable"
+        }
+      ]
+    },
     {
       "name": "Stream of thought",
       "short_name": "Stream",
       "url": "./?stream",
-      "icons": [{"src":"document-192.png","sizes":"192x192","type":"image/png"}]
+      "icons": [
+        {
+          "src": "app/stream.png",
+          "sizes": "192x192",
+          "type": "image/png",
+          "purpose": "any maskable"
+        }
+      ]
     }
-  ]
+  ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "audio/*",
+            "application/ogg",
+            ".m4a",
+            ".mp3",
+            ".ogg",
+            ".oga",
+            ".opus",
+            ".wav",
+            ".aac",
+            ".flac",
+            ".webm"
+          ]
+        }
+      ]
+    }
+  }
 }

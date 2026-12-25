@@ -1,6 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <g stroke="#34434d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1" fill="#fff">
-    <path d="M7 2.5h12l7 7V28a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 28V4A1.5 1.5 0 0 1 7 2.5Z"/>
-    <path d="M18 3v7h7M10 15h11M10 20h11M10 25h7" fill="none"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <linearGradient id="green" x2="0" y2="1"><stop stop-color="#1f9684"/><stop offset="1" stop-color="#0c5d51"/></linearGradient><rect width="512" height="512" rx="112" fill="url(#green)"/><g transform="translate(256 256) scale(1.25) translate(-256 -256)">
+  <path d="M158 92H300L384 176V390a30 30 0 0 1-30 30H158a30 30 0 0 1-30-30V122a30 30 0 0 1 30-30Z" fill="#fff"/>
+  <path d="M300 92V156a20 20 0 0 0 20 20H384Z" fill="#b5dbd2"/>
+  
+  <g transform="translate(251 276) scale(1.12)" fill="none" stroke="#116f62" stroke-linecap="round">
+    <path d="M54-68C54-100 13-108 6-64L-6 64C-13 108-54 100-54 68" stroke-width="26"/>
+    <path d="M54-68h.1M-54 68h.1" stroke-width="35"/>
+  </g></g>
 </svg>

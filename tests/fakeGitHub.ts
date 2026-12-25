@@ -23,6 +23,8 @@ const hash = (kind: string, content: string | Buffer) => {
  */
 export function fakeGitHub(files: Record<string, string> | null = {}, name = 'someone/notes') {
   const blobs = new Map<string, string>()
+  /** Files that are no text, such as sounds. */
+  const others = new Map<string, Buffer>()
   const trees = new Map<string, Map<string, string>>()
   const commits = new Map<string, Commit>()
   const writes: string[] = []
@@ -34,6 +36,14 @@ export function fakeGitHub(files: Record<string, string> | null = {}, name = 'so
   function blob(text: string) {
     const sha = hash('blob', text)
     blobs.set(sha, text)
+    return sha
+  }
+  function file(data: Buffer) {
+    const text = data.toString()
+    if (Buffer.from(text).equals(data)) return blob(text)
+    const sha = hash('blob', data.toString('latin1'))
+    blobs.set(sha, text)
+    others.set(sha, data)
     return sha
   }
   function saveTree(entries: Map<string, string>) {
@@ -166,7 +176,7 @@ export function fakeGitHub(files: Record<string, string> | null = {}, name = 'so
       if (!head && body.branch) return fail(404, 'Branch main not found')
       const entries = new Map(tree)
       if (method === 'DELETE') entries.delete(name)
-      else entries.set(name, blob(Buffer.from(body.content, 'base64').toString()))
+      else entries.set(name, file(Buffer.from(body.content, 'base64')))
       const parents = head ? [head] : []
       moveTo(saveCommit(entries, body.message, parents))
       writes.push(method + ' ' + name)
@@ -197,7 +207,10 @@ export function fakeGitHub(files: Record<string, string> | null = {}, name = 'so
       if (kind === 'git/blobs') {
         const text = blobs.get(ref)
         if (text === undefined) return fail(404, 'Not Found')
-        return ok({ encoding: 'base64', content: Buffer.from(text).toString('base64') })
+        return ok({
+          encoding: 'base64',
+          content: (others.get(ref) ?? Buffer.from(text)).toString('base64'),
+        })
       }
       if (kind === 'git/commits') {
         const commit = commits.get(ref)

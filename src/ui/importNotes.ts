@@ -17,6 +17,8 @@ type Options = {
   open: (path: string) => void
   /** Save everything in one step and open one of the notes. Tells whether that worked. */
   save: (notes: NoteText[], open: string, restoring: boolean) => Promise<boolean>
+  /** Save voice messages that are not here yet. */
+  keepSounds: (sounds: Found['sounds']) => Promise<void>
 }
 
 export const count = (n: number, thing: string) =>
@@ -33,7 +35,7 @@ const leftOut = ({ left }: Found) =>
     ([reason, paths]) => some(paths) + (paths.length === 1 ? ' is ' : ' are ') + reason + '.',
   )
 
-export function noteImport({ notes, open, save }: Options) {
+export function noteImport({ notes, open, save, keepSounds }: Options) {
   async function start(chosen: Chosen[]) {
     if (!chosen.length) return
     try {
@@ -51,6 +53,7 @@ export function noteImport({ notes, open, save }: Options) {
         )
       const first = plan(top?.keep ?? true)
       if (!saves(first)) {
+        await keepSounds(found.sounds)
         if (found.notes.length === 1) open(found.notes[0].path)
         const result = !first.same
           ? 'No notes to import.'
@@ -151,8 +154,9 @@ export function noteImport({ notes, open, save }: Options) {
       const latest = plan(!top || folder.checked)
       dialog.close()
       if (!saves(latest)) return
-      if (await finish(latest, form.get('differing') === 'replace', restoring))
-        notify('Imported ' + count(saves(latest), 'note'))
+      if (!(await finish(latest, form.get('differing') === 'replace', restoring))) return
+      await keepSounds(found.sounds)
+      notify('Imported ' + count(saves(latest), 'note'))
     })
     button.focus()
   }

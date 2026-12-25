@@ -1,5 +1,6 @@
 import { logProblem } from '../core/problems.ts'
 import { isNote, type Note } from '../notebook/notebook.ts'
+import { isRecording } from '../notebook/voice.ts'
 import { blobId, deletion, NoteError, type Hash } from './reconcile.ts'
 import { type Options, RemoteChanged, request, SignInRequired, statusOf } from './request.ts'
 
@@ -7,7 +8,9 @@ import { type Options, RemoteChanged, request, SignInRequired, statusOf } from '
 const isOwn = (path: string) => /^\.markdown\/[\w-]+\.json$/.test(path)
 /** Files that people also keep next to their notes. */
 const isUsual = (path: string) =>
-  /(^|\/)\.|(^|\/)(license|readme)[^/]*$|\.(md|txt|bib|tex|pdf|png|jpe?g|gif|webp|svg)$/i.test(path)
+  /(^|\/)\.|(^|\/)(license|readme)[^/]*$|\.(md|txt|bib|tex|pdf|png|jpe?g|gif|webp|svg|webm|m4a|mp3|ogg|wav)$/i.test(
+    path,
+  )
 
 export type Access = {
   token: string
@@ -33,11 +36,8 @@ function encode(data: Uint8Array) {
 export function base64url(data: Uint8Array) {
   return encode(data).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
-function decode(content: string) {
-  return new TextDecoder('utf-8', { fatal: true }).decode(
-    Uint8Array.from(atob(content), (c) => c.charCodeAt(0)),
-  )
-}
+const bytesOf = (content: string) => Uint8Array.from(atob(content), (c) => c.charCodeAt(0))
+const decode = (content: string) => new TextDecoder('utf-8', { fatal: true }).decode(bytesOf(content))
 function encoded(path: string) {
   return path.split('/').map(encodeURIComponent).join('/')
 }
@@ -163,6 +163,8 @@ export class GitHub {
   private unreadable = new Set<string>()
   /** Files of the editor itself, such as its settings, by path. */
   own = new Map<string, string>()
+  /** Voice messages, by path. */
+  recordings = new Map<string, string>()
   /** How many files look like those of a project and not of a notebook. */
   others = 0
   repositoryKey?: () => Promise<string | undefined>
@@ -241,6 +243,7 @@ export class GitHub {
     if (age === 'behind') throw new RemoteChanged()
     const files = new Map<string, string>()
     const own = new Map<string, string>()
+    const recordings = new Map<string, string>()
     let envSha: string | undefined
     this.others = 0
     for (const item of tree) {
@@ -255,6 +258,7 @@ export class GitHub {
       if (item.type !== 'blob' || !/^100/.test(item.mode)) continue
       if (isNote(item.path)) files.set(item.path, item.sha)
       else if (isOwn(item.path)) own.set(item.path, item.sha)
+      else if (isRecording(item.path)) recordings.set(item.path, item.sha)
       else {
         if (!isUsual(item.path)) this.others++
         continue
@@ -268,9 +272,11 @@ export class GitHub {
     if (age === 'unknown') {
       this.catchUp(files, isNote)
       this.catchUp(own, isOwn)
+      this.catchUp(recordings, isRecording)
     }
     this.own = own
-    this.files = new Map([...files, ...own])
+    this.recordings = recordings
+    this.files = new Map([...files, ...own, ...recordings])
     this.folders = new Set([...this.files.keys()].flatMap(foldersOf))
     return files
   }
@@ -331,7 +337,7 @@ export class GitHub {
       else files.delete(path)
     }
   }
-  private wrote({ path, base }: Note, now?: string) {
+  private wrote({ path, base }: Pick<Note, 'path' | 'base'>, now?: string) {
     const old = [...(this.writes.get(path)?.old ?? []), base]
     this.writes.set(path, { old, now, time: Date.now() })
     if (now) this.files.set(path, now)
@@ -362,6 +368,47 @@ export class GitHub {
       this.unreadable.add(sha)
     }
     throw new NoteError('This file is not UTF-8 text. Convert it on GitHub to open it here.')
+  }
+  /** What a voice message sounds like. */
+  async sound(sha: string) {
+    const expected = 8 * (this.sizes.get(sha) ?? 1e6)
+    const { content } = await this.request('/git/blobs/' + encodeURIComponent(sha), { expected })
+    return bytesOf(content)
+  }
+  /** The version of a voice message, if it is there. */
+  async findSound(path: string): Promise<string | undefined> {
+    const known = this.recordings.get(path)
+    if (known) return known
+    return this.request('/contents/' + encoded(path), {
+      accept: 'application/vnd.github.object+json',
+    }).then(
+      ({ sha }) => sha,
+      (error) => {
+        if (statusOf(error) !== 404) throw error
+        return undefined
+      },
+    )
+  }
+  /** Save a voice message, or delete it. Its file never changes. */
+  async putSound(path: string, sound: Uint8Array | undefined, base?: string) {
+    await this.check()
+    const [what] = path.split('/').slice(-1)
+    const result = await this.request('/contents/' + encoded(path), {
+      method: sound ? 'PUT' : 'DELETE',
+      body: {
+        message: sound ? 'Save voice message ' + what : 'Remove voice message ' + what,
+        sha: base,
+        branch: this.head && this.branch,
+        content: sound && encode(sound),
+      },
+    }).catch((error) => {
+      if (statusOf(error) === 409) throw new RemoteChanged()
+      throw error
+    })
+    const sha = this.landed({ path, base }, result, sound && result.content.sha)
+    if (sha) this.recordings.set(path, sha)
+    else this.recordings.delete(path)
+    return sha
   }
   // Git would replace a folder with a note of the same name, and everything in it.
   private checkName({ path, deleted }: Note) {
@@ -398,11 +445,18 @@ export class GitHub {
       if (error?.name !== 'TimeoutError') throw error
       throw new NoteError('The upload timed out. Remove large embedded images or try a faster network.')
     })
-    const { commit } = result
+    return this.landed(note, result, note.deleted ? undefined : result.content.sha)
+  }
+  /** GitHub has made a commit for a single file. */
+  private landed(
+    file: Pick<Note, 'path' | 'base'>,
+    { commit }: { commit?: { sha: string; parents?: { sha: string }[]; tree?: { sha: string } } },
+    sha?: string,
+  ) {
     if (commit) this.memory.latest = { commit: commit.sha, time: Date.now() }
     const direct = commit?.parents?.[0]?.sha === this.head?.commit
     this.advance(direct ? commit?.sha : undefined, commit?.tree?.sha)
-    return this.wrote(note, note.deleted ? undefined : result.content.sha)
+    return this.wrote(file, sha)
   }
   /** How many files one step may have now. */
   get room() {

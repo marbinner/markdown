@@ -20,7 +20,7 @@ export function editConfig(apply: (config: Settings) => boolean) {
           <strong>Plugins</strong>
           <p>true or false for each of ${plugins.map(({ id }) => `<code>${id}</code>`).join(', ')}. The <code>:plugins</code> command lists what they do.</p>
           <strong>Agent</strong>
-          <p><code>agent.model</code> OpenRouter model ID with tool support<br><code>agent.imageModel</code> another one for messages with images</p>
+          <p><code>agent.model</code> OpenRouter model ID with tool support<br><code>agent.imageModel</code> another one for messages with images<br><code>agent.voiceModel</code> the one that writes down voice messages</p>
           <p>Edit <code>agent.instructions</code> with /instructions in chat. Use /key for access.</p>
           <strong>Vim keys</strong>
           <p>Each shortcut starts with Space in normal mode. Both <code>find</code> and <code>open</code> open the file picker. An empty string disables a shortcut.</p>

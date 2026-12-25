@@ -1,0 +1,197 @@
+/* The offer to become an app stands above the bar at the bottom. It takes its
+   room from the text, so that it never covers a word. */
+#offer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px 12px;
+  align-items: center;
+  width: min(440px, 100% - 20px);
+  margin: 10px auto;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+/* While someone writes, the text needs the room. So do chat and the search. */
+[data-keyboard] #offer,
+#app:has(#chat, .cm-search) #offer {
+  display: none;
+}
+#offer h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.2px;
+  color: var(--heading);
+}
+#offer p {
+  margin: 1px 0 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+#offer > div:last-child {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#offer button {
+  height: 44px;
+  font-size: 14.5px;
+}
+/* A phone on its side has little room, but wide lines. */
+@media (max-height: 480px) and (min-width: 560px) {
+  #offer {
+    grid-template-columns: auto 1fr auto;
+    width: min(680px, 100% - 20px);
+    margin-block: 6px;
+    padding: 9px 12px;
+  }
+  #offer > div:last-child {
+    grid-column: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #offer {
+    animation: offer-in 0.3s ease-out;
+  }
+}
+@keyframes offer-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* A small drawing of the bar of the browser. */
+#browser-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 2px 0 30px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--weak);
+}
+#browser-bar span {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+#browser-bar .address {
+  display: block;
+  flex: 1;
+  width: 0;
+  padding-inline: 14px;
+  border-radius: 18px;
+  background: var(--bg);
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 36px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#browser-bar svg,
+#install-steps svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+#browser-bar .press {
+  background: var(--accent);
+  color: var(--bg);
+}
+/* The finger points at the button from below. */
+#browser-bar .press::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 17px);
+  left: 50%;
+  border: 7px solid transparent;
+  border-top-width: 0;
+  border-bottom-color: var(--accent);
+  translate: -50%;
+}
+
+#install-steps {
+  display: grid;
+  gap: 16px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 15px;
+  line-height: 1.55;
+}
+#install-steps li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 12px;
+  counter-increment: step;
+}
+#install-steps li::before {
+  content: counter(step);
+  height: 26px;
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 26px;
+  text-align: center;
+}
+#install-steps b {
+  font-weight: 600;
+  color: var(--heading);
+}
+#install-steps small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* What the button looks like, on something that looks like a button. */
+#install-steps i {
+  display: inline-grid;
+  place-content: center;
+  width: 28px;
+  height: 26px;
+  margin-inline: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--soft);
+  color: var(--heading);
+  vertical-align: middle;
+}
+#install-steps small i {
+  width: 24px;
+  height: 22px;
+}
+#install-steps small svg {
+  width: 15px;
+  height: 15px;
+}
+/* What a button does stands right below it. */
+#back-up,
+#save-notes {
+  margin-bottom: 8px;
+}
+#install-steps ~ code {
+  display: block;
+  margin-bottom: 14px;
+  padding: 10px;
+  border-radius: var(--r);
+  background: var(--soft);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}

@@ -22,7 +22,9 @@ const patch = obj({
   keys: opt(map(str({ maxLength: 4 }))),
   plugins: opt(map(bool())),
   macros: opt(arr(str())),
-  agent: opt(obj({ model: opt(str()), imageModel: opt(str()), instructions: opt(str()) })),
+  agent: opt(
+    obj({ model: opt(str()), imageModel: opt(str()), voiceModel: opt(str()), instructions: opt(str()) }),
+  ),
 })
 
 type Key = keyof Settings
@@ -32,8 +34,9 @@ function pick(config: Settings, fields: Key[]) {
   return Object.fromEntries(fields.map((key) => [key, config[key]]))
 }
 
-const describe = ({ model, imageModel, instructions }: Settings['agent']) =>
+const describe = ({ model, imageModel, voiceModel, instructions }: Settings['agent']) =>
   `Model: ${model}\n${imageModel && `Model for images: ${imageModel}\n`}` +
+  (voiceModel && `Model for voice messages: ${voiceModel}\n`) +
   (instructions || 'No personal instructions')
 
 export function editorTools(

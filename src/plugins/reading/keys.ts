@@ -48,12 +48,19 @@ const keys: Record<string, Move> = {
   Escape: escape,
 }
 
+/** What a control in the note, such as a player, does with a key itself. */
+function isIts(control: Element, key: string) {
+  if (control.closest('[role=slider]')) return /^(?: |Arrow\w+|Home|End)$/.test(key)
+  return !!control.closest('button') && (key === ' ' || key === 'Enter')
+}
+
 /** Keys move the page, and none of them reaches the text or Vim. */
 export const readingKeys = (view: EditorView, editor: PluginEditor, edit: () => void) =>
   function press(event: KeyboardEvent) {
     const { key, target, shiftKey, ctrlKey, metaKey, altKey } = event
     // The search panel has keys of its own. Plugins use Alt, such as for the next heading.
     if (event.isComposing || altKey || !view.contentDOM.contains(target as Node)) return
+    if (isIts(target as Element, key)) return
     // Vim's command line works here, too.
     if (key === ':') return
     const held = (ctrlKey ? 'Ctrl+' : '') + (metaKey ? 'Cmd+' : '')

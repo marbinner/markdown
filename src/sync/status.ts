@@ -27,7 +27,7 @@ export function backupState(sync: Sync, store: Store): [icon: Icon, label: strin
   if (sync.repo && !sync.api)
     return [expired || overdue ? 'TriangleAlert' : 'CloudOff', 'Sign in to sync']
   if (!sync.api) return overdue ? ['TriangleAlert', 'Not backed up'] : ['HardDrive', 'Saved locally']
-  if (sync.dirty) return ['CloudUpload', 'Backup pending']
+  if (sync.dirty || sync.voices.waiting.length) return ['CloudUpload', 'Backup pending']
   // Nobody knows in the meantime what other devices have saved.
   return sync.pausedUntil > Date.now() ? ['CloudOff', 'Waiting for GitHub'] : ['CloudCheck', 'Synced']
 }

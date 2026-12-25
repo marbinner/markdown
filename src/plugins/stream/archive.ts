@@ -1,12 +1,18 @@
 import { touch } from '../../core/config'
 import type { PluginEditor } from '../../core/pluginEditor'
-import { passagesIn, sessions, type Session } from '../../notebook/archive'
+import { fittingPassages, sessions, type Session } from '../../notebook/archive'
 import { resolveLink } from '../../notebook/links'
 import { noteTitle } from '../../notebook/notebook'
 import { clock, isArchive, isoDay, streamPath } from '../../notebook/stream'
+import { isRecording } from '../../notebook/voice'
 import { fold } from '../../search/words'
 import { icon } from '../../ui/icons'
 import { follow } from '../links/follow'
+import { showPlayers } from '../voice/notes'
+import { watchQueue } from '../voice/queue'
+import type { Removed } from '../voice/remove'
+import { voiceRow } from '../voice/row'
+import { unwritten } from '../voice/unwritten'
 import { linesAbout } from './filed'
 import { lightUp } from './glow'
 import './style.css'
@@ -30,8 +36,10 @@ function dayName(date: Date) {
   if (isoDay(date) === isoDay(yesterday)) return 'Yesterday'
   return (date.getFullYear() === now.getFullYear() ? thisYear : otherYear)(date)
 }
-// The data of a picture has almost every short word in it.
-const plain = (text: string) => fold(text.replace(/\bdata:[^\s)]+/g, ''))
+// The data of a picture has almost every short word in it, and the name of a
+// recording has many numbers.
+const plain = (text: string) =>
+  fold(text.replace(/\bdata:[^\s)]+|\([^\s()]*Recordings\/[^\s()]*\)/g, ''))
 /** What someone can search for, with the many ways to write a date. */
 function searchable({ text, day, date }: Session) {
   if (!day) return plain(text)
@@ -57,7 +65,7 @@ function markWords(root: HTMLElement, words: string[]) {
   const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   while (texts.nextNode()) {
     const node = texts.currentNode as Text
-    if (node.parentElement?.closest('.katex')) continue
+    if (node.parentElement?.closest('.katex, .voice-row')) continue
     const text = fold(node.data)
     for (const word of words)
       for (const at of placesOf(word, text)) {
@@ -128,6 +136,13 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     closed.abort()
     more.disconnect()
     unwatch()
+    hearing.forEach((off) => off())
+    clearTimeout(renewing)
+    // The message can wait below a window, but nobody could press its button there.
+    if (removed) {
+      const { message, undo } = removed
+      editor.notify(message, { label: 'Undo', run: undo })
+    }
     globalThis.CSS?.highlights?.delete(found)
   })
   const end = element('div', 'archive-end')
@@ -136,6 +151,15 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   let left = fitting
   /** The day that the last one drawn is from. */
   let last: string | undefined
+
+  /** The last recording that someone has deleted here, as long as nobody has taken that back. */
+  let removed: Removed | undefined
+  /** Know the notes as they are after that, but leave the list as it is. */
+  function noteRemoved(now?: Removed) {
+    removed = now
+    load()
+  }
+  const unheard = unwritten(editor, (date) => dayName(date) + ', ' + shortTime(date), noteRemoved)
 
   /** Draw words. The links in there count from the note at `path`. */
   async function draw(path: string, text: string) {
@@ -146,6 +170,7 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     } catch {
       into.append(text)
     }
+    showPlayers(editor, into, path, (voice) => voiceRow(editor, voice, path, noteRemoved))
     // They stand below a day, which is a heading of the third level.
     for (const heading of into.querySelectorAll('h1, h2, h3, h4, h5, h6'))
       heading.ariaLevel = String(Math.min(6, Number(heading.tagName[1]) + 3))
@@ -154,7 +179,7 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
       const { firstChild: name } = link
       if (name instanceof Text) name.data = name.data.replace(' · ', '\u00a0· ')
       const to = resolveLink(path, link.dataset.href!)
-      if (to && 'path' in to && !names.has(to.path))
+      if (to && 'path' in to && !names.has(to.path) && !isRecording(to.path))
         link.replaceWith(link.textContent + ' (not there any more)')
     }
     markWords(into, wanted)
@@ -164,9 +189,12 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   function leave(from?: Session) {
     const { offsetTop = 0 } = (from && entries.get(from)) ?? {}
     const below = list.scrollTop - offsetTop
-    place = from && { query: field.value, path: from.path, line: from.line, below }
+    place = from && { query: field.value, path: from.path, line: lineOf(from), below }
     close()
   }
+  /** Where it is now. A recording above it that someone has deleted took its lines along. */
+  const lineOf = ({ path, text, line }: Session) =>
+    (all.find((one) => one.path === path && one.text === text) ?? { line }).line
   function followLinks(el: HTMLElement, path: string, from?: Session) {
     el.addEventListener('click', ({ target }) => {
       const link = target instanceof Element && target.closest<HTMLElement>('a[data-href]')
@@ -187,19 +215,21 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   const entries = new Map<Session, HTMLElement>()
   const drawn = new Map<Session, Promise<unknown>>()
   function entry(session: Session) {
-    const { path, line, date, text } = session
+    const { path, date, text } = session
     const el = element('div', 'archive-entry')
     entries.set(session, el)
     const open = 'Open this note'
     el.append(
       opener(date ? shortTime(date) : open, open, () => {
+        const line = lineOf(session)
         leave(session)
         editor.open(path, line + 1)
       }),
     )
     // Of a long session, someone who searches only wants the parts with these words.
-    const parts = wanted.length ? passagesIn(text) : []
-    const some = parts.filter((part) => wanted.some((word) => has(plain(part), word)))
+    const some = wanted.length
+      ? fittingPassages(session, (part) => wanted.some((word) => has(plain(part), word)))
+      : []
     const words = draw(path, some.length ? some.join('\n\n') : text)
     drawn.set(
       session,
@@ -245,7 +275,12 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
     const fits = (text: string) => wanted.every((word) => has(text, word))
     left = fitting = all.filter((session) => fits(texts.get(session)!))
     last = undefined
-    const top = waiting && fits(plain(waiting)) ? [unsorted(waiting)] : []
+    // Nobody can look for words that are still to come.
+    if (!wanted.length) unheard.update()
+    const top = [
+      ...(!wanted.length && unheard.size ? [unheard.el] : []),
+      ...(waiting && fits(plain(waiting)) ? [unsorted(waiting)] : []),
+    ]
     const none = top.length || left.length ? [] : nothing()
     list.replaceChildren(...top, ...none, end)
     const says = none.length && wanted.length ? nowhere : ''
@@ -275,13 +310,33 @@ export function showArchive(editor: PluginEditor, { latest, watch, added, seen }
   }
   // The agent may be done while someone looks. Whoever reads further down is not disturbed.
   const unwatch = watch(() => {
-    if (list.scrollTop > 40) return
+    if (list.scrollTop <= 40) drawAnew()
+  })
+  function drawAnew() {
     const focused = list.contains(document.activeElement)
     load()
     search()
     // The focus would go away with what it was on.
     if (focused) (field.isConnected ? field : list.querySelector('button'))?.focus()
-  })
+  }
+  // Recordings come, and someone writes them down. The words then stand below.
+  let renewing = 0
+  let late = false
+  const soon = () => {
+    clearTimeout(renewing)
+    renewing = window.setTimeout(renew, 200)
+  }
+  const hearing = [editor.recordings.watch(soon), watchQueue(soon)]
+  function renew() {
+    late = list.scrollTop > 40
+    if (late) return
+    if (wanted.length) return load()
+    const before = unheard.size
+    if (unheard.update() || !before !== !unheard.size) drawAnew()
+  }
+  list.onscroll = () => late && renew()
+  // They are there a moment after the page has loaded.
+  void editor.recordings.ready().then(renew, () => {})
 
   /** Go to the page from which all of this comes. */
   function write() {

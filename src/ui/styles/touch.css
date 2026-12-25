@@ -1,10 +1,24 @@
 /* Phones and tablets. The on-screen keyboard covers the page, so everything has
    to fit in the part above it. See viewport.ts, which measures that. */
 @media (pointer: coarse) {
+  /* The top of the screen has the color of the text below it. Pulling the page
+     down must not load it again. */
+  :root {
+    background: var(--editor);
+    overscroll-behavior: none;
+  }
   #app {
     position: fixed;
     inset: var(--visible-top, 0) 0 auto;
     height: var(--visible-height, 100dvh);
+    padding-top: env(safe-area-inset-top);
+  }
+  /* Beside the camera of a phone on its side. */
+  main {
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+  aside {
+    padding-left: env(safe-area-inset-left);
   }
   dialog {
     inset-block: var(--visible-top, 0) calc(100% - var(--visible-top, 0px) - var(--visible-height, 100%));
@@ -55,6 +69,11 @@
     min-height: 40px;
   }
 }
+@media (pointer: coarse) and (orientation: landscape) {
+  footer {
+    padding-inline: max(10px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  }
+}
 @media (pointer: coarse) and (max-width: 720px) {
   [data-keyboard] #chat:focus-within {
     flex-basis: 75%;
@@ -70,13 +89,6 @@
 }
 footer:has(~ .bar:not([hidden])) {
   padding-bottom: 0;
-}
-/* Messages stay above the bottom bar, whatever stands below that. */
-#app:has(> .bar:not([hidden])) ~ #toast {
-  margin-bottom: 46px;
-}
-#app:has(> .bar:not([hidden]) ~ .bar:not([hidden])) ~ #toast {
-  margin-bottom: 92px;
 }
 #app:has(.cm-vim-panel) ~ #toast {
   margin-bottom: 30px;

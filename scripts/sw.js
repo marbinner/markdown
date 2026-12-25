@@ -88,8 +88,42 @@ async function keep(body, { status, text }) {
 const isRenewal = ({ method, url }) =>
   method === 'POST' && new URL(url).pathname === '/token' && !url.startsWith(scope)
 
+// Other apps share text and sounds with the installed editor. They never go to a
+// server. They wait here until the page takes them, in the form that
+// src/ui/shared.ts knows. A later worker leaves them alone.
+// Returns the address to open. The app only takes what belongs to it without a question.
+async function keepShared(request) {
+  const id = crypto.randomUUID()
+  const data = await request.formData()
+  const [title, text, url] = ['title', 'text', 'url'].map((name) => String(data.get(name) ?? ''))
+  const files = data.getAll('files').filter((file) => file instanceof File && file.size)
+  const opening = indexedDB.open('folio-shared:' + new URL(scope).pathname, 1)
+  opening.onupgradeneeded = () => opening.result.createObjectStore('shares', { autoIncrement: true })
+  const db = await done(opening)
+  try {
+    const tx = db.transaction('shares', 'readwrite')
+    tx.objectStore('shares').add({ id, title, text, url, files })
+    // A full disk only shows at the end.
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve
+      tx.onabort = () => reject(tx.error)
+    })
+  } finally {
+    db.close()
+  }
+  return scope + '?shared=' + id
+}
+const isShared = ({ method, url }) => method === 'POST' && url === scope + 'share'
+
 self.addEventListener('fetch', (event) => {
   const request = event.request
+  if (isShared(request))
+    return event.respondWith(
+      keepShared(request).then(
+        (address) => Response.redirect(address, 303),
+        () => Response.redirect(scope + '?shared=failed', 303),
+      ),
+    )
   if (isRenewal(request)) {
     const answer = request.text().then(async (body) => {
       const result = await renew(request.url, body)

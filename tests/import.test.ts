@@ -155,3 +155,14 @@ test('the palette finds the way back for a backup', () => {
   ])
     assert.equal(search(query)[0].action.execute, id, query)
 })
+
+test('voice messages come along, also from a folder around everything', async () => {
+  const sound = 'Stream of thought/Recordings/2026-12-23-090507.m4a'
+  const other = sound.replace('09', '10')
+  const found = await readNotes([
+    zip('notes.zip', { 'A.md': strToU8('a'), [sound]: new Uint8Array(3) }),
+    zip('Backup.zip', { 'Backup/B.md': strToU8('b'), ['Backup/' + other]: new Uint8Array(4) }),
+  ])
+  assert.deepEqual([...found.sounds.keys()], [sound, other])
+  assert.equal(found.left.size, 0)
+})

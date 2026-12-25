@@ -1,6 +1,8 @@
 import type { PluginEditor } from '../../core/pluginEditor'
 import { lineAt, targetLine, type Target } from '../../notebook/links'
+import { isRecording } from '../../notebook/voice'
 import { labelOf } from '../../render/equations'
+import { openVoice } from '../voice/open'
 
 /** Open what a link leads to. */
 export function follow(editor: PluginEditor, target: Target) {
@@ -9,6 +11,7 @@ export function follow(editor: PluginEditor, target: Target) {
     return
   }
   const { path, heading } = target
+  if (isRecording(path)) return openVoice(editor, path)
   const note = editor.notes().find((note) => note.path === path)
   if (!note) return editor.notify('There is no note called ' + path)
   const label = labelOf(heading)

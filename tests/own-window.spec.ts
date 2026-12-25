@@ -45,7 +45,7 @@ test('a window of its own needs no such command, and its bar has the color of th
   })
   await page.emulateMedia({ colorScheme: 'dark' })
   await start(page)
-  const bar = page.locator('meta[name=theme-color]')
+  const bar = page.locator('meta[name=theme-color]').first()
   await expect(bar).toHaveAttribute('content', '#191e23')
   await page.emulateMedia({ colorScheme: 'light' })
   await expect(bar).toHaveAttribute('content', '#f9fafb')

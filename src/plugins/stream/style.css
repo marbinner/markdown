@@ -32,12 +32,17 @@
   width: 38px;
   padding: 0;
 }
+.stream-buttons .stream-voice:hover,
 .stream-buttons .stream-archive:hover {
   background: var(--hover);
 }
 .stream-buttons .stream-stop:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+/* There is one below the page, and one while someone talks is enough. */
+#app:has(#message-bar:not([hidden]), #recorder:not([hidden])) .stream-voice {
+  display: none;
 }
 /* One pill that says what the agent does, with a button that ends it. */
 .stream-work {
@@ -104,8 +109,8 @@
   #app:has(.stream-page) ~ #toast {
     top: auto;
     bottom: calc(
-      100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh) + env(safe-area-inset-bottom) +
-        116px
+      100dvh - var(--visible-top, 0px) - var(--visible-height, 100dvh) +
+        max(env(safe-area-inset-bottom), var(--bars, 0px)) + 116px
     );
   }
 }

@@ -2,9 +2,13 @@ import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 
 // Cache this build's public assets only. Notes, API responses and OAuth
-// callbacks must never be copied into the app's static cache.
+// callbacks must never be copied into the app's static cache. The system has its
+// own copy of the icons in app/, and the pictures there are only for installing.
 const files = (await readdir('dist', { recursive: true }))
-  .filter((f) => /\.(html|css|js|woff2|svg|png|webmanifest)$/.test(f) && f !== 'sw.js')
+  .filter(
+    (f) =>
+      /\.(html|css|js|woff2|svg|png|webmanifest)$/.test(f) && f !== 'sw.js' && !f.startsWith('app/'),
+  )
   .sort()
 const digest = createHash('sha256')
 const worker = await readFile('scripts/sw.js', 'utf8')

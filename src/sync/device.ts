@@ -7,30 +7,39 @@ import { $, actions, dialog, message, modal, notify, submit } from '../ui/ui'
 /** A ZIP with all notes counts as a backup, too. */
 export function downloadAll(sync: Sync, store: Store) {
   dialog.close()
-  downloadZip(visibleNotes(store.notes)).then(
-    () => sync.copied(),
-    (e) => notify(message(e)),
-  )
+  store.recordings
+    .sounds()
+    .catch(() => undefined)
+    .then((sounds) => downloadZip(visibleNotes(store.notes), 'notes', sounds))
+    .then(
+      () => sync.copied(),
+      (e) => notify(message(e)),
+    )
 }
 
 /** Remove everything from this browser. Say first what GitHub does not have. */
 export function clearDevice(sync: Sync, store: Store) {
   const waiting = sync.waiting.length
-  const missing = waiting
-    ? `GitHub does not have the latest changes of ${waiting === 1 ? 'one note' : waiting + ' notes'}. They will be lost, unless you sync or download a copy first.`
+  const voices = store.recordings.pending().length
+  const parts = [
+    waiting && `the latest changes of ${waiting === 1 ? 'one note' : waiting + ' notes'}`,
+    voices && (voices === 1 ? 'one voice message' : voices + ' voice messages'),
+  ].filter(Boolean)
+  const missing = parts.length
+    ? `GitHub does not have ${parts.join(' and ')}. They will be lost, unless you sync or download a copy first.`
     : ''
   modal(
     'Clear this device?',
     `<form>
       <p id="missing"></p>
-      <p>This removes the notes, their comments, the recovery list, the agent chat and all sign-ins from this browser. Your private repository stays as it is.</p>
-      ${waiting ? '<button type="button" class="outline" id="download">Download all notes as ZIP</button>' : ''}
-      ${actions(waiting ? 'Clear anyway' : 'Clear this device', 'danger')}
+      <p>This removes the notes, their comments, your voice messages, the recovery list, the agent chat and all sign-ins from this browser. Your private repository stays as it is.</p>
+      ${missing ? '<button type="button" class="outline" id="download">Download all notes as ZIP</button>' : ''}
+      ${actions(missing ? 'Clear anyway' : 'Clear this device', 'danger')}
     </form>`,
   )
   $('#missing').textContent = missing
   $('#missing').hidden = !missing
-  if (waiting) $('#download').onclick = () => downloadAll(sync, store)
+  if (missing) $('#download').onclick = () => downloadAll(sync, store)
   submit(async () => {
     if (store.agentBusy) throw new Error('The agent is still working. Stop it first, then try again.')
     if (sync.waiting.length > waiting) return clearDevice(sync, store)

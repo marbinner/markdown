@@ -3,6 +3,7 @@ import { findLinks, relativePath } from './links.ts'
 import { combiners } from './merge.ts'
 import { lineFeeds, noteTitle, type Note } from './notebook.ts'
 import { archivePath, clock, dayOf, isArchive, streamPath } from './stream.ts'
+import { voiceIn, voiceLink, type Voice } from './voice.ts'
 
 // What the archive of the stream of thought says. It is written for people, who
 // can read and change it like any other note.
@@ -18,6 +19,10 @@ export type Fate = {
   reason?: string
   /** Words such as “ok so”, which nobody misses. */
   filler?: boolean
+  /** This is no thought, but the recording of those that follow. */
+  voice?: Voice
+  /** The path of the recording in which someone said it. */
+  from?: string
 }
 /** Words as someone wrote them, and what became of them. */
 export type Passage = Fate & { words: string }
@@ -32,7 +37,7 @@ export function passagesOf(
   /** By number, counted from 1. Those that are still open have none. */
   fates: ReadonlyMap<number, Fate>,
 ): Passage[] {
-  type Part = Passage & { from: number; to: number; last: number; filler: boolean }
+  type Part = Passage & { start: number; end: number; last: number; filler: boolean }
   const found: Part[] = []
   const alike = (one: Fate) => JSON.stringify([one.places, !!one.leftOut, one.reason])
   thoughts.forEach(({ from, to }, i) => {
@@ -40,12 +45,13 @@ export function passagesOf(
     if (!fate) return
     const words = said.slice(from, to)
     const filler = !fate.places.length && !!fate.filler
-    const next = { ...fate, words, from, to, last: i, filler }
+    const next = { ...fate, words, start: from, end: to, last: i, filler }
     const above = found.at(-1)
-    if (above?.last !== i - 1) return void found.push(next)
+    if (above?.last !== i - 1 || above.voice || fate.voice || above.from !== fate.from)
+      return void found.push(next)
     const together =
       alike(above) === alike(fate) ||
-      (!said.slice(above.to, from).includes('\n') &&
+      (!said.slice(above.end, from).includes('\n') &&
         (filler ||
           above.filler ||
           (above.words.length < 400 && !above.places.length === !fate.places.length)))
@@ -53,11 +59,11 @@ export function passagesOf(
     const [some, less] = above.filler ? [next, above] : [above, next]
     const places = [...above.places, ...fate.places]
     Object.assign(above, {
-      words: said.slice(above.from, to),
+      words: said.slice(above.start, to),
       places: [...new Map(places.map((place) => [JSON.stringify(place), place])).values()],
       leftOut: less.filler ? some.leftOut : some.leftOut || less.leftOut,
       reason: some.reason ?? (less.filler ? undefined : less.reason),
-      to,
+      end: to,
       last: i,
       filler: above.filler && filler,
     })
@@ -103,7 +109,11 @@ function quote(words: string, path: string) {
 
 /** What the archive says about one time that thoughts were sorted. */
 export function writeSession(time: Date, passages: readonly Passage[], path = archivePath(time)) {
-  const parts = passages.map(({ words, places, leftOut, reason }) => {
+  // What stands below a recording is what it says, so whatever someone typed comes first.
+  const spoken = ({ voice, from }: Passage) => !!voice || !!from
+  const order = [...passages.filter((one) => !spoken(one)), ...passages.filter(spoken)]
+  const parts = order.map(({ words, places, leftOut, reason, voice }) => {
+    if (voice) return voiceLink(voice, path)
     const links = places.map((place, i) => linkTo(path, place, places[i - 1])).join(', ')
     const why = (links ? 'Left out in part' : 'Left out') + (reason ? ': ' + reason : '')
     const went = [links && '→ ' + links, (leftOut || !links) && why].filter(Boolean)
@@ -130,13 +140,16 @@ function sectionsOf(text: string) {
 
 /**
  * What tells one session from others in a note. A link in there can change when
- * its note gets another name, so only the words count.
+ * its note gets another name, and the one of a recording can go, so only the
+ * words count.
  */
 export function sessionMark(session: string) {
   const text = session
     .trim()
     .replace(/^→ .*$/gm, '')
+    .replace(/^\[[^\]\n]*\]\([^)\n]*\)(?:\n+|$)/gm, '')
     .replace(/\]\([^)\n]*\)/g, ']()')
+    .trim()
   let [a, b] = [0x9e3779b9, 0x85ebca6b]
   for (let i = 0; i < text.length; i++) {
     a = Math.imul(a ^ text.charCodeAt(i), 0x9e3779b1)
@@ -211,8 +224,40 @@ export function sessions(notes: Iterable<Pick<Note, 'path' | 'text'>>): Session[
   )
 }
 
-/** The parts of a session that went to different places. */
-export const passagesIn = (session: string) => session.split(/\n\n(?=>)/)
+/** The parts of a session that went to different places. A recording is a part of its own. */
+export const passagesIn = (session: string) =>
+  session.split(/\n\n(?=>)|\n\n(?=\[[^\]\n]*\]\([^)\n]*\)(?:\n\n|$))/)
+
+/** The parts that fit, each below the recording in which someone said it. */
+export function fittingPassages({ path, text }: Session, fits: (passage: string) => boolean) {
+  const found: string[] = []
+  let voice: string | undefined
+  for (const part of passagesIn(text)) {
+    // What follows belongs to it, up to the next one.
+    if (voiceIn(part, path)) voice = part
+    else if (fits(part)) {
+      if (voice) found.push(voice)
+      voice = undefined
+      found.push(part)
+    }
+  }
+  return found
+}
+
+/** The text of a note without the paragraphs that only lead to this recording. */
+export function withoutVoice({ path, text }: Pick<Note, 'path' | 'text'>, recording: string) {
+  const lines = lineFeeds(text).split('\n')
+  const isBlank = (line?: string) => !line?.trim()
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!isBlank(lines[i - 1]) || !isBlank(lines[i + 1])) continue
+    if (voiceIn(lines[i], path)?.path !== recording) continue
+    lines.splice(i, 2)
+    // A time with nothing below it is of no use.
+    const next = lines.slice(i).find((line) => !isBlank(line))
+    if (/^## /.test(lines[i - 2] ?? '') && (!next || /^## /.test(next))) lines.splice(i - 2, 2)
+  }
+  return lines.join('\n')
+}
 
 /** Combine two versions of a day, so that every session of both is there once. */
 export function combineDays(original: string | undefined, mine: string, theirs: string) {

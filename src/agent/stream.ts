@@ -15,6 +15,7 @@ import { findLinks, relativePath, resolveLink } from '../notebook/links.ts'
 import { folderOf } from '../notebook/moves.ts'
 import { isFree, lineFeeds, noteTitle, visible, visibleNotes, type Note } from '../notebook/notebook.ts'
 import { archivePath, isoDay, streamPath } from '../notebook/stream.ts'
+import { saidAt, voiceIn, type Voice } from '../notebook/voice.ts'
 import { fold } from '../search/words.ts'
 import { dateOf, dayNumber, isDated, vagueDays } from './dates.ts'
 import {
@@ -83,21 +84,40 @@ type Options = {
   now?: Date
   fallback?: Fallback
   recent?: readonly string[]
-  /** The day on which someone wrote this, if that was not today. */
-  written?: Date
+  /** When someone wrote a line of the stream, if that is known. */
+  written?: (line: string) => Date | undefined
   /** Resolves when nobody is in the middle of a word. */
   calm?: () => Promise<void>
 }
 /** Sort what the stream says now. */
 export function sorting(
   book: Notebook,
-  { run, now = new Date(), fallback = inbox, recent = [], written: since, calm }: Options,
+  { run, now = new Date(), fallback = inbox, recent = [], written: timeOf, calm }: Options,
 ) {
   const { notes } = book
   const textOf = (path: string) => lineFeeds(visible(notes.get(path))?.text ?? '')
   const said = textOf(streamPath)
   const thoughts = thoughtsIn(said)
-  const all = thoughts.map((_, i) => i + 1)
+  /** Recordings among them. Each goes along with its words, which are the paragraph below it. */
+  const voices = new Map<number, Voice & { words: number[] }>()
+  const all: number[] = []
+  let voice: (Voice & { words: number[] }) | undefined
+  thoughts.forEach(({ text, from }, i) => {
+    const next = voiceIn(text)
+    if (next) return void voices.set(i + 1, (voice = { ...next, words: [] }))
+    all.push(i + 1)
+    // Whatever stands further down is a message of its own.
+    if (voice?.words.length && /\n[ \t]*\n/.test(said.slice(thoughts[i - 1].to, from))) voice = undefined
+    voice?.words.push(i + 1)
+  })
+  /** Recordings that have left the stream. */
+  const gone = new Set<number>()
+  /** When someone said or wrote it. */
+  const voiceOf = (n: number) => [...voices.values()].find(({ words }) => words.includes(n))
+  function dayOf(n: number) {
+    const [line] = said.slice(said.lastIndexOf('\n', thoughts[n - 1].from - 1) + 1).split('\n')
+    return saidAt(voiceOf(n)?.path ?? '') ?? timeOf?.(line) ?? now
+  }
   const pictures: string[] = []
   /** What stands for a picture while the agent works. */
   const named = (text: string) =>
@@ -373,17 +393,26 @@ export function sorting(
       elsewhere = new Set(before.keys())
       mark = undefined
     } else if (!day) elsewhere = new Set()
-    const own = new Map(
+    const own = new Map<number, Fate>(
       [...fates].flatMap(([n, fate]) => {
         if (elsewhere.has(n)) return []
         const places = fate.places.map((place) => ({ ...place, path: nameNow(place.path) }))
         const leftOut = !places.length || lacks(n)
-        return [[n, { ...fate, places, filler: isFiller(shown[n - 1]), leftOut }]]
+        const from = voiceOf(n)?.path
+        return [[n, { ...fate, places, filler: isFiller(shown[n - 1]), leftOut, from }]]
       }),
     )
+    const heard = [...voices].filter(([, { words }]) =>
+      words.length ? words.some((n) => own.has(n)) : !elsewhere.size,
+    )
+    for (const [n, { path, seconds }] of heard) own.set(n, { places: [], voice: { path, seconds } })
     const session = writeSession(now, passagesOf(said, thoughts, own), path)
     const archive = own.size ? changed(path, putSession(day, now, session, mark)) : undefined
-    const taken = numbers.filter((n) => !before.has(n))
+    // A recording stays in the stream as long as some of its words do.
+    const played = heard
+      .filter(([n, { words }]) => !gone.has(n) && words.every((n) => fates.has(n)))
+      .map(([n]) => n)
+    const taken = [...numbers.filter((n) => !before.has(n)), ...played]
     const words = (list: number[]) => list.map((n) => thoughts[n - 1].text)
     const stream = textOf(streamPath)
     const rest = takeOut(stream, words(taken), words(open()))
@@ -411,10 +440,13 @@ export function sorting(
         ...[target, archive, rest !== stream && changed(streamPath, rest)].filter((note) => !!note),
       )
       mark = entry.mark
+      for (const n of played) gone.add(n)
     } catch (error) {
       // The notes may have changed already, and only saving them failed.
-      if (archive && textOf(path) === archive.text) mark = entry.mark
-      else {
+      if (archive && textOf(path) === archive.text) {
+        mark = entry.mark
+        for (const n of played) gone.add(n)
+      } else {
         fates.clear()
         for (const [n, fate] of before) fates.set(n, fate)
       }
@@ -513,7 +545,7 @@ export function sorting(
         stray &&
           `This stands outside of a formula: “${stray}”. Put it between $ and $, or into backticks if you mean the command itself.`,
         vague.length > 0 &&
-          `This says ${vague.map((day) => `“${day}”`).join(' and ')}, and nobody knows later which day that was. Write the date, or file the same text again if it is a quote or no real day. This stream is from ${fullDay(since ?? now)}.`,
+          `This says ${vague.map((day) => `“${day}”`).join(' and ')}, and nobody knows later which day that was. Write the date, or file the same text again if it is a quote or no real day. This is from ${fullDay(dayOf(numbers[0]))}.`,
         start &&
           `This starts with “${start}”, and nobody sees there what came before. Say what it goes back to, or file the same text again.`,
         dated &&
@@ -614,8 +646,29 @@ export function sorting(
       }
     })
 
+  /** Words such as “tomorrow” count from the day on which someone said them. */
+  function earlier(numbers: number[]) {
+    const days = new Map<string, { date: Date; numbers: number[] }>()
+    for (const n of numbers) {
+      const date = dayOf(n)
+      const day = days.get(isoDay(date)) ?? { date, numbers: [] }
+      day.numbers.push(n)
+      days.set(isoDay(date), day)
+    }
+    days.delete(isoDay(now))
+    return [...days.values()].map(({ date, numbers: some }) => {
+      const what = some.length < numbers.length ? ranges(some) : 'this'
+      return `I wrote ${what} on ${fullDay(date)}, so count “tomorrow” from there.`
+    })
+  }
+
   return {
-    thoughts: thoughts.length,
+    thoughts: all.length,
+    /** Put recordings into the archive of which the stream has no words. */
+    async keepVoices() {
+      if (!all.length && voices.size) await settle([], { places: [] })
+      return gone.size
+    },
     tools: [...looking, ...tools],
     /** The numbers of those that are still in the stream. */
     open,
@@ -664,15 +717,16 @@ export function sorting(
           return `${gap}[${n}] ${shown[n - 1]}`
         })
         .join('')
+      const spoken = asked.filter(voiceOf)
       const map = mapNotes(notes, stream, recent, fallback.path)
       for (const path of [...map.shown, fallback.path]) seen.add(path)
       const own = visible(notes.get(fallback.path))
       const rest = [
         `<stream>\n${stream}\n</stream>`,
         again && 'You have sorted the thoughts before these already.',
-        since &&
-          isoDay(since) !== isoDay(now) &&
-          `I wrote this on ${fullDay(since)}, so count “tomorrow” from there.`,
+        ...earlier(asked),
+        spoken.length > 0 &&
+          `I said ${spoken.length < asked.length ? ranges(spoken) : 'this'} aloud, and a machine wrote it down. It can have misheard a name or a term. Spell those the way my notes do, and leave out words that I repeated or took back.`,
         `Today is ${fullDay(now)}. Errands that no note has a list for, and whatever belongs nowhere else, go into ${fallback.path}, which ${own ? 'says' : 'does not exist yet and will start with'}:\n<note path="${fallback.path}">\n${withoutImages(
           lineFeeds(own?.text ?? fallback.text),
         )

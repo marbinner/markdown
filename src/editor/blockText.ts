@@ -15,7 +15,8 @@ export type BlockText = {
 
 const image = 'img, .image-placeholder'
 const whole = `.katex, .equation-link, ${image}`
-const generated = '.section-number, .equation-number'
+// A player has words of its own, which the note does not have.
+const generated = '.section-number, .equation-number, .voice-player'
 
 /** Only separates two words or two blocks. */
 const isBlank = ({ node }: Piece) => node instanceof Text && !node.data.trim()

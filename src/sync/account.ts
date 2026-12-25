@@ -58,18 +58,21 @@ export function account(sync: Sync, store: Store, restore: Restore) {
 export function backupSentence(sync: Sync, store: Store) {
   const { issues } = sync
   // Notes that GitHub refused do not go by themselves.
-  const waiting = sync.waiting.filter(({ path }) => !issues.has(path)).length
+  const notes = sync.waiting.filter(({ path }) => !issues.has(path)).length
+  const voices = sync.voices.waiting.length
+  const waiting = [notes && count(notes, 'note'), voices && count(voices, 'voice message')]
+    .filter(Boolean)
+    .join(' and ')
   const { synced } = sync.record
   if (sync.problem) return sync.problem
   if (!navigator.onLine)
     return waiting
-      ? `You are offline. ${count(waiting, 'note')} will be backed up once you are online.`
+      ? `You are offline. ${waiting} will be backed up once you are online.`
       : 'You are offline. Everything is backed up.'
   if (sync.pausedUntil > Date.now()) return pauseText(sync.pausedUntil)
   if (sync.coming) return `Downloading your notes. ${sync.coming} to go.`
-  if (waiting)
-    return count(waiting, 'note') + (sync.active ? ' to go.' : ' will be backed up in a moment.')
-  if (sync.waiting.length) return 'Everything else is backed up.'
+  if (waiting) return waiting + (sync.active ? ' to go.' : ' will be backed up in a moment.')
+  if (sync.waiting.length || sync.voices.pending.length) return 'Everything else is backed up.'
   if (!synced) return sync.active ? 'Looking for changes…' : backupState(sync, store)[1]
   return `Everything is backed up. Last checked ${ago(sync.checked || synced)}.`
 }

@@ -41,6 +41,8 @@ export async function offerUpdates(blocked: () => string | undefined) {
     if (reason) return notify(reason)
     const locks = await navigator.locks?.query()
     const name = 'folio:' + import.meta.env.BASE_URL
+    if (locks?.held?.some((lock) => lock.name?.startsWith(name + ':recordings:')))
+      return notify('Finish your recording, then update.')
     if ((locks?.held?.filter((lock) => lock.name === name).length ?? 0) > 1)
       return notify('Close your other editor windows, then update.')
     navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true })

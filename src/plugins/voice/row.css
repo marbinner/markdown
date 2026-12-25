@@ -1,0 +1,79 @@
+/* A recording in the archive, with what people can do with it. */
+.voice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  max-width: 484px;
+  min-height: 44px;
+  font:
+    500 12.5px/1.4 Inter,
+    system-ui,
+    sans-serif;
+  font-style: normal;
+  letter-spacing: normal;
+  -webkit-text-stroke-width: 0;
+  color: var(--muted);
+}
+.live-block .voice-row {
+  margin: 6px 0 8px;
+}
+.voice-row .voice-player {
+  flex: 1;
+  width: auto;
+  margin: 0;
+}
+.voice-more {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-left: 4px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.voice-says {
+  flex-basis: 100%;
+}
+.voice-says:not(:empty) {
+  padding: 4px 12px 0;
+}
+.voice-action {
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--accent);
+  font-size: 12.5px;
+}
+#stream-archive .voice-unwritten + .archive-entry {
+  border-top: 1px solid var(--faint);
+  padding-top: 10px;
+}
+.voice-when {
+  padding: 3px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* The words of the buttons start where all others do. */
+  margin-left: -10px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.voice-progress:not(:empty) {
+  padding: 4px 8px 4px 10px;
+}
+@media (pointer: coarse) {
+  .voice-row {
+    min-height: 52px;
+  }
+  .voice-more {
+    width: 44px;
+    height: 44px;
+    margin-inline: 2px -6px;
+  }
+  .voice-action {
+    min-height: 44px;
+  }
+}

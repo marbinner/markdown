@@ -1,0 +1,98 @@
+#recorder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+#recorder[hidden] {
+  display: none;
+}
+#recorder p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#recorder p:empty {
+  display: none;
+}
+.recorder-live {
+  display: flex;
+  flex: 1 1 200px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.recorder-live i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--weak);
+}
+#recorder[data-running] i {
+  background: var(--danger);
+  animation: recorder-dot 1.6s ease-in-out infinite;
+}
+@keyframes recorder-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+.recorder-live time {
+  flex: none;
+  min-width: 3em;
+  color: var(--heading);
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.recorder-live canvas {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  color: var(--accent);
+}
+.recorder-buttons {
+  display: flex;
+  gap: 8px;
+}
+.recorder-buttons button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.recorder-buttons button:disabled {
+  opacity: 0.4;
+}
+.recorder-buttons svg {
+  width: 17px;
+  height: 17px;
+}
+@media (pointer: coarse) {
+  .recorder-buttons {
+    flex: 1 1 100%;
+  }
+  .recorder-buttons button {
+    flex: 1;
+    height: 52px;
+    font-size: 15px;
+  }
+  /* The one that people look for with their eyes on something else. */
+  .recorder-buttons .accent {
+    flex: 1.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #recorder[data-running] i {
+    animation: none;
+  }
+}

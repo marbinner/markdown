@@ -53,21 +53,33 @@ type Options = {
   another?: boolean
   /** What just happened. */
   news?: string
+  /** The notes are elsewhere and should come here. This imports them from a file. */
+  importFile?: () => void
 }
 
 /** Connect this notebook to GitHub, or sign in to it again. */
-export function connectDialog(sync: Sync, store: Store, { another = false, news = '' }: Options = {}) {
+export function connectDialog(
+  sync: Sync,
+  store: Store,
+  { another = false, news = '', importFile }: Options = {},
+) {
   const repo = another ? undefined : sync.repo
   const { overdue, quiet } = sync.record
   modal(
-    another ? 'Use another repository' : repo ? 'Sign in to GitHub again' : 'Back up your notes',
+    another
+      ? 'Use another repository'
+      : repo
+        ? 'Sign in to GitHub again'
+        : importFile
+          ? 'Get your notes'
+          : 'Back up your notes',
     `<p id="why"></p>
     ${configured ? '<button class="primary wide" id="login">Continue with GitHub</button><p id="login-info" role="status"></p>' : ''}
     ${configured ? '<details><summary>Use an access token instead</summary>' : ''}
     <form>
       <ol class="steps">
-        ${repo ? '' : `<li>${external(newRepository, 'Create a private repository')} on GitHub. The form is filled in, so just confirm it.</li>`}
-        <li>${external(newToken, 'Create an access token')}. Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick ${repo ? 'your repository' : 'the new one'}. Leave the rest as it is.</li>
+        ${repo || importFile ? '' : `<li>${external(newRepository, 'Create a private repository')} on GitHub. The form is filled in, so just confirm it.</li>`}
+        <li>${external(newToken, 'Create an access token')}. Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick ${repo || importFile ? 'your repository' : 'the new one'}. Leave the rest as it is.</li>
         <li>Copy the token and paste it here.</li>
       </ol>
       <label>Repository<input name="repo" placeholder="your-name/notes" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -79,13 +91,18 @@ export function connectDialog(sync: Sync, store: Store, { another = false, news 
     ${
       another
         ? ''
-        : `<hr>
+        : importFile
+          ? '<hr><button class="outline wide" id="import-file">Import a file</button>'
+          : `<hr>
     <button class="outline wide" id="download">Download all notes as ZIP</button>
     ${repo ? '<button class="danger wide" id="disconnect">Clear local notes…</button>' : ''}
     ${overdue && !quiet ? '<button class="wide" id="hush">Don’t remind me</button>' : ''}`
     }`,
   )
-  $('#why').textContent = [news, another ? moving : repo ? again(sync, repo) : reasons()]
+  $('#why').textContent = [
+    news,
+    another ? moving(store) : repo ? again(sync, repo) : importFile ? fetching : reasons(),
+  ]
     .join(' ')
     .trim()
   const input = $<HTMLInputElement>('[name=repo]')
@@ -100,7 +117,9 @@ export function connectDialog(sync: Sync, store: Store, { another = false, news 
     const info = $('#login-info')
     info.textContent = repo
       ? 'You come right back here.'
-      : 'You sign in or create an account there, and then choose where your notes go.'
+      : importFile
+        ? 'You sign in there, and then choose the repository with your notes.'
+        : 'You sign in or create an account there, and then choose where your notes go.'
     $('#login').onclick = () => {
       if (!navigator.onLine)
         return (info.textContent = 'You are offline. Connect to the internet first.')
@@ -114,7 +133,8 @@ export function connectDialog(sync: Sync, store: Store, { another = false, news 
       $('[name=token]').focus()
     }
   }
-  if (!another) $('#download').onclick = () => downloadAll(sync, store)
+  if (importFile) $('#import-file').onclick = importFile
+  else if (!another) $('#download').onclick = () => downloadAll(sync, store)
   if (repo) $('#disconnect').onclick = () => clearDevice(sync, store)
   const hush = document.querySelector<HTMLElement>('#hush')
   if (hush)
@@ -148,8 +168,11 @@ export function connectDialog(sync: Sync, store: Store, { another = false, news 
     }
   })
 }
-const moving =
-  'All your notes will be copied to the other repository, and new changes go only there. The old one keeps what it has.'
+const moving = ({ recordings }: Store) =>
+  'All your notes will be copied to the other repository, and new changes go only there. The old one keeps what it has.' +
+  (recordings.list().length ? ' Voice messages that are not on this device stay only there.' : '')
+const fetching =
+  'If they are backed up to GitHub, sign in with the same account. All of them then come here by themselves.'
 function reasons() {
   const risk = forgetful()
     ? 'Safari deletes them if you don’t open this page for a week.'

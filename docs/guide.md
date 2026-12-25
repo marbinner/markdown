@@ -13,12 +13,21 @@ Write Markdown in the center of the window. In **live view**, the paragraph unde
 | Ask the notebook agent           | Keyboard icon, then **Agent chat**          | **Ctrl K**       |
 | Get feedback on a note           | The name of the note, then **Get feedback** | **Ctrl Shift M** |
 | Write down a stream of thought   | Notebook icon, then **Stream of thought**   | **Ctrl J**       |
+| Record a voice message           | Notebook icon, then **Voice message**       |                  |
 | Edit settings                    | Gear                                        | **Ctrl ,**       |
 | Back up to GitHub                | Person icon                                 |                  |
 
 Notes save themselves as you type. They stay in this browser, so clearing the data of this site deletes them. Click **Saved locally** in the bar to back them up to a private repository on GitHub, which is free, or to download all of them as a ZIP. **Synced** means that GitHub has them, too.
 
 To have the editor in a window without tabs and an address bar, click the notebook icon and choose **Open in its own window**, or type `:window`. Chrome and Edge ask whether to install it. From then on it opens like any other app, also offline, with the same notes and settings. In Safari it is **File**, then **Add to Dock**. That window has its own storage, so connect GitHub first to have your notes there. Firefox opens a plain window that still shows the address.
+
+**As an app on your phone**
+
+The editor offers by itself to go on your home screen once you have written something or come back another day. You can also tap the notebook icon and choose **Install as an app**. Android then asks whether to install it. Everywhere else, the editor shows the steps for your browser. The app opens like any other one, also without internet.
+
+- Press and hold its icon and choose **Record a thought** to talk right away, or **Stream of thought** to write. This works on Android. On an iPhone, open the app and tap the microphone.
+- On Android, share text, links and sounds from other apps, such as a voice message from a chat, and choose **Markdown**. They go into your notes like any [message](#agent).
+- On an iPhone or iPad, the app keeps its own notes, apart from those in Safari. Connect GitHub before you install it and sign in there again, and all your notes are in both. The app asks for this when you open it for the first time.
 
 Commands with a colon, such as `:daily`, are for Vim. Without Vim, press **Ctrl P** or tap the keyboard icon and type the name of the command there.
 
@@ -85,6 +94,8 @@ Extra features are plugins that you can turn on and off. Type `:plugins` or sear
 | Templates               | `:template` inserts a note from the Templates folder and fills in the date, title and selection                                        |
 | Daily notes             | `:daily` opens a note for today                                                                                                        |
 | Stream of thought       | **Ctrl J** opens a page for whatever comes to mind, and the agent sorts it into your notes                                             |
+| Voice messages          | `:voice` records what you say, and the agent sorts it into your notes                                                                  |
+| Message bar             | A field below your notes for whatever comes to mind, with a microphone. On from the start on phones and tablets                        |
 | Review cards            | `:review` asks you the definitions and theorems of the notes you choose, just before you forget them                                   |
 | Diagram examples        | `:diagram` inserts a starter to edit                                                                                                   |
 | Word count              | The length of the note in the bottom bar                                                                                               |
@@ -123,6 +134,7 @@ Describe what you want in your own words. Try “make the text bigger”, “equ
 | Undo what the agent did last                             |                          | `:agent undo`                                        |
 | Write down a stream of thought, or go back and sort it   | Ctrl J                   | Space j or `:stream`                                 |
 | Everything you wrote into the stream                     |                          | Space vj or `:stream archive`                        |
+| Record a voice message, or finish it                     |                          | Space vm or `:voice`                                 |
 | Get feedback on this note or the selection               | Ctrl Shift M             | Space vf or `:feedback`                              |
 | Check this proof                                         |                          | Space vp or `:checkproof`                            |
 | Next or previous comment                                 |                          | `]c` or `[c`                                         |
@@ -295,6 +307,8 @@ Press **Ctrl Shift E**, type `:reading` or choose **Reading view** in the layout
 
 **On a phone or tablet**
 
+Below every note stands a field with a microphone for whatever comes to mind. See [Messages and voice messages](#agent). While you write in a note, a row of keys takes its place. Hide the keyboard to have the field back. If you don’t want it, turn off **Message bar** in `:plugins`.
+
 A row of keys stands above the on-screen keyboard while you write. It has undo and redo, math in a sentence, a backslash, superscript, subscript, brackets, display equations, headings, lists, links and photos. The key next to **Photo** turns a photo of a page into text and formulas. The key with the arrow goes to the next field of a TeX command, leaves a bracket or indents the line. Swipe the row to see all keys. Turn it off under **Keys above the keyboard** in `:plugins`.
 
 ## Notes
@@ -347,7 +361,7 @@ Your choices and answers are in the note `Review.md`, with one line for each car
 
 Press **Space i** or search for **import** to bring in Markdown and text files or a ZIP, such as a backup you exported here. **Import a folder of notes** takes a whole folder. You can also drop files, a ZIP or a folder anywhere on the window. Folders and links between notes stay as they are.
 
-Before a ZIP or a folder is saved, a summary shows how many notes are new, already here, different from yours or left out, and why. Notes that differ are saved beside yours with “(imported)” in their name. Choose **Replace mine** to use the imported text instead. The recovery list keeps your old text. A single file imports right away. Limits are 20 MB per note and 200 MB per import.
+Before a ZIP or a folder is saved, a summary shows how many notes are new, already here, different from yours or left out, and why. Notes that differ are saved beside yours with “(imported)” in their name. Choose **Replace mine** to use the imported text instead. The recovery list keeps your old text. A single file imports right away. Limits are 20 MB per note and 200 MB per import. Voice messages in a ZIP do not count towards that.
 
 **Back up and export**
 
@@ -375,15 +389,29 @@ While the agent works, the bar above the message box shows the current action an
 
 Each note the agent changes appears in chat as a short diff. Click the note name to open it at the change. If a formula the agent wrote does not render, the diff says why and the agent is told too.
 
+**Messages and voice messages**
+
+This is the quickest way to get something out of your head, above all on a phone. Whatever note is open, type into the field at the bottom and tap the arrow. Or tap the microphone, say it and tap **Done**. You don’t need to say where it belongs. The agent puts it into the right note, as it does with your [stream of thought](#agent), and a message tells you where that is, with an **Undo**. You can send the next one right away.
+
+On a computer, press **Space vm** with Vim, choose **Voice message** in the layout menu, or use the microphone on the page of your stream. You can go on reading and writing in your notes while you talk.
+
+- Every second of a recording is saved at once. A call, a locked phone or a closed app can end it, but not delete what you have said. The recording then waits with a **Continue** button, or is there when you open the editor again. The screen stays on while you talk. Many phones stop the microphone of an app that you leave.
+- **Discard** deletes the recording, and **Undo** brings it back.
+- Without internet, or before you have added an OpenRouter key, messages and recordings wait on your device. They go on by themselves as soon as they can. The archive lists these recordings at the top, under **Not written down yet**, with those that wait on another device or whose words are in no note any more.
+- The words of a recording and its sound are both in the archive. The sound is a file in the folder `Stream of thought/Recordings`. With a backup, it goes to your private repository, and your other devices get it when you press play. A minute takes about a quarter of a megabyte, and on some iPhones half of one.
+- Press play to hear a recording in the archive, or in any note where its link has a paragraph to itself. Drag the line to move, or use the arrow keys. In a sentence, the link opens the recording in a small window. The three dots in the archive let you download the sound or delete it. The words stay.
+- To write down what you say, the editor sends the sound to a speech model at OpenRouter. It understands most languages and costs about 20 cents for an hour. If the model has a problem, one from another company takes over. Set `agent.voiceModel` in the settings to use another [speech model](https://openrouter.ai/models?output_modalities=transcription).
+- Names that a model cannot know may come out wrong. The agent is told to spell them the way your notes do, and the archive keeps what the model heard.
+
 **Stream of thought**
 
-Press **Ctrl J**, or **Space j** with Vim, and write whatever comes to mind. Jump between topics, skip the grammar, talk to yourself. On a phone, tap the notebook icon in the bottom bar, choose **Stream of thought** and dictate with the microphone of your keyboard. An installed editor also offers the page when you press and hold its icon, if your device supports that.
+Press **Ctrl J**, or **Space j** with Vim, and write whatever comes to mind. Jump between topics, skip the grammar, talk to yourself. On a phone, tap the notebook icon in the bottom bar and choose **Stream of thought**. An installed editor also offers the page when you press and hold its icon, if your device supports that.
 
 Press **Ctrl J** again and you are back where you were, or tap **Sort into my notes** on the page and stay there. In the background, the agent puts each thought into the note and section where it belongs, or starts a new note. Errands go into the note that has a list for them. Those without one, and whatever else fits nowhere, go into the daily note, or into `Inbox.md` if you have turned off daily notes. For “tomorrow” or “this weekend” it writes the date. It fixes typos and turns “x squared” into a formula, but it is told to keep your words and to add nothing of its own, and it cannot change what a note says already. If you say that something is done, it writes that down without ticking the box.
 
 A message tells you where everything went. What is new in a note lights up for a moment when the agent writes it, or when you open the note for the first time after that. **Undo** in the message takes it all back, even if you have written more in these notes since. If you have changed the new lines themselves, that note stays as it is and the message names it. All thoughts are then back in the stream, also the one that this note still has. `:agent undo` does the same for the last thing the agent did.
 
-Nothing gets lost. What the agent has not sorted stays in the note `Stream of thought.md`, for example if you are offline. You can leave it there and sort it later with the button on the page. The agent never starts by itself. If you reload the page while it works, a message offers to go on. If it leaves out something you said, the message quotes it.
+Nothing gets lost. What the agent has not sorted stays in the note `Stream of thought.md`, for example if you are offline. You can leave it there and sort it later with the button on the page. The agent starts when you ask for it, or when you send a message from the field at the bottom or with your voice. If you reload the page while it works, a message offers to go on. If it leaves out something you said, the message quotes it.
 
 **The archive** keeps everything the agent has sorted, in your own words, under the day on which it was sorted. What is not sorted yet stands at the top. Use the button on the page, press **Space vj** with Vim, or press **Ctrl P** and type **archive**. You can search it, and a link below each passage leads to the lines that came from it. The archive is made of ordinary notes, one for each day in the folder `Stream of thought`, so it syncs and is backed up like everything else. Other searches list these notes last. Keep the names of this folder and of the note `Stream of thought.md`, since the editor finds them by these.
 
@@ -452,7 +480,7 @@ A reply that is too long for the model goes on by itself in the next one, up to 
 
 Long chats are summarized to keep them affordable, at about 65,000 tokens or earlier for smaller models. The agent then works from the summary and can read your notes again. Your full conversation stays in this browser.
 
-OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. They also receive the images you add, made smaller and without their location data. To sort a stream of thought, the agent gets its text, the notes that seem to fit, as a whole and up to 24,000 characters together, and the names and headings of others. With a small notebook, that can be all of it. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
+OpenRouter and the model provider receive messages, editor context, personal instructions, your macros, notebook guidance from the root `AGENTS.md` and any note contents or settings the agent reads. They also receive the images you add, made smaller and without their location data. Voice messages go to a speech model, which gets the sound and nothing else. To sort a stream of thought, the agent gets its text, the notes that seem to fit, as a whole and up to 24,000 characters together, and the names and headings of others. With a small notebook, that can be all of it. Only use chat for material you are comfortable sharing. Opening this guide locally makes no model request.
 
 ## Integrations
 

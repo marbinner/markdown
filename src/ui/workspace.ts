@@ -1,10 +1,11 @@
+import { hasOwnWindow } from '../core/address'
 import { EditorView } from '@codemirror/view'
 import { liveMode, renderAll } from '../editor/live'
 import { shortcutOf } from '../core/commands'
 import { saveSettings, settings, touch } from '../core/config'
 import { defaultSize, fontRange, fonts, widthRange, type Font, type Settings } from '../core/settings'
 import { setIcon } from './icons'
-import { hasOwnWindow, openOwnWindow, ownWindowLabel } from './ownWindow'
+import { openOwnWindow, ownWindowLabel } from './ownWindow'
 import { $, dropdown, notify, type Item } from './ui'
 import { focusNote } from './viewport'
 
@@ -18,7 +19,8 @@ export function appearance() {
   root.style.setProperty('--measure', settings.editorWidth + 'px')
   // The bar at the top of a window of its own has the color of the page.
   const color = getComputedStyle(root).getPropertyValue('--editor').trim()
-  if (color) $<HTMLMetaElement>('meta[name=theme-color]').content = color
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]'))
+    if (color) meta.content = color
 }
 system.onchange = appearance
 
@@ -192,7 +194,12 @@ export function workspace(view: EditorView, pluginItems: () => Item[]) {
           actions.resetsize,
           hint('resetsize'),
         ],
-        !hasOwnWindow() && ['AppWindow', ownWindowLabel(), openOwnWindow, hint('window')],
+        !hasOwnWindow() && [
+          touch() ? 'Smartphone' : 'AppWindow',
+          ownWindowLabel(),
+          openOwnWindow,
+          hint('window'),
+        ],
         null,
       ],
       sizeControls(narrow),

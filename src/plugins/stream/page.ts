@@ -8,30 +8,51 @@ import { icon } from '../../ui/icons'
 
 const key = () => 'folio:' + import.meta.env.BASE_URL + 'stream-written'
 const starts = (text: string) => text.split('\n').flatMap((line) => line.trim().slice(0, 40) || [])
+function readTimes(): Record<string, number> {
+  try {
+    const { time, lines, times } = JSON.parse(localStorage.getItem(key()) ?? '{}')
+    // An older version had one time for all of them.
+    return times ?? Object.fromEntries((lines ?? []).map((line: string) => [line, time]))
+  } catch {
+    return {}
+  }
+}
 /**
- * When someone wrote this on this device, which matters for words such as
+ * When someone wrote a line on this device, which matters for words such as
  * “tomorrow”. Nobody knows it for what came from another device.
  */
-export function lastWritten(text: string) {
-  try {
-    const { time, lines } = JSON.parse(localStorage.getItem(key()) ?? '{}')
-    return starts(text).some((line) => lines?.includes(line)) ? new Date(time) : undefined
-  } catch {
-    return undefined
+export function timesWritten() {
+  const times = readTimes()
+  return (line: string) => {
+    const time = times[starts(line)[0]]
+    return time ? new Date(time) : undefined
   }
 }
 let noting: ReturnType<typeof setTimeout> | undefined
-function noteTime(text: () => string) {
+/** The lines from before, which keep their times. */
+let earlier: Set<string> | undefined
+/** Remember when someone wrote what is new in the stream. */
+export function noteTime(before: () => string, text: () => string) {
+  earlier ??= new Set(starts(before()))
   clearTimeout(noting)
   noting = setTimeout(() => {
+    const [now, old] = [Date.now(), readTimes()]
+    const lines = starts(text()).slice(-200)
+    const times = lines.flatMap((line) => {
+      if (!earlier!.has(line)) return [[line, now]]
+      return old[line] ? [[line, old[line]]] : []
+    })
+    earlier = undefined
     try {
-      const lines = starts(text()).slice(-200)
-      localStorage.setItem(key(), JSON.stringify({ time: Date.now(), lines }))
+      localStorage.setItem(key(), JSON.stringify({ times: Object.fromEntries(times) }))
     } catch {
       // The agent then goes by today.
     }
   }, 300)
 }
+let typed = 0
+/** For how long nobody has typed on this page. */
+export const sinceTyped = () => Date.now() - typed
 
 type Actions = {
   sort: () => void
@@ -65,11 +86,16 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
     work.role = 'status'
     const end = button('stream-stop', () => stop()?.())
     end.append('Stop')
+    const talk = button('small stream-voice', () => editor.run('voice'))
+    talk.append(icon('Mic'))
+    talk.title = 'Say it instead'
+    talk.setAttribute('aria-label', 'Record a voice message')
+    talk.hidden = !editor.settings.plugins.voice
     const other = button('stream-archive', archive)
     other.title = 'Everything you wrote into the stream, in your own words'
     other.setAttribute('aria-label', 'Archive')
     const row = document.createElement('div')
-    row.append(main, work, end, other)
+    row.append(main, work, end, talk, other)
     const dom = document.createElement('div')
     dom.className = 'stream-buttons over-text'
     dom.append(row)
@@ -77,7 +103,9 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
     function draw() {
       const { doc } = view.state
       const empty = doc.length < 200 && !doc.toString().trim()
-      const next = `${empty} ${busy()} ${!!stop()}`
+      // Recordings that nobody has written down yet are in the archive, too.
+      const heard = editor.recordings.list().length > 0
+      const next = `${empty} ${busy()} ${!!stop()} ${heard}`
       // This runs for every key that someone types.
       if (next === state) return
       state = next
@@ -95,7 +123,7 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
       const small = !empty || busy()
       other.classList.toggle('small', small)
       other.replaceChildren(icon('Archive'), ...(small ? [] : ['Archive']))
-      other.hidden = !editor.notes().some(({ path }) => isArchive(path))
+      other.hidden = !heard && !editor.notes().some(({ path }) => isArchive(path))
     }
     const unwatch = watch(() => {
       draw()
@@ -105,8 +133,18 @@ function buttons(editor: PluginEditor, { sort, archive, busy, stop, watch }: Act
       if (line && !busy() && line.bottom > top && line.top < bottom)
         view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main) })
     })
+    const unhear = editor.recordings.watch(draw)
     draw()
-    return { dom, update: draw, destroy: unwatch }
+    // They are there a moment after the page has loaded.
+    void editor.recordings.ready().then(draw, () => {})
+    return {
+      dom,
+      update: draw,
+      destroy() {
+        unwatch()
+        unhear()
+      },
+    }
   }
 }
 
@@ -130,9 +168,14 @@ export function streamPage(editor: PluginEditor, actions: Actions): Extension {
         provide: (field) => showPanel.from(field),
       }),
     ),
-    EditorView.updateListener.of(({ transactions, state }) => {
-      if (here() && transactions.some((one) => one.docChanged && one.isUserEvent('input')))
-        noteTime(() => state.doc.toString())
+    EditorView.updateListener.of(({ transactions, startState, state }) => {
+      if (!here()) return
+      if (!transactions.some((one) => one.docChanged && one.isUserEvent('input'))) return
+      typed = Date.now()
+      noteTime(
+        () => startState.doc.toString(),
+        () => state.doc.toString(),
+      )
     }),
     // Nobody counts lines here, and all of it looks like a finished text.
     EditorView.editorAttributes.of(() => (here() ? { class: 'stream-page' } : null)),

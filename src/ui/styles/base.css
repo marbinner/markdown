@@ -36,6 +36,12 @@
   color: var(--text);
   background: var(--bg);
 }
+/* The page is empty for a moment before it knows its theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    background: #191e23;
+  }
+}
 /* Paper is light in every theme. */
 @media screen {
   :root[data-theme='dark'] {

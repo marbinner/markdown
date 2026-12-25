@@ -1,0 +1,53 @@
+#message-bar {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+}
+/* The chat has a field of its own. */
+#message-bar[hidden],
+#app:has(#chat) #message-bar {
+  display: none;
+}
+#message-bar textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 132px;
+  margin: 0;
+  padding: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  resize: none;
+}
+#message-bar textarea::placeholder {
+  color: var(--weak);
+  opacity: 1;
+}
+#message-bar textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--bg);
+}
+#message-bar button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #116f62;
+  color: white;
+}
+#message-bar button:active {
+  filter: brightness(0.85);
+}
+#message-bar svg {
+  width: 21px;
+  height: 21px;
+}

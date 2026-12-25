@@ -136,9 +136,8 @@ test('a comment stays dismissed if the page closes right away', async ({ page })
   await expect(cards(page)).toHaveCount(2)
   // Something else is being saved, so the comment has to wait until the page is gone.
   await page.evaluate(async () => {
-    const [{ name }] = await indexedDB.databases()
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open(name!)
+      const request = indexedDB.open('folio:' + location.pathname)
       request.onsuccess = () => resolve(request.result)
     })
     const store = db.transaction('meta', 'readwrite').objectStore('meta')
@@ -471,6 +470,8 @@ test('a key that GitHub sends late still starts what someone asked for', async (
   await expect(page.locator('dialog')).toBeHidden()
   await page.locator('.cm-content').focus()
   await writeNote(page, 'Memory', note)
+  // The next sync would be ten seconds away.
+  await page.keyboard.press('Control+s')
   await expect(page.locator('#status')).toHaveText('Synced')
   let answer = () => {}
   const late = new Promise<void>((resolve) => (answer = resolve))

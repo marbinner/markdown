@@ -7,7 +7,8 @@ import { repositoryUrl } from './sync/github'
 import { editor } from './editor/editor'
 import { fileActions } from './ui/fileActions'
 import { showStatus, backupDetails, remind } from './sync/status'
-import { resumeSetup } from './sync/setup'
+import { connectDialog, resumeSetup } from './sync/setup'
+import { downloadAll } from './sync/device'
 import { versions } from './sync/history'
 import { review } from './sync/review'
 import { files } from './ui/files'
@@ -33,6 +34,7 @@ import { textCommands } from './core/textCommands'
 import { followSettings, saveSettings, settings, touch } from './core/config'
 import { editConfig } from './ui/configDialog'
 import { showPlugins } from './ui/pluginList'
+import { offerApp } from './ui/installCard'
 import { offerUpdates } from './ui/update'
 import { appearance, hint, workspace } from './ui/workspace'
 import { editorEvents, exposeEditor } from './core/events'
@@ -92,6 +94,7 @@ export async function start() {
   const restore: Restore = (texts, open) => book.addAll(texts, open, false)
   const backup = () => account(sync, store, restore)
   store.comments.onChange(() => sync.changedExtras())
+  store.recordings.watch(() => status())
   await sync.init()
   watchProblems(
     () => ({ names: [...notes.keys(), sync.repo ?? ''], text: current().text }),
@@ -140,6 +143,18 @@ export async function start() {
     command,
     transcribe: (job) => agent!.transcribe(job),
     sort: (job) => agent!.sort(job),
+    speech: {
+      ready: () => agent!.speech.ready(),
+      askForKey: (why) => agent!.speech.askForKey(why),
+      writeDown: (...args) => agent!.speech.writeDown(...args),
+    },
+    async remoteSound(path) {
+      const found = sync.link && (await sync.sound(path))
+      if (!found) return undefined
+      const sound = found.sound.slice().buffer
+      await store.recordings.keep(path, sound, found.sha)
+      return sound
+    },
   })
   const host = pluginHost({
     plugins,
@@ -230,6 +245,8 @@ export async function start() {
     undo: book.undoMove,
     newNote: (folder) => showPicker('new', { query: folder, index: 0 }),
     linked: () => !!sync.repo,
+    sounds: store.recordings.sounds,
+    keepSounds: (sounds) => store.recordings.take(sounds, list()),
   })
   $('#account').onclick = backup
   $('#status').onclick = () => (store.needsRetry ? unsaved() : backupDetails(sync, store, restore))
@@ -392,6 +409,23 @@ export async function start() {
     if (store.agentBusy) return 'Wait for the agent to finish, then update.'
     if (store.needsRetry) return 'Press Ctrl S to retry the failed save, then update.'
     return undefined
+  })
+  offerApp({
+    written: () =>
+      list().some(({ example, text }) => !example && !!text.trim()) ||
+      store.recordings.list().length > 0,
+    backedUp: () => !!sync.api,
+    linked: () => !!sync.repo,
+    backUp: backup,
+    save: () => downloadAll(sync, store),
+    getNotes: () =>
+      connectDialog(sync, store, {
+        importFile() {
+          dialog.close()
+          command('import')
+        },
+      }),
+    busy: () => local.busy || store.agentBusy,
   })
   if (!matchMedia('(pointer:coarse)').matches) layout.focus()
   if (!store.restored)

@@ -1,5 +1,6 @@
 import type { PluginEditor } from '../../core/pluginEditor'
 import { headings, labelLine, type Target } from '../../notebook/links'
+import { isRecording } from '../../notebook/voice'
 import { labelOf } from '../../render/equations'
 import type { Lines } from '../../render/render'
 
@@ -28,6 +29,7 @@ export function linesAt(text: string, heading: string): Lines | undefined {
 export function partOf(editor: PluginEditor, target: Target): Part | string {
   if ('url' in target) return 'Only links to notes have a preview'
   const { path, heading } = target
+  if (isRecording(path)) return 'This link leads to a voice message. Open it to hear it.'
   const note = editor.notes().find((note) => note.path === path)
   if (!note) return 'There is no note called ' + path
   const lines = linesAt(note.text, heading)

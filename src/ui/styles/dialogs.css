@@ -324,7 +324,7 @@ dialog .link {
 }
 #toast {
   position: fixed;
-  bottom: 56px;
+  bottom: calc(56px + var(--bars, 0px));
   inset-inline: 0;
   margin-inline: auto;
   width: fit-content;

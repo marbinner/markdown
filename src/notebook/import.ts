@@ -1,4 +1,5 @@
 import { availableName, isFree, lineFeeds, visible, type Note } from './notebook.ts'
+import { isRecording } from './voice.ts'
 
 // Turn files, folders and ZIP archives into notes, and compare them with the
 // notes that are here. Nothing is saved yet. See ui/importNotes.ts for that.
@@ -8,6 +9,8 @@ export type NoteText = Pick<Note, 'path' | 'text'>
 export type Chosen = { path: string; file: File }
 export type Found = {
   notes: NoteText[]
+  /** Voice messages from an archive that the editor has made. */
+  sounds: Map<string, ArrayBuffer>
   /** What was left out, by reason. Each one fits after "this file is". */
   left: Map<string, string[]>
   /** Folders that were imported as a whole, which may just be wrapping. */
@@ -17,6 +20,9 @@ export type Found = {
 // Enough for notes with embedded images. A ZIP can claim to hold far more.
 const maxNote = 20e6
 const maxTotal = 200e6
+// Sounds have a room of their own, so that they never leave a note without one.
+const maxSound = 200e6
+const maxSounds = 1e9
 
 const system = /(?:^|\/)(?:\.|__MACOSX\/|(?:Thumbs\.db|desktop\.ini)$)/i
 const isZip = (path: string) => /^[^/]+\.zip$/i.test(path)
@@ -29,6 +35,8 @@ const clean = (path: string) =>
     .normalize('NFC')
     .replaceAll('\\', '/')
     .replace(/^(?:\.?\/)+/, '')
+/** The place of a voice message, which can be in a folder around the whole notebook. */
+const soundPath = (path: string) => [path, path.replace(/^[^/]+\//, '')].find(isRecording)
 const asNote = (path: string) => path.replace(/\.(?:markdown|txt)$/i, '.md')
 
 // Macs write names in UTF-8 without saying so. Windows still uses the letters of DOS.
@@ -56,9 +64,11 @@ function decode(data: Uint8Array) {
 
 export async function readNotes(chosen: Chosen[]): Promise<Found> {
   const notes: NoteText[] = []
+  const sounds: Found['sounds'] = new Map()
   const left: Found['left'] = new Map()
   const packed = new Set<string>()
   let room = maxTotal
+  let soundRoom = maxSounds
   function leave(path: string, reason: string) {
     const paths = left.get(reason)
     if (paths) paths.push(path)
@@ -67,6 +77,7 @@ export async function readNotes(chosen: Chosen[]): Promise<Found> {
   // Decide by name and size, before anything is unpacked or read.
   function problem(path: string, size: number) {
     if (system.test(path)) return 'hidden'
+    if (soundPath(path)) return size > maxSound || size > soundRoom ? 'too large' : undefined
     if (!/\.(?:md|markdown|txt)$/i.test(path)) return 'not Markdown or text'
     if (!isFree(asNote(path))) return 'named in a way the editor cannot use'
     if (size > maxNote || size > room) return 'too large'
@@ -75,10 +86,13 @@ export async function readNotes(chosen: Chosen[]): Promise<Found> {
   function wanted(path: string, size: number) {
     const reason = problem(path, size)
     if (reason) leave(path, reason)
+    else if (soundPath(path)) soundRoom -= size
     else room -= size
     return !reason
   }
   function add(path: string, data: Uint8Array) {
+    const sound = soundPath(path)
+    if (sound) return void sounds.set(sound, new Uint8Array(data).buffer)
     const text = decode(data)
     if (text === undefined) leave(path, 'not readable as UTF-8 text')
     else notes.push({ path: asNote(path), text })
@@ -102,7 +116,7 @@ export async function readNotes(chosen: Chosen[]): Promise<Found> {
     if (bytes) add(name, new Uint8Array(bytes))
     else leave(name, 'not readable on this device')
   }
-  return { notes, left, packed }
+  return { notes, sounds, left, packed }
 }
 
 async function unpack(file: File, wanted: (path: string, size: number) => boolean) {

@@ -120,7 +120,12 @@ test('photos that became text count in the usage, but not in the conversation', 
 test('the model for images is a setting of its own, which older settings lack', () => {
   assert.equal(defaults(false).agent.imageModel, '')
   const parse = (agent: object) => parseSettings(JSON.stringify({ agent }), false).agent
-  assert.deepEqual(parse({ model: 'demo/one' }), { model: 'demo/one', imageModel: '', instructions: '' })
+  assert.deepEqual(parse({ model: 'demo/one' }), {
+    model: 'demo/one',
+    imageModel: '',
+    voiceModel: '',
+    instructions: '',
+  })
   assert.equal(parse({ imageModel: 'demo/eyes' }).imageModel, 'demo/eyes')
   for (const imageModel of ['no slash', 1, null]) assert.throws(() => parse({ imageModel }), /model ID/)
 })

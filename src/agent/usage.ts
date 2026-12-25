@@ -10,6 +10,7 @@ export function callsOf(entry: Entry): (Usage | undefined)[] {
     case 'failedSummary':
       return [entry.usage]
     case 'photo':
+    case 'voice':
       return entry.usage
     default:
       return []

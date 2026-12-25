@@ -36,6 +36,9 @@ type Options = {
   /** Ask for the name of a new note, starting with this folder. */
   newNote: (folder: string) => void
   linked: () => boolean
+  /** Voice messages, by path. They go into an archive, too. */
+  sounds: () => Promise<ReadonlyMap<string, ArrayBuffer>>
+  keepSounds: (sounds: ReadonlyMap<string, ArrayBuffer>) => Promise<void>
 }
 
 // People see folders without the slash at the end.
@@ -47,7 +50,7 @@ function key(vim: string, plain?: string) {
 }
 
 export function fileActions(options: Options) {
-  const { current, list, notes, command, html, open, addAll, move, linked } = options
+  const { current, list, notes, command, html, open, addAll, move, linked, sounds } = options
   const undo = () => ({ label: 'Undo', hint: hint('undomove'), run: options.undo })
   // The event can come late, when the next dialog is open already.
   let whenClosed: (() => void) | undefined
@@ -169,11 +172,14 @@ export function fileActions(options: Options) {
       notify('The browser did not allow copying. Export the note as Markdown instead.')
     }
   }
-  const imports = noteImport({ notes, open, save: addAll })
+  const imports = noteImport({ notes, open, save: addAll, keepSounds: options.keepSounds })
   async function output(format: string, path = current().path) {
     try {
-      if (isFolder(path)) await exportNote('zip', current(), notesAt(notes, path), html, shown(path))
-      else await exportNote(format, notes.get(path)!, list(), html)
+      const all = format === 'zip' ? await sounds().catch(() => undefined) : undefined
+      if (!isFolder(path))
+        return await exportNote(format, notes.get(path)!, list(), html, { files: all })
+      const files = new Map([...(all ?? [])].filter(([file]) => file.startsWith(path)))
+      await exportNote('zip', current(), notesAt(notes, path), html, { name: shown(path), files })
     } catch (e) {
       notify(message(e))
     }

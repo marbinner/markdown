@@ -6,7 +6,11 @@
       name="viewport"
       content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#ffffff" />
+    <!-- The page sets both to the color of its theme. Until then, a dark phone stays dark. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9fafb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191e23" />
+    <meta name="apple-mobile-web-app-title" content="Markdown" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="referrer" content="no-referrer" />
     <meta
       name="description"
@@ -14,7 +18,7 @@
     />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./document.svg" />
-    <link rel="apple-touch-icon" href="./document-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./app/apple-touch-icon.png" />
     <title>Markdown editor</title>
   </head>
   <body>

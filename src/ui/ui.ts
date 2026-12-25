@@ -212,6 +212,9 @@ export function dropdown(anchor: Anchor, items: (Item | false)[], controls?: HTM
     menu.append(el)
   }
   if (controls) menu.append(controls)
+  // A dialog that is open keeps everything outside of it from working.
+  const home = dialog.open ? dialog : document.body
+  if (menu.parentElement !== home) home.append(menu)
   menu.showPopover()
   opener = anchor
   place()
@@ -237,7 +240,7 @@ menu.onkeydown = (e) => {
     e.preventDefault()
     menu.hidePopover()
     // The browser goes back to where the menu was opened. Stay there in the sidebar.
-    if (!$('aside').contains(document.activeElement)) $('.cm-content').focus()
+    if (!dialog.open && !$('aside').contains(document.activeElement)) $('.cm-content').focus()
     return
   }
   if (e.key === 'Tab') {

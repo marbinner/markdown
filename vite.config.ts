@@ -47,6 +47,8 @@ export function policy(): Plugin {
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: blob:",
         "font-src 'self' data:",
+        // Voice messages.
+        'media-src blob: data:',
         `connect-src 'self' data: https://api.github.com https://openrouter.ai ${signIn}`,
         "worker-src 'self'",
         "manifest-src 'self'",

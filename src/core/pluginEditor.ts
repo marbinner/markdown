@@ -10,6 +10,7 @@ import { combiners, type Combine } from '../notebook/merge'
 import { noteName, visible, type Note } from '../notebook/notebook'
 import type { NewNote, notebookSession } from '../notebook/notebookSession'
 import type { Store } from '../notebook/store'
+import { typeOf } from '../notebook/voice'
 import type { Block } from '../render/render'
 import { picker, type Places } from '../search/picker'
 import { $, dialog, modal, notify } from '../ui/ui'
@@ -28,15 +29,25 @@ function noteText({ path, text }: Note): NoteText {
 type Host = {
   cm: Pick<ReturnType<typeof editor>, 'view' | 'position' | 'complete' | 'invite' | 'writeOn' | 'goOn'>
   session: Pick<ReturnType<typeof notebookSession>, 'current' | 'list' | 'canGoBack' | 'addPlace'>
-  store: Pick<Store, 'notes' | 'recent' | 'comments'>
+  store: Pick<Store, 'notes' | 'recent' | 'comments' | 'recordings'>
   live: Pick<ReturnType<typeof preview>, 'onRender' | 'draw'>
   openNote: (path: string, line?: number, column?: number) => void
   addNote: (path: string, text: string, options?: NewNote) => void
-  putNote: (path: string, text: string) => void
+  putNote: (path: string, text: string) => Promise<boolean>
   command: (name: string, arg?: string) => void
   transcribe: ReturnType<typeof connectAgent>['transcribe']
   sort: ReturnType<typeof connectAgent>['sort']
+  speech: ReturnType<typeof connectAgent>['speech']
+  /** Get the sound of a recording from GitHub, if it is there. */
+  remoteSound: (path: string) => Promise<ArrayBuffer | undefined>
 }
+
+/** Messages stay above the bars, however high these are. */
+const bars = new ResizeObserver(() => {
+  const all = [...document.querySelectorAll<HTMLElement>('.bar')]
+  const height = all.reduce((sum, { offsetHeight }) => sum + offsetHeight, 0)
+  document.documentElement.style.setProperty('--bars', height + 'px')
+})
 
 // Everything a plugin can do. Each plugin gets its own copy, which takes back
 // whatever it registered when the plugin is turned off.
@@ -51,6 +62,8 @@ export function pluginEditors({
   command,
   transcribe,
   sort,
+  speech,
+  remoteSound,
 }: Host) {
   const { view } = cm
   const escapes = new Set<() => boolean>()
@@ -137,7 +150,7 @@ export function pluginEditors({
         if (visible(store.notes.get(path))) openNote(path)
         else addNote(path, text, options)
       },
-      /** Write a note that the plugin keeps, without opening it. */
+      /** Write a note that the plugin keeps, without opening it. Tells whether it is saved. */
       save: putNote,
       /** Combine the versions of two devices of such a note, where comparing lines is not enough. */
       combine(path: string, how: Combine) {
@@ -161,6 +174,7 @@ export function pluginEditors({
        */
       defineMacros: (macros: readonly string[]) => defineMacros(scope, macros),
       focus: () => view.focus(),
+      hasFocus: () => view.hasFocus,
       /** Whether someone can change the open note, and not only read it. */
       canWrite: () => !view.state.readOnly,
       /** Let someone write below the end of the open note right away. */
@@ -253,6 +267,32 @@ export function pluginEditors({
        * it belongs. It tells people about it, and one undo takes it all back.
        */
       sort,
+      /** Voice messages. Their sound is kept apart from the notes. */
+      recordings: {
+        ready: store.recordings.ready,
+        refresh: store.recordings.refresh,
+        list: store.recordings.list,
+        get: store.recordings.get,
+        begin: store.recordings.begin,
+        finish: store.recordings.finish,
+        rescue: store.recordings.rescue,
+        update: store.recordings.update,
+        save: store.recordings.save,
+        remove: store.recordings.drop,
+        /** Hear when one comes, goes or changes, also in another window. */
+        watch(listener: () => void) {
+          const off = store.recordings.watch(listener)
+          scope(off)
+          return off
+        },
+        /** What it sounds like, which may have to come from GitHub first. Nothing if it is gone. */
+        async sound(path: string) {
+          const sound = (await store.recordings.sound(path)) ?? (await remoteSound(path))
+          return sound && new Blob([sound], { type: typeOf(path) })
+        },
+      },
+      /** A model that writes down what people say. */
+      speech,
 
       // Show
       notify,
@@ -338,6 +378,7 @@ export function pluginEditors({
         element.setAttribute('aria-label', label)
         element.hidden = true
         $('#app').append(element)
+        bars.observe(element)
         scope(() => element.remove())
         return element
       },

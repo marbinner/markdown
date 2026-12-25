@@ -1,3 +1,5 @@
+import { voiceIn } from '../notebook/voice.ts'
+
 /** A piece of the stream that the agent files as one. Pieces of one block belong to the same paragraph. */
 export type Thought = { text: string; from: number; to: number; block: number }
 
@@ -180,6 +182,10 @@ export function thoughtsIn(text: string): Thought[] {
   }
   return found
 }
+
+/** How many of them the agent has to sort. A recording only goes along with its words. */
+export const countThoughts = (text: string) =>
+  thoughtsIn(text).filter(({ text }) => !voiceIn(text)).length
 
 /** Cut a range out of a text, together with the space or the line that it leaves. */
 function cut(text: string, from: number, to: number) {

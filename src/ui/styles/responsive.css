@@ -99,6 +99,9 @@
     padding: 14px;
     margin: -8px -14px -8px 0;
   }
+  dialog :is(.wide, form > .accent, .actions button) {
+    height: 44px;
+  }
   dialog input[type='checkbox'],
   dialog input[type='radio'] {
     width: 20px;

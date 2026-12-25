@@ -21,9 +21,9 @@ const file = (thoughts: number[], path: string, text: string, section?: string):
 /** What every note says, as it is saved. */
 const notes = (page: Page) =>
   page.evaluate(async () => {
-    const [{ name }] = await indexedDB.databases()
+    const name = 'folio:' + location.pathname
     const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open(name!)
+      const request = indexedDB.open(name)
       request.onsuccess = () => resolve(request.result)
     })
     const all = await new Promise<{ path: string; text: string; deleted?: boolean }[]>((resolve) => {

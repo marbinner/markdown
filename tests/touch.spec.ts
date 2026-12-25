@@ -188,7 +188,7 @@ test.describe('with an on-screen keyboard', () => {
 
   test('the line that someone writes stays in view, also when the phone turns', async ({ page }) => {
     await note(page, long)
-    await page.getByText('Line 9', { exact: true }).tap()
+    await page.getByText('Line 8', { exact: true }).tap()
     expect((await page.locator('.cm-activeLine').boundingBox())!.y).toBeGreaterThan(400)
     await keyboard(page, 330)
     await expect.poll(() => room(page)).toBe(true)
@@ -227,7 +227,7 @@ test.describe('with an on-screen keyboard', () => {
     await page.locator('#commands').tap()
     await page.getByRole('combobox').fill('ask agent')
     await page.keyboard.press('Enter')
-    const question = page.getByRole('textbox', { name: /agent|ask|message/i }).last()
+    const question = page.getByRole('textbox', { name: 'Message agent' })
     await question.tap()
     await keyboard(page, 360)
     await expect.poll(() => bottom(page, '#chat')).toBeLessThanOrEqual(360)
@@ -280,7 +280,7 @@ test('the file list closes the keyboard to get its room', async ({ page }) => {
   await page.locator('#sidebar').tap()
   await expect(page.locator('aside')).toBeVisible()
   await expect(content(page)).not.toBeFocused()
-  await expect(page.locator('.bar')).toBeHidden()
+  await expect(row(page)).toBeHidden()
 })
 
 test('a tap on a link offers to open it', async ({ page }) => {

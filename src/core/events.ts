@@ -12,6 +12,8 @@ type Payload =
   | { type: 'note.persisted'; path: string; deleted: boolean; dirty: boolean }
   | { type: 'notes.moved'; moves: readonly (readonly [from: string, to: string])[] }
   | { type: 'macros.changed' }
+  /** The agent has a key now. */
+  | { type: 'key.added' }
   /** Without an id, the card of the last one has closed. */
   | { type: 'comment.opened'; id?: string }
   | {

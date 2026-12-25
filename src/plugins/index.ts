@@ -6,6 +6,7 @@ import { frontMatter } from './front-matter'
 import { linkPreviews } from './link-previews'
 import { links } from './links'
 import { macros } from './macros'
+import { messageBar } from './message-bar'
 import { math } from './math'
 import { outline } from './outline'
 import { paste } from './paste'
@@ -20,6 +21,7 @@ import { templates } from './templates'
 import { tex } from './tex'
 import { theorems } from './theorems'
 import { touchKeys } from './touch-keys'
+import { voice } from './voice'
 import { wordCount } from './word-count'
 
 // Every plugin that ships with the editor. Add yours here.
@@ -42,6 +44,8 @@ export const plugins: Plugin[] = [
   templates,
   daily,
   stream,
+  voice,
+  messageBar,
   reviews,
   diagrams,
   wordCount,

@@ -10,8 +10,11 @@ export const fonts = {
 export type Font = keyof typeof fonts
 
 export type Settings = {
-  /** Without an `imageModel`, the model gets the messages with images, too. */
-  agent: { model: string; imageModel: string; instructions: string }
+  /**
+   * Without an `imageModel`, the model gets the messages with images, too. The
+   * `voiceModel` writes down voice messages, and without it the editor chooses.
+   */
+  agent: { model: string; imageModel: string; voiceModel: string; instructions: string }
   theme: 'system' | 'dark' | 'light'
   font: Font
   vim: boolean
@@ -39,7 +42,12 @@ export const fontRange = [11, 28] as const
 
 export function defaults(touch: boolean): Settings {
   return {
-    agent: { model: 'deepseek/deepseek-v4.1-flash-1214', imageModel: '', instructions: '' },
+    agent: {
+      model: 'deepseek/deepseek-v4.1-flash-1214',
+      imageModel: '',
+      voiceModel: '',
+      instructions: '',
+    },
     theme: 'system',
     font: 'latex',
     vim: !touch,
@@ -145,8 +153,8 @@ export function parseSettings(text: string, touch: boolean): Settings {
   checkFields(config.agent, base.agent, 'agent')
   config.agent = { ...base.agent, ...config.agent }
   checkInstructions(config.agent.instructions)
-  const { model, imageModel } = config.agent
-  for (const id of imageModel === '' ? [model] : [model, imageModel])
+  const { model, imageModel, voiceModel } = config.agent
+  for (const id of [model, ...[imageModel, voiceModel].filter((id) => id !== '')])
     if (typeof id !== 'string' || !modelId.test(id))
       throw new Error('Use an OpenRouter model ID such as ' + base.agent.model + '.')
   checkFields(config.plugins, base.plugins, 'plugins')

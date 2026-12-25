@@ -264,12 +264,17 @@ export function notebookSession(store: Store) {
       if (open) load(latestNote())
       tree.draw()
     }
-    /** Write a note without opening it. If it is open, the change appears there. */
-    function put(path: string, text: string) {
-      // It reports a failed save by itself.
-      void changed(written(path, text, notes.get(path)?.cursor)).catch(() => {})
+    /** Write a note without opening it. If it is open, the change appears there. Tells whether it is saved. */
+    async function put(path: string, text: string) {
+      const action = changed(written(path, text, notes.get(path)?.cursor))
+      protectStorage()
       sync.edit()
       status()
+      // It reports a failed save by itself.
+      return action.then(
+        () => true,
+        () => false,
+      )
     }
     // Tells whether that worked, and reports it if not.
     async function saved(action: Promise<void>) {

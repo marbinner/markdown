@@ -1,15 +1,17 @@
 import type { Comment } from './comments'
 import { commentStore } from './commentStore'
+import { steady } from './connection'
 import { persistence, resume, type Snapshot, type Pending, type Recovery } from './persistence'
 import { openDB, type DBSchema } from 'idb'
 import { discardHandoffs, handOff } from './unload'
-import { forgetProblems, isCutOff } from '../core/problems'
+import { forgetProblems } from '../core/problems'
 import type { Moves } from './moves'
 import { visible, type Note } from './notebook'
 import { settings } from '../core/config'
 import type { Known } from '../sync/extras'
 import type { Encrypted, StoredSession } from '../sync/session'
 import type { Edit, Entry } from '../agent/notebook'
+import { recordings } from './recordings'
 import { sample } from './sample'
 
 interface Schema extends DBSchema {
@@ -43,47 +45,7 @@ const connect = () =>
     },
   })
 
-/**
- * The database of this page. A phone can cut a page in the background off from
- * it. A new connection works at once, so nobody has to reload.
- */
-export async function openDatabase() {
-  type Connection = Awaited<ReturnType<typeof connect>>
-  let now = await connect()
-  let opening: Promise<boolean> | undefined
-  async function replace() {
-    try {
-      const next = await connect()
-      now.close()
-      now = next
-      return true
-    } catch {
-      return false
-    }
-  }
-  /** Run a transaction, and once more with a new connection if the page was cut off. */
-  async function sure<T>(run: () => Promise<T>) {
-    try {
-      return await run()
-    } catch (error) {
-      if (!isCutOff(error)) throw error
-      opening ??= replace().finally(() => (opening = undefined))
-      if (!(await opening)) throw error
-      return run()
-    }
-  }
-  const single = new Set<PropertyKey>(['add', 'get', 'getAll', 'getAllKeys', 'put', 'delete', 'clear'])
-  return new Proxy({ sure } as Connection & { sure: typeof sure }, {
-    get(own, key) {
-      if (key in own) return Reflect.get(own, key)
-      const value = Reflect.get(now, key)
-      if (typeof value !== 'function') return value
-      const call = (...args: unknown[]) => Reflect.get(now, key).apply(now, args)
-      if (!single.has(key)) return call
-      return (...args: unknown[]) => sure(async () => call(...args))
-    },
-  })
-}
+export const openDatabase = () => steady(connect)
 
 export async function openStore() {
   const db = await openDatabase()
@@ -110,6 +72,7 @@ export async function openStore() {
   await initial.done
   const { writeBatch, refresh, watch, writer, outstanding } = persistence(db, notes)
   const comments = await commentStore(db, notes)
+  const voices = recordings(dbName + ':recordings')
   let opening = 0
   return {
     db,
@@ -122,6 +85,7 @@ export async function openStore() {
     refresh: () => refresh([...notes.values()].flatMap(({ path, dirty }) => (dirty ? path : []))),
     notes,
     comments,
+    recordings: voices,
     recent,
     agentBusy: false,
     clearing: false,
@@ -160,6 +124,7 @@ export async function openStore() {
           tx.objectStore('chat').clear(),
           tx.done,
         ])
+        await voices.clear()
         discardHandoffs(db.name)
         forgetProblems()
         traceChannel?.postMessage('clear')
@@ -170,9 +135,13 @@ export async function openStore() {
       try {
         localStorage.removeItem('lastNote')
         localStorage.removeItem(dbName + 'folders') // Names from the file sidebar
+        localStorage.removeItem(dbName + 'message') // One that nobody has sent yet
+        localStorage.removeItem(dbName + 'stream-written') // How its lines start
       } catch {
         // A blocked store cannot undo a committed database clear.
       }
+      // What other apps have shared and nobody has taken yet. See ui/shared.ts.
+      indexedDB.deleteDatabase('folio-shared:' + import.meta.env.BASE_URL)
     },
     async opened(path: string) {
       const other = recent.filter((p) => p !== path && visible(notes.get(p)))

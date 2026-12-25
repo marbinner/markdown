@@ -264,10 +264,10 @@ test('a list that starts with months gets one as well', async () => {
 test('the stream of another day says which day it is from', () => {
   const { start } = fixture('do it tomorrow')
   assert.match(
-    start({ written: new Date(2026, 11, 22) }).brief,
+    start({ written: () => new Date(2026, 11, 22) }).brief,
     /I wrote this on Tuesday, December 22, 2026/,
   )
-  assert.doesNotMatch(start({ written: now }).brief, /I wrote this on/)
+  assert.doesNotMatch(start({ written: () => now }).brief, /I wrote this on/)
 })
 
 test('an undo takes back one sort, and says what it could not take back', async () => {
